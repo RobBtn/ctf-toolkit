@@ -888,7 +888,7 @@ function revealWebExtraTools() {
   // "Analyser" -- tout le reste (en-têtes, outils avancés, sqli, jwt, cible)
   // n'a aucun sens avant d'avoir une cible, donc ça reste caché jusque là.
   for (const id of ["web-headers-block", "web-advanced-card", "sqli-advanced-card",
-                     "web-other-injections-card", "web-jwt-card"]) {
+                     "web-other-injections-card", "web-jwt-card", "web-xss-chain-card"]) {
     $("#" + id).style.display = "";
   }
   $("#web-preview-pane").style.display = "";
@@ -1131,6 +1131,26 @@ $("#btn-jwt-crack").addEventListener("click", async () => {
   const out = $("#jwt-output"); out.textContent = "Cassage en cours…";
   try { out.textContent = formatResult(await API.post("/api/web/jwt/crack", { token: $("#jwt-token").value })); }
   catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+$("#btn-xss-chain-run").addEventListener("click", async () => {
+  const out = $("#xss-chain-output");
+  const lfi = $("#xss-chain-lfi").value.trim();
+  const ssrf = $("#xss-chain-ssrf").value.trim();
+  if (!lfi && !ssrf) { alert("Donne un fichier à lire (ex: /flag.txt) ou une URL à atteindre (SSRF)."); return; }
+  const lines = $("#xss-chain-steps").value.split("\n").map(l => l.trim()).filter(Boolean);
+  if (!lines.length) { alert("Décris au moins une étape (METHODE|URL|DONNEES)."); return; }
+  const steps = lines.map(line => {
+    const [method, url, data] = line.split("|");
+    return { method: (method || "POST").trim(), url: (url || "").trim(), data: data !== undefined ? data.trim() : null };
+  });
+  out.textContent = "Exécution de la chaîne…";
+  try {
+    const r = await API.post("/api/web/xss-chain-read", {
+      steps, lfi_path: lfi || null, ssrf_url: lfi ? null : (ssrf || null),
+    });
+    out.textContent = formatResult(r);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
 // ── PWN ──────────────────────────────────────────────────────────────

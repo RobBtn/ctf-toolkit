@@ -712,6 +712,32 @@
     </div>
     <pre id="jwt-output" class="output"></pre>
   </details>
+
+  <details class="card" id="web-xss-chain-card" style="display:none">
+    <summary>XSS stockée -> lecture de fichier (wkhtmltopdf / export PDF, SSRF)</summary>
+    <p class="muted" style="margin-top:14px">
+      Pour les cas où un champ stocké (profil, nom, signature...) finit sans échappement dans un
+      document généré côté serveur (export PDF, badge, rapport...) par un moteur qui a accès au
+      disque/réseau local -- le payload s'exécute alors côté <b>serveur</b> au moment du rendu, pas
+      dans ton navigateur. Décris la suite de requêtes qui mène jusque-là (les cookies sont gardés
+      d'une étape à l'autre), avec <code>{XSS_PAYLOAD}</code> à la place du champ vulnérable -- il
+      est remplacé par le payload généré automatiquement (généré et encodé pour toi).
+    </p>
+    <textarea id="xss-chain-steps" rows="4" style="width:100%" placeholder="une étape par ligne : METHODE|URL|DONNEES_POST (optionnel)
+ex:
+POST|http://cible/signup.php|login=a&firstname={XSS_PAYLOAD}&lastname=x&password=Aa1!
+POST|http://cible/login.php|login=a&password=Aa1!
+POST|http://cible/generate.php|text=hello"></textarea>
+    <div class="button-row">
+      <input type="text" id="xss-chain-lfi" placeholder="fichier à lire, ex: /flag.txt ou /etc/passwd" style="flex:1">
+      <span class="muted">ou</span>
+      <input type="text" id="xss-chain-ssrf" placeholder="URL à atteindre depuis le serveur (SSRF), ex: http://127.0.0.1/admin" style="flex:1">
+    </div>
+    <div class="button-row">
+      <button id="btn-xss-chain-run" class="tile primary" style="flex:0 0 auto">Lancer la chaîne</button>
+    </div>
+    <pre id="xss-chain-output" class="output"></pre>
+  </details>
 </div>
 
 <div class="web-preview-pane" id="web-preview-pane" style="display:none">
