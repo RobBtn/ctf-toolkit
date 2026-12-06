@@ -810,6 +810,29 @@ POST|http://cible/generate.php|text=hello"></textarea>
     </details>
     <pre id="xss-chain-output" class="output"></pre>
   </details>
+
+  <details class="card" id="web-catcher-card" style="display:none">
+    <summary>XSS -> bot admin / exfiltration (cookie volé, SSRF signalé à un bot)</summary>
+    <p class="muted" style="margin-top:14px">
+      Pour les challenges où la faille ne s'affiche nulle part toi-même : tu signales une URL, un
+      <b>bot admin</b> la visite avec son propre cookie de session, et ton payload doit faire
+      "appeler chez soi" cette requête (cookie volé, confirmation qu'un SSRF a marché...). Démarre
+      un petit serveur local qui enregistre tout ce qu'il reçoit, donne son URL comme destination du
+      payload, puis vérifie ce qui est arrivé.
+    </p>
+    <p class="muted">
+      <b>Limite :</b> ça ne marche tel quel que si la cible peut atteindre cette machine (réseau
+      local / même hôte). Pour une cible distante (root-me, CTF en ligne), il faut un tunnel
+      (ngrok, serveo...) pointé vers le port donné ci-dessous, et donner SON url publique au bot --
+      le site ne configure pas ce tunnel à ta place.
+    </p>
+    <div class="button-row">
+      <button id="btn-catcher-start" class="tile primary" style="flex:0 0 auto">Démarrer un catcher</button>
+      <button id="btn-catcher-poll" class="tile" style="flex:0 0 auto">Vérifier les requêtes reçues</button>
+      <button id="btn-catcher-stop" class="tile" style="flex:0 0 auto">Arrêter</button>
+    </div>
+    <pre id="catcher-output" class="output"></pre>
+  </details>
 </div>
 
 <div class="web-preview-pane" id="web-preview-pane" style="display:none">

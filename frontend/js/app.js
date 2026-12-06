@@ -100,7 +100,7 @@ function renderObjectCompact(obj) {
   if (typeof obj !== "object" || obj === null) return "  " + String(obj);
   const parts = Object.entries(obj)
     .filter(([, x]) => x !== null && x !== undefined && x !== "" && !(Array.isArray(x) && !x.length))
-    .map(([k, x]) => `${k}=${Array.isArray(x) ? x.join(",") : x}`);
+    .map(([k, x]) => `${k}=${Array.isArray(x) ? x.join(",") : (typeof x === "object" ? JSON.stringify(x) : x)}`);
   return "  " + parts.join("  ·  ");
 }
 function isPlainObjectOfObjects(v) {
@@ -952,7 +952,7 @@ function revealWebExtraTools() {
   // "Analyser" -- tout le reste (en-têtes, outils avancés, sqli, jwt, cible)
   // n'a aucun sens avant d'avoir une cible, donc ça reste caché jusque là.
   for (const id of ["web-headers-block", "web-advanced-card", "sqli-advanced-card",
-                     "web-other-injections-card", "web-jwt-card", "web-xss-chain-card"]) {
+                     "web-other-injections-card", "web-jwt-card", "web-xss-chain-card", "web-catcher-card"]) {
     $("#" + id).style.display = "";
   }
   $("#web-preview-pane").style.display = "";
@@ -1299,6 +1299,36 @@ $("#btn-xss-chain-run").addEventListener("click", async () => {
       steps, lfi_path: lfi || null, ssrf_url: lfi ? null : (ssrf || null),
     });
     out.textContent = formatResult(r);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+let currentCatcherId = null;
+$("#btn-catcher-start").addEventListener("click", async () => {
+  const out = $("#catcher-output");
+  out.textContent = "…";
+  try {
+    const r = await API.post("/api/web/catcher/start", {});
+    currentCatcherId = r.catcher_id;
+    out.textContent = formatResult(r);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-catcher-poll").addEventListener("click", async () => {
+  const out = $("#catcher-output");
+  if (!currentCatcherId) { alert("Démarre d'abord un catcher."); return; }
+  out.textContent = "…";
+  try {
+    const r = await API.post("/api/web/catcher/poll", { catcher_id: currentCatcherId });
+    out.textContent = formatResult(r);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-catcher-stop").addEventListener("click", async () => {
+  const out = $("#catcher-output");
+  if (!currentCatcherId) { alert("Aucun catcher en cours."); return; }
+  out.textContent = "…";
+  try {
+    const r = await API.post("/api/web/catcher/stop", { catcher_id: currentCatcherId });
+    out.textContent = formatResult(r);
+    currentCatcherId = null;
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
