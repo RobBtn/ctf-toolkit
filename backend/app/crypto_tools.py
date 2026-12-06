@@ -1,0 +1,124 @@
+"""Aides crypto pures Python — pas de dépendance externe, pour un retour
+instantané depuis l'UI avant de passer aux outils plus lourds (john,
+hashcat, RsaCtfTool...)."""
+from __future__ import annotations
+
+import base64
+import binascii
+import codecs
+import re
+import string
+
+FLAG_RE = re.compile(rb"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,120}\}")
+
+
+def _printable_score(data: bytes) -> float:
+    if not data:
+        return 0.0
+    good = sum(1 for b in data if 32 <= b < 127 or b in (9, 10, 13))
+    return good / len(data)
+
+
+def xor_single_byte_bruteforce(data: bytes, top: int = 5) -> list[dict]:
+    results = []
+    for key in range(256):
+        out = bytes(b ^ key for b in data)
+        results.append({
+            "key": key, "key_hex": f"{key:02x}",
+            "score": _printable_score(out),
+            "preview": out[:200].decode("latin1"),
+            "flags": [m.decode("latin1") for m in FLAG_RE.findall(out)],
+        })
+    results.sort(key=lambda r: (-len(r["flags"]), -r["score"]))
+    return results[:top]
+
+
+def xor_repeating_key(data: bytes, key: str) -> bytes:
+    kb = key.encode()
+    return bytes(b ^ kb[i % len(kb)] for i, b in enumerate(data))
+
+
+def guess_repeating_xor_keylen(data: bytes, max_len: int = 32) -> list[dict]:
+    """Indice de coïncidence par longueur de clé supposée (classique XOR
+    à clé répétée) -- plus le score (edit distance moyenne normalisée) est
+    bas, plus la longueur est probable."""
+
+    def hamming(a: bytes, b: bytes) -> int:
+        return bin(int.from_bytes(a, "big") ^ int.from_bytes(b, "big")).count("1")
+
+    out = []
+    for klen in range(1, min(max_len, len(data) // 4) + 1):
+        chunks = [data[i:i + klen] for i in range(0, min(len(data), klen * 8), klen)]
+        chunks = [c for c in chunks if len(c) == klen]
+        if len(chunks) < 2:
+            continue
+        dists = []
+        for i in range(len(chunks) - 1):
+            dists.append(hamming(chunks[i], chunks[i + 1]) / klen)
+        out.append({"keylen": klen, "score": sum(dists) / len(dists)})
+    out.sort(key=lambda r: r["score"])
+    return out[:10]
+
+
+def multi_decode_attempts(text: str) -> dict:
+    """Essaie base64/hex/base32/rot13/caesar/binaire sur un texte et renvoie
+    ce qui ressemble à du texte lisible ou contient un flag."""
+    results = {}
+    t = text.strip()
+
+    def record(name, data_bytes):
+        if data_bytes is None:
+            return
+        try:
+            preview = data_bytes.decode("utf-8")
+        except UnicodeDecodeError:
+            preview = data_bytes.decode("latin1")
+        flags = [m.decode("latin1") for m in FLAG_RE.findall(data_bytes)]
+        results[name] = {"preview": preview[:500], "flags": flags,
+                          "printable_score": _printable_score(data_bytes)}
+
+    try:
+        record("base64", base64.b64decode(t + "=" * (-len(t) % 4), validate=False))
+    except Exception:
+        pass
+    try:
+        record("hex", bytes.fromhex(re.sub(r"[^0-9a-fA-F]", "", t)))
+    except Exception:
+        pass
+    try:
+        record("base32", base64.b32decode(t.upper() + "=" * (-len(t.upper()) % 8)))
+    except Exception:
+        pass
+    try:
+        record("rot13", codecs.encode(t, "rot_13").encode())
+    except Exception:
+        pass
+    try:
+        bits = re.sub(r"[^01]", "", t)
+        if len(bits) >= 8:
+            record("binary", bytes(int(bits[i:i + 8], 2) for i in range(0, len(bits) - 7, 8)))
+    except Exception:
+        pass
+    for shift in range(1, 26):
+        table = str.maketrans(
+            string.ascii_lowercase + string.ascii_uppercase,
+            string.ascii_lowercase[shift:] + string.ascii_lowercase[:shift]
+            + string.ascii_uppercase[shift:] + string.ascii_uppercase[:shift],
+        )
+        out = t.translate(table)
+        flags = FLAG_RE.findall(out.encode())
+        if flags:
+            results[f"caesar_shift_{shift}"] = {"preview": out[:500],
+                                                 "flags": [f.decode() for f in flags],
+                                                 "printable_score": 1.0}
+    return results
+
+
+def freq_analysis(text: str) -> list[dict]:
+    letters = [c for c in text.lower() if c.isalpha()]
+    total = len(letters) or 1
+    counts = {c: letters.count(c) for c in set(letters)}
+    return sorted(
+        [{"char": c, "count": n, "pct": round(n / total * 100, 2)} for c, n in counts.items()],
+        key=lambda r: -r["count"],
+    )

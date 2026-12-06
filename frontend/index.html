@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CTF Toolkit</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">🏴 CTF Toolkit</div>
+  <div class="challenge-picker">
+    <select id="pick-ctf"><option value="">— CTF —</option></select>
+    <select id="pick-cat"><option value="">— catégorie —</option></select>
+    <select id="pick-chall"><option value="">— challenge —</option></select>
+    <button id="btn-open-terminal" title="Ouvrir un terminal dans ce dossier">⌨ terminal</button>
+    <button id="btn-open-editor" title="Ouvrir solve.py dans l'éditeur">📝 solve.py</button>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="dashboard">Dashboard</button>
+  <button class="tab" data-tab="stego">Stéganographie</button>
+  <button class="tab" data-tab="forensics">Forensics</button>
+  <button class="tab" data-tab="crypto">Crypto</button>
+  <button class="tab" data-tab="web">Web</button>
+  <button class="tab" data-tab="pwn">Pwn / Prog</button>
+</nav>
+
+<main>
+
+<section id="view-dashboard" class="view active">
+  <div class="grid-2">
+    <div class="card">
+      <h2>Nouveau challenge</h2>
+      <form id="form-new-challenge">
+        <label>CTF <input type="text" id="new-ctf" placeholder="ex: flagmalo" required></label>
+        <label>Catégorie
+          <select id="new-cat" required>
+            <option value="pwn">pwn</option>
+            <option value="rev">rev</option>
+            <option value="web">web</option>
+            <option value="crypto">crypto</option>
+            <option value="forensics">forensics</option>
+            <option value="stegano">stegano</option>
+            <option value="misc">misc</option>
+            <option value="osint">osint</option>
+            <option value="hardware">hardware</option>
+            <option value="blockchain">blockchain</option>
+            <option value="prog">prog</option>
+          </select>
+        </label>
+        <label>Challenge <input type="text" id="new-chall" placeholder="ex: zip-de-brainroted" required></label>
+        <label>Fichiers <input type="file" id="new-files" multiple></label>
+        <button type="submit">Créer + analyser automatiquement</button>
+      </form>
+      <pre id="new-challenge-result" class="output"></pre>
+    </div>
+
+    <div class="card">
+      <h2>Challenge sélectionné</h2>
+      <div id="challenge-summary" class="muted">Choisis un CTF / catégorie / challenge en haut de page.</div>
+      <div id="flag-box" style="display:none">
+        <label>Flag <input type="text" id="flag-input" placeholder="CTF{...}"></label>
+        <button id="btn-set-flag">Enregistrer le flag</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Notes</h2>
+    <textarea id="notes-editor" rows="12" placeholder="Choisis un challenge pour voir/éditer ses notes.md"></textarea>
+    <button id="btn-save-notes">Enregistrer notes.md</button>
+  </div>
+
+  <div class="grid-3">
+    <div class="card"><h3>files/</h3><ul id="list-files" class="file-list"></ul></div>
+    <div class="card"><h3>scans/</h3><ul id="list-scans" class="file-list"></ul></div>
+    <div class="card"><h3>loot/</h3><ul id="list-loot" class="file-list"></ul></div>
+  </div>
+
+  <div class="card">
+    <h2>Outils détectés sur la machine</h2>
+    <div id="tools-status" class="tools-grid"></div>
+  </div>
+</section>
+
+<section id="view-stego" class="view">
+  <div class="card">
+    <h2>Stéganographie</h2>
+    <label>Fichier (dans files/) <select id="stego-file"></select></label>
+    <div class="button-row">
+      <button data-stego="identify">🔍 Identifier (tout-en-un)</button>
+      <button data-stego="binwalk-extract">📦 binwalk -e</button>
+      <button data-stego="zsteg">🧩 zsteg</button>
+      <button data-stego="bitplanes">🖼 Plans de bits LSB</button>
+      <button data-stego="channels">🎨 Split canaux</button>
+      <button data-stego="audio-channels">🔊 Split stéréo audio</button>
+      <button data-stego="spectrogram">📈 Spectrogramme</button>
+      <button data-stego="lsb-quick">⚡ LSB rapide (aperçu brut)</button>
+    </div>
+    <div class="button-row">
+      <input type="text" id="steghide-pass" placeholder="passphrase steghide (vide = essai sans)">
+      <button data-stego="steghide-extract">🔐 steghide extract</button>
+      <button data-stego="stegseek">💥 stegseek (bruteforce rockyou)</button>
+    </div>
+    <pre id="stego-output" class="output"></pre>
+    <div id="stego-gallery" class="gallery"></div>
+  </div>
+
+  <div class="card">
+    <h2>Palette couleurs (prévisu instantanée, sauvegarde via Pillow)</h2>
+    <div class="color-lab">
+      <div>
+        <img id="color-preview" src="" alt="aperçu" />
+      </div>
+      <div class="color-controls">
+        <label>Luminosité <input type="range" id="c-brightness" min="0" max="3" step="0.05" value="1"></label>
+        <label>Contraste <input type="range" id="c-contrast" min="0" max="3" step="0.05" value="1"></label>
+        <label><input type="checkbox" id="c-invert"> Inverser</label>
+        <label><input type="checkbox" id="c-grayscale"> Niveaux de gris</label>
+        <label>Canal
+          <select id="c-channel">
+            <option value="">(tous)</option>
+            <option value="R">Rouge</option>
+            <option value="G">Vert</option>
+            <option value="B">Bleu</option>
+            <option value="A">Alpha</option>
+          </select>
+        </label>
+        <button id="btn-save-color">💾 Sauver dans loot/</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="view-forensics" class="view">
+  <div class="card">
+    <h2>Forensics</h2>
+    <label>Fichier (dans files/) <select id="forensics-file"></select></label>
+    <div class="button-row">
+      <button data-forensics="binwalk">📦 binwalk</button>
+      <button data-forensics="carve-foremost">🪓 foremost (carving)</button>
+      <button data-forensics="carve-scalpel">🪓 scalpel (carving)</button>
+      <button data-forensics="pcap-stats">🌐 stats pcap (tshark)</button>
+      <button data-forensics="extract-http">📤 extraire objets HTTP (pcap)</button>
+    </div>
+    <div class="button-row">
+      <input type="text" id="vol-plugin" value="windows.info" placeholder="plugin volatility (ex: windows.pslist)">
+      <button data-forensics="volatility">🧠 volatility</button>
+    </div>
+    <pre id="forensics-output" class="output"></pre>
+  </div>
+</section>
+
+<section id="view-crypto" class="view">
+  <div class="card">
+    <h2>Boîte à outils crypto</h2>
+    <textarea id="crypto-input" rows="4" placeholder="Colle ici : texte, hex, base64, hash..."></textarea>
+    <div class="button-row">
+      <button id="btn-decode-attempts">🧪 Essayer tous les décodages</button>
+      <button id="btn-xor-brute">⚔ XOR mono-octet bruteforce</button>
+      <button id="btn-xor-keylen">🔑 Deviner longueur clé XOR (hex)</button>
+      <button id="btn-freq">📊 Analyse de fréquence</button>
+      <button id="btn-hashid">🔎 Identifier le hash</button>
+      <button id="btn-crack">💣 Casser (john/hashcat + rockyou)</button>
+    </div>
+    <pre id="crypto-output" class="output"></pre>
+  </div>
+
+  <div class="card">
+    <h2>RSA rapide (RsaCtfTool)</h2>
+    <div class="button-row">
+      <input type="text" id="rsa-n" placeholder="n">
+      <input type="text" id="rsa-e" placeholder="e (défaut 65537)">
+      <input type="text" id="rsa-c" placeholder="c (chiffré, optionnel)">
+      <button id="btn-rsa">🧮 Lancer RsaCtfTool</button>
+    </div>
+    <pre id="rsa-output" class="output"></pre>
+  </div>
+
+  <div class="card">
+    <h2>CyberChef (intégré)</h2>
+    <p class="muted">Pour une version 100% hors-ligne, télécharge un build CyberChef et dépose-le dans <code>frontend/vendor/cyberchef/</code> (voir README).</p>
+    <iframe id="cyberchef-frame" class="cyberchef" src="vendor/cyberchef/index.html" loading="lazy"></iframe>
+  </div>
+</section>
+
+<section id="view-web" class="view">
+  <div class="card">
+    <h2>Web</h2>
+    <input type="text" id="web-url" placeholder="http://cible:PORT/chemin?param=1" style="width:100%">
+    <div class="button-row">
+      <button id="btn-web-recon">🔎 Recon (headers + whatweb)</button>
+      <button id="btn-caido-status">🧷 Statut Caido</button>
+      <button id="btn-caido-send">📨 Envoyer via Caido</button>
+    </div>
+
+    <h3>Fuzzing de répertoires</h3>
+    <div class="button-row">
+      <select id="fuzz-tool"><option value="ffuf">ffuf</option><option value="gobuster">gobuster</option><option value="feroxbuster">feroxbuster</option></select>
+      <select id="fuzz-wordlist"></select>
+      <input type="text" id="fuzz-ext" placeholder="extensions: php,txt,html">
+      <button id="btn-fuzz">🧵 Fuzzer (URL avec FUZZ pour ffuf)</button>
+    </div>
+
+    <h3>sqlmap</h3>
+    <div class="button-row">
+      <input type="text" id="sqlmap-data" placeholder="données POST (optionnel)">
+      <input type="text" id="sqlmap-cookie" placeholder="cookie (optionnel)">
+      <label><input type="checkbox" id="sqlmap-dump"> --dump</label>
+      <button id="btn-sqlmap">💉 sqlmap</button>
+    </div>
+
+    <h3>Dictionnaire / brute-force</h3>
+    <div class="button-row">
+      <input type="text" id="hydra-service" placeholder="service (ssh, ftp, http-post-form...)">
+      <input type="text" id="hydra-user" placeholder="utilisateur">
+      <button id="btn-hydra">🔓 hydra (rockyou)</button>
+    </div>
+    <div class="button-row">
+      <button id="btn-nuclei">🛰 nuclei</button>
+    </div>
+
+    <pre id="web-output" class="output"></pre>
+  </div>
+</section>
+
+<section id="view-pwn" class="view">
+  <div class="card">
+    <h2>Pwn / Prog — connexion socket</h2>
+    <div class="button-row">
+      <input type="text" id="pwn-host" placeholder="host" value="127.0.0.1">
+      <input type="number" id="pwn-port" placeholder="port" value="1337">
+      <button id="btn-pwn-connect">🔌 Connecter</button>
+      <button id="btn-pwn-close">⛔ Fermer</button>
+      <span id="pwn-status" class="status">déconnecté</span>
+    </div>
+
+    <div class="pwn-io">
+      <div class="pwn-terminal" id="pwn-terminal"></div>
+      <div class="pwn-send-row">
+        <select id="pwn-encoding"><option value="utf8">texte</option><option value="hex">hex</option><option value="base64">base64</option></select>
+        <input type="text" id="pwn-send-data" placeholder="données à envoyer">
+        <label><input type="checkbox" id="pwn-newline" checked> + \n</label>
+        <button id="btn-pwn-send">➡ Envoyer</button>
+      </div>
+    </div>
+
+    <h3>Extraire une partie de la dernière réponse</h3>
+    <div class="button-row">
+      <input type="text" id="pwn-regex" placeholder="regex (ex: flag\\{[^}]+\\})">
+      <button id="btn-pwn-extract">🎯 Extraire</button>
+    </div>
+    <pre id="pwn-extract-output" class="output"></pre>
+
+    <p class="muted">Quand l'outil ne suffit plus : <b>⌨ terminal</b> et <b>📝 solve.py</b> en haut de page ouvrent le dossier du challenge pour continuer à la main avec pwntools.</p>
+  </div>
+</section>
+
+</main>
+
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

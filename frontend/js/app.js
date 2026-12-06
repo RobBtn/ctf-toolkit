@@ -1,0 +1,449 @@
+// État global : CTF / catégorie / challenge sélectionnés.
+const state = {
+  ctf: "", cat: "", chall: "",
+  detail: null,
+  pwnWs: null,
+  pwnLastRecv: "",
+};
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+function fileUrl(subdir, relpath) {
+  if (!state.ctf || !state.cat || !state.chall) return "#";
+  return `/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/file/${subdir}/${relpath}`;
+}
+function enc(s) { return encodeURIComponent(s); }
+
+// ── Tabs ─────────────────────────────────────────────────────────────
+$$(".tab").forEach(btn => btn.addEventListener("click", () => {
+  $$(".tab").forEach(b => b.classList.remove("active"));
+  $$(".view").forEach(v => v.classList.remove("active"));
+  btn.classList.add("active");
+  $(`#view-${btn.dataset.tab}`).classList.add("active");
+}));
+
+// ── Sélecteur de challenge (cascade) ────────────────────────────────
+async function loadCtfs() {
+  const ctfs = await API.get("/api/ctfs");
+  fillSelect("#pick-ctf", ctfs, "— CTF —");
+}
+async function loadCats() {
+  const sel = $("#pick-cat");
+  if (!state.ctf) { fillSelect("#pick-cat", [], "— catégorie —"); return; }
+  const cats = await API.get(`/api/ctfs/${enc(state.ctf)}`);
+  fillSelect("#pick-cat", cats, "— catégorie —");
+}
+async function loadChalls() {
+  if (!state.ctf || !state.cat) { fillSelect("#pick-chall", [], "— challenge —"); return; }
+  const challs = await API.get(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}`);
+  fillSelect("#pick-chall", challs, "— challenge —");
+}
+function fillSelect(sel, items, placeholder) {
+  const el = $(sel);
+  el.innerHTML = `<option value="">${placeholder}</option>` +
+    items.map(i => `<option value="${i}">${i}</option>`).join("");
+}
+
+$("#pick-ctf").addEventListener("change", async (e) => {
+  state.ctf = e.target.value; state.cat = ""; state.chall = "";
+  await loadCats(); await loadChalls(); renderChallenge(null);
+});
+$("#pick-cat").addEventListener("change", async (e) => {
+  state.cat = e.target.value; state.chall = "";
+  await loadChalls(); renderChallenge(null);
+});
+$("#pick-chall").addEventListener("change", async (e) => {
+  state.chall = e.target.value;
+  if (state.ctf && state.cat && state.chall) await refreshChallenge();
+  else renderChallenge(null);
+});
+
+async function refreshChallenge() {
+  const detail = await API.get(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`);
+  state.detail = detail;
+  renderChallenge(detail);
+}
+
+function renderChallenge(detail) {
+  const summary = $("#challenge-summary");
+  const flagBox = $("#flag-box");
+  if (!detail) {
+    summary.textContent = "Choisis un CTF / catégorie / challenge en haut de page.";
+    flagBox.style.display = "none";
+    $("#notes-editor").value = "";
+    renderFileList("#list-files", []);
+    renderFileList("#list-scans", []);
+    renderFileList("#list-loot", []);
+    fillFileSelect("#stego-file", []);
+    fillFileSelect("#forensics-file", []);
+    return;
+  }
+  summary.innerHTML = `<b>${detail.ctf}</b> / ${detail.category} / ${detail.challenge}<br>
+    <span class="muted">${detail.dir}</span>`;
+  flagBox.style.display = "block";
+  $("#notes-editor").value = detail.notes || "";
+  renderFileList("#list-files", detail.files, "files");
+  renderFileList("#list-scans", detail.scans, "scans");
+  renderFileList("#list-loot", detail.loot, "loot");
+  fillFileSelect("#stego-file", detail.files);
+  fillFileSelect("#forensics-file", detail.files);
+  if (detail.files.length) setColorPreviewSrc(detail.files[0].path);
+}
+
+function renderFileList(sel, files, subdir) {
+  const el = $(sel);
+  if (!files || !files.length) { el.innerHTML = `<li class="muted">(vide)</li>`; return; }
+  el.innerHTML = files.map(f => `<li><a href="${fileUrl(subdir, f.path)}" target="_blank">${f.path}</a><span class="muted">${f.size}o</span></li>`).join("");
+}
+function fillFileSelect(sel, files) {
+  const el = $(sel);
+  if (!files || !files.length) { el.innerHTML = `<option value="">(aucun fichier)</option>`; return; }
+  el.innerHTML = files.map(f => `<option value="${f.path}">${f.path}</option>`).join("");
+}
+
+// ── Terminal / éditeur ───────────────────────────────────────────────
+$("#btn-open-terminal").addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  try {
+    const r = await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/open-terminal`);
+    if (!r.ok) alert("Impossible d'ouvrir le terminal.");
+  } catch (e) { alert(e.message); }
+});
+$("#btn-open-editor").addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  try {
+    const r = await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/open-editor`, null, { path: "solve.py" });
+    if (!r.ok) alert("Impossible d'ouvrir l'éditeur.");
+  } catch (e) { alert(e.message); }
+});
+function requireChallenge() {
+  if (!state.ctf || !state.cat || !state.chall) { alert("Sélectionne d'abord un challenge."); return false; }
+  return true;
+}
+
+// ── Nouveau challenge ────────────────────────────────────────────────
+$("#form-new-challenge").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const ctf = $("#new-ctf").value.trim();
+  const cat = $("#new-cat").value;
+  const chall = $("#new-chall").value.trim();
+  const files = $("#new-files").files;
+  const fd = new FormData();
+  for (const f of files) fd.append("files", f);
+  $("#new-challenge-result").textContent = "Création + analyse en cours…";
+  try {
+    const r = await API.postForm(`/api/ctfs/${enc(ctf)}/${enc(cat)}/${enc(chall)}`, fd);
+    $("#new-challenge-result").textContent = JSON.stringify(r, null, 2);
+    await loadCtfs();
+    $("#pick-ctf").value = ctf; state.ctf = ctf;
+    await loadCats(); $("#pick-cat").value = cat; state.cat = cat;
+    await loadChalls(); $("#pick-chall").value = chall; state.chall = chall;
+    await refreshChallenge();
+  } catch (err) { $("#new-challenge-result").textContent = "Erreur: " + err.message; }
+});
+
+// ── Notes / flag ─────────────────────────────────────────────────────
+$("#btn-save-notes").addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  await API.put(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/notes`, { content: $("#notes-editor").value });
+  alert("notes.md enregistré.");
+});
+$("#btn-set-flag").addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/flag`, { flag: $("#flag-input").value });
+  await refreshChallenge();
+  alert("Flag enregistré dans notes.md 🎉");
+});
+
+// ── Dashboard : outils installés ────────────────────────────────────
+async function loadToolsStatus() {
+  const s = await API.get("/api/tools/status");
+  const el = $("#tools-status");
+  el.innerHTML = Object.entries(s.tools).map(([name, ok]) =>
+    `<div class="tool-chip ${ok ? "ok" : "missing"}">${name}<span>${ok ? "✓" : "✗"}</span></div>`
+  ).join("");
+  if (s.missing_packages.length) {
+    el.innerHTML += `<div class="muted" style="grid-column:1/-1;margin-top:8px">
+      Manquants : ${s.missing_packages.join(", ")} — lance scripts/setup.sh</div>`;
+  }
+}
+
+// ── STEGO ────────────────────────────────────────────────────────────
+function selectedStegoFile() { return $("#stego-file").value; }
+
+$$("[data-stego]").forEach(btn => btn.addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const relpath = selectedStegoFile();
+  if (!relpath) { alert("Choisis un fichier."); return; }
+  const action = btn.dataset.stego;
+  const out = $("#stego-output");
+  const gallery = $("#stego-gallery");
+  gallery.innerHTML = "";
+  out.textContent = "…";
+  const base = `/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`;
+  try {
+    let r;
+    switch (action) {
+      case "identify": r = await API.post(`${base}/identify`, null, { relpath }); break;
+      case "binwalk-extract": r = await API.post(`${base}/binwalk-extract`, null, { relpath }); break;
+      case "zsteg": r = await API.post(`${base}/zsteg`, null, { relpath }); break;
+      case "steghide-extract": r = await API.post(`${base}/steghide-extract`, { passphrase: $("#steghide-pass").value }, { relpath }); break;
+      case "stegseek": r = await API.post(`${base}/stegseek`, null, { relpath }); break;
+      case "lsb-quick": r = await API.post(`${base}/lsb-quick`, null, { relpath }); break;
+      case "bitplanes":
+        r = await API.post(`${base}/bitplanes`, null, { relpath });
+        showGallery(gallery, r.files, "img");
+        break;
+      case "channels":
+        r = await API.post(`${base}/channels`, null, { relpath });
+        showGallery(gallery, r.files, "img");
+        break;
+      case "audio-channels":
+        r = await API.post(`${base}/audio-channels`, null, { relpath });
+        showGallery(gallery, r.files, "audio");
+        break;
+      case "spectrogram":
+        r = await API.post(`${base}/spectrogram`, null, { relpath });
+        showGallery(gallery, [r.file], "img");
+        break;
+    }
+    out.textContent = JSON.stringify(r, null, 2);
+    await refreshChallenge(); // de nouveaux fichiers peuvent être apparus dans scans/loot
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+}));
+
+function showGallery(el, paths, kind) {
+  el.innerHTML = (paths || []).map(p => {
+    const subdir = p.split("/")[0];
+    const rel = p.split("/").slice(1).join("/");
+    const url = fileUrl(subdir, rel);
+    const media = kind === "audio"
+      ? `<audio controls src="${url}"></audio>`
+      : `<img src="${url}" loading="lazy">`;
+    return `<figure>${media}<figcaption>${p.split("/").pop()}</figcaption></figure>`;
+  }).join("");
+}
+
+// ── Palette couleurs ─────────────────────────────────────────────────
+function setColorPreviewSrc(relpath) {
+  $("#color-preview").src = fileUrl("files", relpath);
+}
+$("#stego-file").addEventListener("change", (e) => setColorPreviewSrc(e.target.value));
+
+function applyLiveFilter() {
+  const b = $("#c-brightness").value, c = $("#c-contrast").value;
+  const invert = $("#c-invert").checked ? 1 : 0;
+  const gray = $("#c-grayscale").checked ? 1 : 0;
+  $("#color-preview").style.filter =
+    `brightness(${b}) contrast(${c}) invert(${invert}) grayscale(${gray})`;
+}
+["c-brightness", "c-contrast", "c-invert", "c-grayscale"].forEach(id =>
+  $(`#${id}`).addEventListener("input", applyLiveFilter));
+
+$("#btn-save-color").addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const relpath = selectedStegoFile();
+  if (!relpath) { alert("Choisis un fichier."); return; }
+  const body = {
+    brightness: parseFloat($("#c-brightness").value),
+    contrast: parseFloat($("#c-contrast").value),
+    invert: $("#c-invert").checked,
+    grayscale: $("#c-grayscale").checked,
+    channel: $("#c-channel").value || null,
+    save_as: `color_${Date.now()}.png`,
+  };
+  const r = await API.post(`/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/colors`, body, { relpath });
+  await refreshChallenge();
+  alert("Sauvé : " + r.saved);
+});
+
+// ── FORENSICS ────────────────────────────────────────────────────────
+$$("[data-forensics]").forEach(btn => btn.addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const relpath = $("#forensics-file").value;
+  if (!relpath) { alert("Choisis un fichier."); return; }
+  const out = $("#forensics-output");
+  out.textContent = "…";
+  const base = `/api/forensics/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`;
+  try {
+    let r;
+    switch (btn.dataset.forensics) {
+      case "binwalk": r = await API.post(`${base}/binwalk`, null, { relpath }); break;
+      case "carve-foremost": r = await API.post(`${base}/carve`, null, { relpath, tool: "foremost" }); break;
+      case "carve-scalpel": r = await API.post(`${base}/carve`, null, { relpath, tool: "scalpel" }); break;
+      case "pcap-stats": r = await API.post(`${base}/pcap-stats`, null, { relpath }); break;
+      case "extract-http": r = await API.post(`${base}/extract-http-objects`, null, { relpath }); break;
+      case "volatility": r = await API.post(`${base}/volatility`, null, { relpath, plugin: $("#vol-plugin").value }); break;
+    }
+    out.textContent = typeof r === "string" ? r : JSON.stringify(r, null, 2);
+    await refreshChallenge();
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+}));
+
+// ── CRYPTO ───────────────────────────────────────────────────────────
+function cryptoText() { return $("#crypto-input").value; }
+function setCryptoOut(v) { $("#crypto-output").textContent = typeof v === "string" ? v : JSON.stringify(v, null, 2); }
+
+$("#btn-decode-attempts").addEventListener("click", async () => {
+  try { setCryptoOut(await API.post("/api/crypto/decode-attempts", { text: cryptoText() })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
+$("#btn-xor-brute").addEventListener("click", async () => {
+  try { setCryptoOut(await API.post("/api/crypto/xor-bruteforce", { text: cryptoText() })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
+$("#btn-xor-keylen").addEventListener("click", async () => {
+  try { setCryptoOut(await API.post("/api/crypto/xor-keylen-guess", { text: cryptoText() })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
+$("#btn-freq").addEventListener("click", async () => {
+  try { setCryptoOut(await API.post("/api/crypto/freq-analysis", { text: cryptoText() })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
+$("#btn-hashid").addEventListener("click", async () => {
+  try { setCryptoOut(await API.post("/api/crypto/hashid", { text: cryptoText() })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
+$("#btn-crack").addEventListener("click", async () => {
+  try { setCryptoOut(await API.post("/api/crypto/crack", { hash_value: cryptoText() })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
+$("#btn-rsa").addEventListener("click", async () => {
+  const n = $("#rsa-n").value, e_ = $("#rsa-e").value || "65537", c = $("#rsa-c").value || undefined;
+  try { $("#rsa-output").textContent = JSON.stringify(await API.post("/api/crypto/rsactftool", null, { n, e: e_, c }), null, 2); }
+  catch (e) { $("#rsa-output").textContent = "Erreur: " + e.message; }
+});
+
+// ── WEB ──────────────────────────────────────────────────────────────
+function setWebOut(v) { $("#web-output").textContent = typeof v === "string" ? v : JSON.stringify(v, null, 2); }
+
+async function loadWordlists() {
+  const wl = await API.get("/api/web/wordlists");
+  const sel = $("#fuzz-wordlist");
+  sel.innerHTML = Object.keys(wl).map(k => `<option value="${k}">${k}</option>`).join("")
+    || `<option value="">(aucune trouvée — installe seclists)</option>`;
+}
+
+$("#btn-web-recon").addEventListener("click", async () => {
+  try { setWebOut(await API.post("/api/web/recon", { url: $("#web-url").value })); }
+  catch (e) { setWebOut("Erreur: " + e.message); }
+});
+$("#btn-fuzz").addEventListener("click", async () => {
+  try {
+    setWebOut(await API.post("/api/web/fuzz", {
+      url: $("#web-url").value,
+      wordlist_key: $("#fuzz-wordlist").value,
+      extensions: $("#fuzz-ext").value || null,
+      tool: $("#fuzz-tool").value,
+      ctf: state.ctf || null, cat: state.cat || null, chall: state.chall || null,
+    }));
+  } catch (e) { setWebOut("Erreur: " + e.message); }
+});
+$("#btn-sqlmap").addEventListener("click", async () => {
+  try {
+    setWebOut(await API.post("/api/web/sqlmap", {
+      url: $("#web-url").value,
+      data: $("#sqlmap-data").value || null,
+      cookie: $("#sqlmap-cookie").value || null,
+      dump: $("#sqlmap-dump").checked,
+    }));
+  } catch (e) { setWebOut("Erreur: " + e.message); }
+});
+$("#btn-nuclei").addEventListener("click", async () => {
+  try { setWebOut(await API.post("/api/web/nuclei", { url: $("#web-url").value })); }
+  catch (e) { setWebOut("Erreur: " + e.message); }
+});
+$("#btn-hydra").addEventListener("click", async () => {
+  try {
+    setWebOut(await API.post("/api/web/hydra", {
+      target: $("#web-url").value, service: $("#hydra-service").value,
+      user: $("#hydra-user").value || null,
+    }));
+  } catch (e) { setWebOut("Erreur: " + e.message); }
+});
+$("#btn-caido-status").addEventListener("click", async () => {
+  try { setWebOut(await API.get("/api/web/caido/status")); }
+  catch (e) { setWebOut("Erreur: " + e.message); }
+});
+$("#btn-caido-send").addEventListener("click", async () => {
+  try { setWebOut(await API.post("/api/web/caido/send", { url: $("#web-url").value })); }
+  catch (e) { setWebOut("Erreur: " + e.message); }
+});
+
+// ── PWN ──────────────────────────────────────────────────────────────
+function pwnLog(cls, text) {
+  const term = $("#pwn-terminal");
+  const line = document.createElement("div");
+  line.className = cls;
+  line.textContent = text;
+  term.appendChild(line);
+  term.scrollTop = term.scrollHeight;
+}
+function setPwnStatus(cls, text) {
+  const el = $("#pwn-status");
+  el.className = "status " + cls;
+  el.textContent = text;
+}
+
+$("#btn-pwn-connect").addEventListener("click", () => {
+  if (state.pwnWs) { state.pwnWs.close(); }
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/api/pwn/ws`);
+  state.pwnWs = ws;
+  ws.onopen = () => ws.send(JSON.stringify({ action: "connect", host: $("#pwn-host").value, port: parseInt($("#pwn-port").value, 10) }));
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === "status") {
+      if (msg.connected) { setPwnStatus("connected", `connecté ${msg.host}:${msg.port}`); }
+      else { setPwnStatus("error", "déconnecté — " + (msg.reason || "")); }
+      pwnLog("status-line", `[status] ${JSON.stringify(msg)}`);
+    } else if (msg.type === "recv") {
+      const bytes = hexToBytes(msg.data);
+      const text = bytesToPrintable(bytes);
+      state.pwnLastRecv = text;
+      pwnLog("recv", text);
+    } else if (msg.type === "sent") {
+      pwnLog("sent", `[sent ${msg.bytes} octets]`);
+    } else if (msg.type === "error") {
+      pwnLog("status-line", "[erreur] " + msg.message);
+    }
+  };
+  ws.onclose = () => setPwnStatus("", "déconnecté");
+});
+$("#btn-pwn-close").addEventListener("click", () => {
+  if (state.pwnWs) state.pwnWs.send(JSON.stringify({ action: "close" }));
+});
+$("#btn-pwn-send").addEventListener("click", () => {
+  if (!state.pwnWs) { alert("Pas connecté."); return; }
+  const data = $("#pwn-send-data").value;
+  const encoding = $("#pwn-encoding").value;
+  const newline = $("#pwn-newline").checked;
+  state.pwnWs.send(JSON.stringify({ action: "send", data, encoding, newline }));
+  pwnLog("sent", `>> ${data}`);
+});
+$("#btn-pwn-extract").addEventListener("click", () => {
+  try {
+    const re = new RegExp($("#pwn-regex").value);
+    const m = state.pwnLastRecv.match(re);
+    $("#pwn-extract-output").textContent = m ? JSON.stringify(m, null, 2) : "(aucune correspondance)";
+  } catch (e) { $("#pwn-extract-output").textContent = "Regex invalide: " + e.message; }
+});
+
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < hex.length; i += 2) out[i / 2] = parseInt(hex.substr(i, 2), 16);
+  return out;
+}
+function bytesToPrintable(bytes) {
+  let s = "";
+  for (const b of bytes) s += (b >= 32 && b < 127) || b === 10 || b === 13 || b === 9 ? String.fromCharCode(b) : `\\x${b.toString(16).padStart(2, "0")}`;
+  return s;
+}
+
+// ── Init ─────────────────────────────────────────────────────────────
+(async function init() {
+  await loadCtfs();
+  await loadToolsStatus();
+  await loadWordlists();
+})();

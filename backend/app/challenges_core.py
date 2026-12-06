@@ -1,0 +1,382 @@
+"""Gestion de l'arborescence des challenges — mêmes conventions que la
+commande shell `ctf` (fish) : CTF_DIR/<ctf>/<catégorie>/<challenge>/
+  files/   fichiers du challenge (archives extraites, binaires +x)
+  loot/    ce qu'on récupère pendant l'exploitation
+  scans/   recon.txt + *.exif/*.strings/*.binwalk/*.spectro.png/*.qr.txt
+  notes.md carnet de bord (catégorie, fichiers, ligne "- Flag :")
+  solve.py script d'exploitation (template pwntools/requests selon la catégorie)
+
+Un challenge créé depuis le terminal (`ctf`) ou depuis l'appli web a donc
+exactement la même forme : les deux sont interchangeables.
+"""
+from __future__ import annotations
+
+import re
+import shutil
+import stat
+import tarfile
+import zipfile
+from datetime import date
+from pathlib import Path
+
+from .config import CTF_DIR, CHALLENGE_SUBDIRS
+from .process_utils import run_cmd, tool_available
+
+SLUG_RE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def slugify(name: str, default: str = "misc") -> str:
+    name = SLUG_RE.sub("-", name.strip()).strip("-")
+    return name or default
+
+
+def list_ctfs() -> list[str]:
+    if not CTF_DIR.exists():
+        return []
+    return sorted(
+        p.name for p in CTF_DIR.iterdir()
+        if p.is_dir() and p.name != "vpn"
+    )
+
+
+def list_categories(ctf: str) -> list[str]:
+    d = CTF_DIR / ctf
+    if not d.exists():
+        return []
+    return sorted(p.name for p in d.iterdir() if p.is_dir())
+
+
+def list_challenges(ctf: str, cat: str) -> list[str]:
+    d = CTF_DIR / ctf / cat
+    if not d.exists():
+        return []
+    return sorted(p.name for p in d.iterdir() if p.is_dir())
+
+
+def challenge_dir(ctf: str, cat: str, chall: str) -> Path:
+    """Chemin du challenge, après vérification qu'il reste sous CTF_DIR."""
+    ctf, cat, chall = slugify(ctf), slugify(cat), slugify(chall)
+    p = (CTF_DIR / ctf / cat / chall).resolve()
+    if CTF_DIR.resolve() not in p.parents and p != CTF_DIR.resolve():
+        raise ValueError("chemin hors de CTF_DIR")
+    return p
+
+
+def _extract_archive(path: Path, dest: Path) -> None:
+    name = path.name.lower()
+    try:
+        if name.endswith(".zip"):
+            with zipfile.ZipFile(path) as z:
+                z.extractall(dest)
+        elif name.endswith((".tar.gz", ".tgz", ".tar", ".tar.xz", ".tar.bz2", ".tbz2")):
+            with tarfile.open(path) as t:
+                t.extractall(dest, filter="data")
+        elif name.endswith(".gz") and not name.endswith(".tar.gz"):
+            import gzip
+            out = dest / path.with_suffix("").name
+            with gzip.open(path, "rb") as fin, open(out, "wb") as fout:
+                shutil.copyfileobj(fin, fout)
+        elif name.endswith(".7z") and tool_available("7z"):
+            run_cmd(["7z", "x", "-y", f"-o{dest}", str(path)], timeout=60)
+        elif name.endswith(".rar") and tool_available("unrar"):
+            run_cmd(["unrar", "x", "-o+", str(path), str(dest)], timeout=60)
+    except Exception:
+        pass  # une archive corrompue/chiffrée ne doit pas bloquer la création
+
+
+def _run_recon(files_dir: Path, scans_dir: Path) -> tuple[str, Path | None]:
+    """file + checksec sur chaque fichier -> scans/recon.txt. Renvoie le
+    texte du recon et le chemin du binaire ELF principal détecté (ou None)."""
+    lines = [f"# Recon ({date.today().isoformat()})", ""]
+    main_bin: Path | None = None
+    for f in sorted(files_dir.rglob("*")):
+        if not f.is_file():
+            continue
+        lines.append(f"── {f.relative_to(files_dir)} ──")
+        ft = run_cmd(["file", "-b", str(f)], timeout=15)
+        file_type = ft.stdout.strip() if ft.ok else "(file indisponible)"
+        lines.append(file_type)
+        if "ELF" in file_type:
+            try:
+                f.chmod(f.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+            except Exception:
+                pass
+            if main_bin is None:
+                main_bin = f
+            if tool_available("checksec"):
+                cs = run_cmd(["checksec", "--no-banner", "--no-warnings", "file", str(f)], timeout=15)
+                lines.append(cs.stdout.strip())
+        lines.append("")
+    text = "\n".join(lines)
+    (scans_dir / "recon.txt").write_text(text)
+    return text, main_bin
+
+
+# ── Templates par catégorie (mêmes idées que la fonction fish `ctf`) ────
+
+def _notes_header(ctf: str, cat: str, chall: str, files: list[Path], files_dir: Path) -> str:
+    lines = [
+        f"# {chall} — {ctf} / {cat}", "",
+        f"- Date : {date.today().isoformat()}",
+        f"- Catégorie : {cat}",
+        "- Flag :", "",
+        "## Fichiers", "",
+    ]
+    for f in files:
+        ft = run_cmd(["file", "-b", str(f)], timeout=10)
+        desc = ft.stdout.strip() if ft.ok else "?"
+        lines.append(f"- `{f.relative_to(files_dir)}` — {desc}")
+    lines.append("")
+    return "\n".join(lines)
+
+
+_CATEGORY_NOTES = {
+    "pwn": """## Pistes pwn
+
+- checksec : voir scans/recon.txt (NX, PIE, canary, RELRO)
+- cyclic 200 / cyclic -l 0x... pour l'offset ; gdb ./files/<bin> (pwndbg)
+- ROPgadget --binary ./files/<bin> | grep ...   ;   one_gadget ./files/libc.so.6
+- ./solve.py        (local)
+- ./solve.py REMOTE (serveur)
+""",
+    "rev": """## Pistes reverse (pas de distant)
+
+- strings → scans/strings.txt
+- ghidra &                         # décompilation
+- r2 -AA ./files/<bin>             # aaa ; pdf @ main
+- objdump -d -M intel ./files/<bin> | less
+- gdb ./files/<bin>                # pwndbg
+""",
+    "web": """## Pistes web
+
+URL = (à remplir)
+
+- curl -sS -I <url>                      # en-têtes / techno
+- ffuf -u <url>/FUZZ -w <wordlist>       # fuzzing de chemins
+- gobuster dir -u <url> -w <wordlist>    # (ou feroxbuster -u <url>)
+- sqlmap -u '<url>?id=1' --batch         # injection SQL
+- onglet Web de l'appli : recon auto + sqlmap/ffuf en un clic
+""",
+    "crypto": """## Pistes crypto
+
+Certains chall crypto sont distants (netcat) → décommente REMOTE dans solve.py.
+
+- python solve.py        (local)   ;   python solve.py REMOTE (serveur)
+- RSA : factordb / RsaCtfTool   ;   openssl pour (dé)chiffrer, base64
+- hash : hashid <h> puis john / hashcat
+- onglet Crypto de l'appli : hashid, XOR brute-force, CyberChef intégré
+""",
+    "forensics": """## Pistes forensics (pas de distant)
+
+Auto dans scans/ : <fichier>.exif / .strings / .binwalk.
+
+- binwalk -e <f>                     # carving (fichiers imbriqués)
+- pcap    : tshark -r <f> -q -z io,phs   ;   wireshark <f>
+- mémoire : vol -f <f> windows.info      # Volatility3
+- disque  : monter en lecture seule et parcourir
+""",
+    "stegano": """## Pistes stegano (pas de distant)
+
+Auto dans scans/ : exif / strings / binwalk (+ QR / spectrogramme selon le média).
+
+- binwalk -e <f>                                  # extraire fichiers imbriqués
+- steghide extract -sf <f>                        # passphrase (vide = Entrée)
+- stegseek <f> rockyou.txt                        # bruteforce passphrase steghide
+- onglet Stego de l'appli : plans de bits LSB, split de canaux, split stéréo audio
+""",
+}
+
+_SOLVE_TEMPLATES = {
+    "pwn": """#!/usr/bin/env python3
+from pwn import *
+
+{binline}
+{libcline}
+context.binary = exe if 'exe' in dir() else None
+context.log_level = 'info'
+
+def conn():
+    if args.REMOTE:
+        return remote('HOST', 1337)
+    return exe.process() if 'exe' in dir() else process()
+
+io = conn()
+io.interactive()
+""",
+    "rev": """#!/usr/bin/env python3
+from pwn import *   # analyse dynamique locale (pas de distant)
+
+{binline}
+# io = exe.process()
+# io = gdb.debug(exe.path)
+""",
+    "web": """#!/usr/bin/env python3
+import requests
+
+URL = 'http://CIBLE'
+s = requests.Session()
+r = s.get(URL)
+print(r.status_code)
+print(r.text[:800])
+""",
+    "crypto": """#!/usr/bin/env python3
+from pwn import *   # remote(), xor(), base64 helpers...
+# from Crypto.Util.number import long_to_bytes, bytes_to_long  # pycryptodome
+
+context.log_level = 'info'
+
+def conn():
+    return remote('HOST', 1337)
+
+# io = conn()
+# io.interactive()
+""",
+    "forensics": """#!/usr/bin/env python3
+# Script libre d'analyse forensique (fichiers dans ./files, sorties dans ./scans)
+""",
+    "stegano": """#!/usr/bin/env python3
+# Script libre de stéganalyse (fichiers dans ./files, sorties dans ./scans)
+""",
+}
+
+_DEFAULT_SOLVE = """#!/usr/bin/env python3
+from pwn import *  # dispo si besoin
+
+# à toi de jouer
+"""
+
+
+def create_challenge(ctf: str, cat: str, chall: str, saved_files: list[Path]) -> dict:
+    """saved_files: fichiers déjà copiés par le routeur dans <dir>/files/."""
+    d = challenge_dir(ctf, cat, chall)
+    files_dir, loot_dir, scans_dir = (d / s for s in CHALLENGE_SUBDIRS)
+    for sub in (files_dir, loot_dir, scans_dir):
+        sub.mkdir(parents=True, exist_ok=True)
+
+    # extraction des archives
+    for f in list(saved_files):
+        _extract_archive(f, files_dir)
+
+    all_files = [f for f in sorted(files_dir.rglob("*")) if f.is_file()]
+    recon_text, main_bin = _run_recon(files_dir, scans_dir)
+
+    # notes.md
+    notes_path = d / "notes.md"
+    if not notes_path.exists():
+        notes = _notes_header(ctf, cat, chall, all_files, files_dir)
+        notes += "\n" + _CATEGORY_NOTES.get(cat, "## Pistes\n\n- file / binwalk / strings / exiftool → voir scans/recon.txt\n")
+        notes_path.write_text(notes)
+
+    # scans spécifiques forensics/stegano (comme la fonction fish)
+    if cat in ("forensics", "stegano"):
+        for f in all_files:
+            base = f.name
+            if tool_available("exiftool"):
+                r = run_cmd(["exiftool", str(f)], timeout=20)
+                (scans_dir / f"{base}.exif.txt").write_text(r.stdout)
+            r = run_cmd(["strings", "-n", "8", str(f)], timeout=20)
+            if r.ok:
+                (scans_dir / f"{base}.strings.txt").write_text(r.stdout)
+            if tool_available("binwalk"):
+                r = run_cmd(["binwalk", str(f)], timeout=30)
+                (scans_dir / f"{base}.binwalk.txt").write_text(r.stdout)
+            mime = run_cmd(["file", "-b", "--mime-type", str(f)], timeout=10).stdout.strip()
+            if mime.startswith("image/") and tool_available("zbarimg"):
+                r = run_cmd(["zbarimg", "-q", str(f)], timeout=15)
+                (scans_dir / f"{base}.qr.txt").write_text(r.stdout)
+            elif mime.startswith("audio/") and tool_available("ffmpeg"):
+                run_cmd(["ffmpeg", "-nostdin", "-y", "-i", str(f), "-lavfi",
+                         "showspectrumpic=s=1200x600", str(scans_dir / f"{base}.spectro.png")], timeout=30)
+
+    # solve.py (ne pas écraser un script existant)
+    solve_path = d / "solve.py"
+    if not solve_path.exists():
+        libc = next((f for f in all_files if f.name.lower().startswith("libc")), None)
+        binline = f"exe = ELF('./files/{main_bin.relative_to(files_dir)}')" if main_bin else "# exe = ELF('./files/CHALL')"
+        libcline = f"libc = ELF('./files/{libc.relative_to(files_dir)}')" if libc else ""
+        tmpl = _SOLVE_TEMPLATES.get(cat, _DEFAULT_SOLVE)
+        try:
+            content = tmpl.format(binline=binline, libcline=libcline)
+        except (KeyError, IndexError):
+            content = tmpl
+        solve_path.write_text(content)
+        solve_path.chmod(solve_path.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+
+    # recon.sh pour le web (identique à la fonction fish)
+    if cat == "web" and not (d / "recon.sh").exists():
+        recon_sh = '''#!/usr/bin/env bash
+set -euo pipefail
+URL="${1:?usage: ./recon.sh http://cible}"
+WL="/usr/share/seclists/Discovery/Web-Content/directory-list-2.3-medium.txt"
+echo "[*] en-têtes"; curl -sS -I "$URL" || true
+echo "[*] fuzzing -> scans/ffuf.json"
+ffuf -u "$URL/FUZZ" -w "$WL" -mc 200,204,301,302,307,401,403 -o scans/ffuf.json 2>/dev/null || true
+'''
+        p = d / "recon.sh"
+        p.write_text(recon_sh)
+        p.chmod(p.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+
+    return {
+        "dir": str(d),
+        "main_binary": str(main_bin.relative_to(d)) if main_bin else None,
+        "files": [str(f.relative_to(d)) for f in all_files],
+        "recon": recon_text,
+    }
+
+
+def get_challenge_detail(ctf: str, cat: str, chall: str) -> dict:
+    d = challenge_dir(ctf, cat, chall)
+    if not d.exists():
+        raise FileNotFoundError(str(d))
+    files_dir, loot_dir, scans_dir = (d / s for s in CHALLENGE_SUBDIRS)
+
+    def listing(dirp: Path) -> list[dict]:
+        if not dirp.exists():
+            return []
+        out = []
+        for f in sorted(dirp.rglob("*")):
+            if f.is_file():
+                out.append({
+                    "path": str(f.relative_to(dirp)),
+                    "size": f.stat().st_size,
+                })
+        return out
+
+    notes = (d / "notes.md").read_text() if (d / "notes.md").exists() else ""
+    solve_exists = (d / "solve.py").exists()
+    return {
+        "ctf": ctf, "category": cat, "challenge": chall, "dir": str(d),
+        "notes": notes,
+        "files": listing(files_dir),
+        "loot": listing(loot_dir),
+        "scans": listing(scans_dir),
+        "solve_py": solve_exists,
+    }
+
+
+def update_notes(ctf: str, cat: str, chall: str, content: str) -> None:
+    d = challenge_dir(ctf, cat, chall)
+    (d / "notes.md").write_text(content)
+
+
+def resolve_in_challenge(ctf: str, cat: str, chall: str, subdir: str, relpath: str) -> Path:
+    """Résout un chemin relatif à l'intérieur de files/loot/scans d'un
+    challenge, en interdisant toute évasion (../, lien symbolique externe...)."""
+    if subdir not in CHALLENGE_SUBDIRS:
+        raise ValueError("sous-dossier invalide")
+    base = (challenge_dir(ctf, cat, chall) / subdir).resolve()
+    target = (base / relpath).resolve()
+    if base not in target.parents and target != base:
+        raise ValueError("chemin hors du dossier autorisé")
+    return target
+
+
+def set_flag(ctf: str, cat: str, chall: str, flag: str) -> None:
+    d = challenge_dir(ctf, cat, chall)
+    notes_path = d / "notes.md"
+    text = notes_path.read_text() if notes_path.exists() else ""
+    if re.search(r"^- Flag\s*:.*$", text, flags=re.M):
+        text = re.sub(r"^- Flag\s*:.*$", f"- Flag : {flag}", text, flags=re.M)
+    else:
+        text += f"\n- Flag : {flag}\n"
+    notes_path.write_text(text)

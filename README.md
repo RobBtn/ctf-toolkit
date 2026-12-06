@@ -1,0 +1,108 @@
+# CTF Toolkit
+
+Application web locale, tout-en-un, pour résoudre des challenges CTF :
+**stéganographie, forensics, crypto, web, pwn/prog**, sans sortir du
+navigateur pour la majorité des cas — et un clic pour continuer en terminal
+ou dans un éditeur quand il faut passer la main.
+
+Elle s'articule avec l'arborescence `~/ctf/<ctf>/<catégorie>/<challenge>/`
+déjà en place sur cette machine (fonction shell `ctf`, voir [`shell/`](shell/)) :
+un challenge créé depuis le terminal ou depuis l'appli a exactement la même
+forme, les deux sont interchangeables.
+
+## Pourquoi
+
+Du style [aperisolve](https://github.com/Zeecka/AperiSolve) mais :
+- pas que la stégano : forensics, crypto, web, pwn/prog aussi ;
+- diagnostic automatique selon le type de média dès l'ouverture d'un fichier
+  (en-têtes, métadonnées, fichiers imbriqués, QR, spectrogramme...) ;
+- actions en un clic pour les techniques classiques (LSB par plan de bits,
+  split de canaux couleur, split stéréo audio + inversion de voie, steghide/
+  stegseek, binwalk, sqlmap, ffuf, fuzzing par dictionnaire, hydra...) ;
+- connexion directe à un socket pwn/prog depuis le navigateur, avec bouton
+  "ouvrir solve.py" dès que ça dépasse ce que l'outil automatise ;
+- 100% local : aucune donnée de challenge n'est envoyée ailleurs que vers
+  les outils installés sur la machine (et, en option, vers Caido en local).
+
+## Architecture
+
+```
+backend/   FastAPI (Python) — pilote les outils CLI (binwalk, steghide,
+           sqlmap, ffuf, ffmpeg...), expose une API REST + un WebSocket
+           pour le pont pwn/prog.
+frontend/  Page unique HTML/CSS/JS (vanilla, pas de build) servie par
+           le backend.
+shell/     Les fonctions fish existantes (ctf, view, serve, revshell, htb,
+           scan) — le compagnon terminal de l'appli.
+scripts/   setup.sh (installe les outils système) et run.sh (lance le
+           serveur).
+```
+
+## Installation
+
+```bash
+git clone <ce repo> ~/ctf-toolkit   # ou utilise directement ce dossier
+cd ~/ctf-toolkit
+./scripts/setup.sh    # installe les paquets pacman/AUR + le venv Python
+./scripts/run.sh       # http://127.0.0.1:8000
+```
+
+`setup.sh` est écrit pour Arch/CachyOS (pacman + yay/paru pour l'AUR) ;
+les sections sont commentées pour s'adapter à une autre distro. Le
+dashboard de l'appli ("Outils détectés") indique ensuite ce qui manque.
+
+Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
+- `CTF_DIR` (par défaut `~/ctf`)
+- `WORDLISTS` (par défaut `/usr/share/seclists`)
+
+## Utilisation
+
+1. **Dashboard** : choisis ou crée un challenge (dépose les fichiers,
+   l'archive est extraite et le recon de base tourne automatiquement :
+   `file`, `exiftool`, `binwalk`, `strings`, QR, spectrogramme audio...).
+2. **Stéganographie** : sélectionne un fichier, clique "Identifier" pour le
+   diagnostic complet, puis les actions dédiées (plans de bits LSB, split de
+   canaux, split stéréo audio + voie inversée, steghide/stegseek, zsteg...).
+   La palette couleurs permet de jouer avec luminosité/contraste/inversion/
+   niveaux de gris/canal en prévisualisation instantanée, puis de sauver le
+   résultat dans `loot/`.
+3. **Forensics** : carving (foremost/scalpel), stats pcap (tshark),
+   extraction d'objets HTTP, volatility3.
+4. **Crypto** : décodages multiples (base64/hex/base32/rot13/césar/binaire),
+   XOR brute-force, analyse de fréquence, identification + cassage de hash
+   (john/hashcat + rockyou), RsaCtfTool, CyberChef intégré (optionnel, voir
+   `frontend/vendor/cyberchef/README.md` pour une version hors-ligne).
+5. **Web** : recon (headers/whatweb), fuzzing (ffuf/gobuster/feroxbuster +
+   wordlists SecLists), sqlmap, nuclei, hydra (dictionnaire), et un pont
+   optionnel vers **Caido** (si lancé en local, port 8080) pour que les
+   requêtes apparaissent dans son historique.
+6. **Pwn / Prog** : indique l'host:port du challenge, connecte-toi depuis le
+   navigateur (WebSocket ↔ socket TCP brut), lis/filtre ce qui revient
+   (extraction par regex), renvoie des octets (texte/hex/base64). Dès que
+   ça dépasse l'outil : **📝 solve.py** ouvre le script pwntools déjà pointé
+   sur le binaire du challenge dans ton éditeur, **⌨ terminal** ouvre un
+   terminal dans le dossier du challenge.
+
+## Sécurité / portée
+
+- Toutes les commandes externes sont lancées sans shell (liste d'arguments),
+  avec timeout, jamais en exécutant un fichier du challenge comme
+  interpréteur.
+- Les attaques (sqlmap, ffuf, hydra, nuclei...) sont prévues pour cibler les
+  services **fournis par le challenge** — host/port/URL de l'énoncé. Ne vise
+  pas des systèmes tiers sans autorisation.
+- L'intégration Caido est best-effort : si Caido n'est pas lancé, l'appli
+  bascule sur une requête directe sans bloquer.
+
+## Roadmap
+
+- [ ] rev : pont Ghidra/radare2 scripté (auto-décompilation + recherche de
+      patterns connus) ;
+- [ ] osint : recherche d'image inversée, extraction GPS EXIF → carte ;
+- [ ] pwn : génération assistée de ROP chain (ROPgadget + pwntools) ;
+- [ ] historique des actions par challenge (journal dans `notes.md`) ;
+- [ ] mode "équipe" (plusieurs postes partageant un même CTF_DIR).
+
+## Licence
+
+MIT — voir [`LICENSE`](LICENSE).

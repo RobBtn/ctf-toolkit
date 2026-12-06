@@ -1,0 +1,17 @@
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+
+# CyberChef vendored build (téléchargé par l'utilisateur, pas versionné)
+frontend/vendor/cyberchef/*
+!frontend/vendor/cyberchef/README.md
+
+# Challenges CTF eux-mêmes : jamais dans ce repo (fichiers privés / des concours)
+ctf-data/
+*.ctfdir
+
+# Divers
+.DS_Store
+.env
+*.log
