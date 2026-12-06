@@ -272,3 +272,92 @@ code {
 
 .upload-alt { margin-top: 12px; font-size: 12px; }
 .upload-alt input[type=file] { margin-top: 6px; }
+
+/* ── Passe visuelle : identité "salle de contrôle" ─────────────────────
+   Fond encre profond, un seul accent rouge (cohérent avec le thème
+   RedLine du bureau), tuiles à barre latérale plutôt que cartes
+   identiques, typographie serrée et lourde pour les titres. */
+:root {
+  --bg: #090b10;
+  --bg-card: #11141b;
+  --bg-input: #171b24;
+  --bg-input-hover: #1d222d;
+  --border: #222836;
+  --border-strong: #343c50;
+  --text: #eceef4;
+  --muted: #7f8aa0;
+  --radius: 14px;
+  --radius-sm: 9px;
+}
+body {
+  background:
+    radial-gradient(1200px 600px at 85% -10%, rgba(255, 31, 75, 0.10), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(255, 31, 75, 0.06), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+  letter-spacing: -0.005em;
+}
+h1, h2, h3 { letter-spacing: -0.02em; }
+.card { box-shadow: 0 1px 0 rgba(255,255,255,0.03) inset, 0 12px 32px -18px rgba(0,0,0,0.7); }
+.card h2 { font-size: 18px; font-weight: 700; }
+.topbar { background: rgba(17, 20, 27, 0.85); backdrop-filter: blur(10px); }
+.brand { font-weight: 800; letter-spacing: -0.03em; }
+.tab.active { box-shadow: 0 2px 0 var(--accent); }
+
+/* Tuiles : barre d'accent à gauche qui s'allume, pas de cartes toutes identiques */
+button.tile {
+  position: relative; overflow: hidden; padding: 18px 20px 18px 22px;
+  border-radius: var(--radius); background: var(--bg-input);
+  transition: transform .15s ease, border-color .15s, background .15s, box-shadow .15s;
+}
+button.tile::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--border-strong); transition: background .15s, width .15s;
+}
+button.tile:hover { transform: translateY(-2px); box-shadow: 0 14px 28px -16px rgba(255, 31, 75, 0.45); }
+button.tile:hover::before { background: var(--accent); width: 5px; }
+button.tile.primary { background: linear-gradient(135deg, #ff1f4b 0%, #c4123a 100%); border-color: transparent; }
+button.tile.primary::before { background: rgba(255,255,255,0.35); }
+button.tile.primary:hover { background: linear-gradient(135deg, #ff3a62 0%, #d3163f 100%); }
+button.tile .tile-title { font-size: 15px; letter-spacing: -0.01em; }
+button.tile.big .tile-title { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+button.tile .tile-sub { font-size: 12.5px; }
+
+.step-flag .num {
+  width: 28px; height: 28px; border-radius: 9px; background: var(--bg-input);
+  border: 1px solid var(--accent); color: var(--accent); font-family: var(--font-mono); font-size: 13px;
+}
+.step-flag .txt { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+
+/* ── Écran de démarrage ───────────────────────────────────────────────── */
+body.onboarding-active #onboarding {
+  background:
+    radial-gradient(900px 520px at 50% 0%, rgba(255, 31, 75, 0.16), transparent 65%),
+    linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px) 0 0 / 100% 44px,
+    var(--bg);
+}
+.ob-screen.active { animation: ob-in .28s ease both; }
+@keyframes ob-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ob-screen.active { animation: none; } }
+
+.ob-title {
+  font-size: clamp(34px, 5vw, 56px); font-weight: 800; letter-spacing: -0.045em;
+  line-height: 1.05; text-align: left; margin-bottom: 36px;
+}
+#ob-start .ob-title::after {
+  content: "_"; color: var(--accent); margin-left: 4px; font-family: var(--font-mono); font-weight: 400;
+}
+.ob-lead { color: var(--muted); font-size: 16px; max-width: 52ch; margin: -22px 0 34px; line-height: 1.55; }
+.ob-center { max-width: 980px; }
+.ob-center.ob-wide { max-width: 680px; }
+#ob-category-tiles { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+#ob-category-tiles button.tile { min-height: 120px; justify-content: flex-end; }
+#ob-category-tiles .tile-title { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
+.ob-back { backdrop-filter: blur(6px); background: rgba(17,20,27,0.7); }
+.downloads-picker { border-radius: var(--radius); }
+#ob-start-tiles { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; }
+#ob-start-tiles button.tile { min-height: 150px; justify-content: flex-end; padding: 24px 26px; }
+#ob-start-tiles .tile-title { font-size: 26px; letter-spacing: -0.035em; }
+#ob-start-tiles .tile-sub { font-size: 13.5px; }
+.output:empty { display: none; }
+#ob-category-tiles button.tile, #ob-start-tiles button.tile { justify-content: flex-start; }

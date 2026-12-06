@@ -175,14 +175,14 @@ function baseName(filename) {
 }
 
 const OB_CATEGORIES = [
-  { key: "stego", label: "Stéganographie" },
-  { key: "forensics", label: "Forensics" },
-  { key: "crypto", label: "Crypto" },
-  { key: "web", label: "Web" },
-  { key: "pwn", label: "Pwn / Prog" },
-  { key: "rev", label: "Reverse" },
-  { key: "osint", label: "OSINT" },
-  { key: "misc", label: "Autre / Misc" },
+  { key: "stego", label: "Stéganographie", sub: "image, audio ou fichier qui cache quelque chose" },
+  { key: "forensics", label: "Forensics", sub: "capture réseau, image disque, dump mémoire" },
+  { key: "crypto", label: "Crypto", sub: "texte chiffré, hash, RSA, XOR" },
+  { key: "web", label: "Web", sub: "site à attaquer : formulaires, paramètres, cookies" },
+  { key: "pwn", label: "Pwn / Prog", sub: "service distant ou binaire à exploiter" },
+  { key: "rev", label: "Reverse", sub: "binaire à comprendre et casser" },
+  { key: "osint", label: "OSINT", sub: "retrouver une info à partir d'indices publics" },
+  { key: "misc", label: "Autre", sub: "rien de tout ça, ou pas encore clair" },
 ];
 const TAB_BY_CATEGORY = { stego: "stego", forensics: "forensics", crypto: "crypto", web: "web", pwn: "pwn", rev: "rev", osint: "osint" };
 
@@ -221,33 +221,32 @@ function endOnboarding(category) {
 $("#btn-reopen-onboarding").addEventListener("click", startOnboarding);
 
 async function offerContinueTile() {
-  const tile = $("#ob-continue-tile");
+  const grid = $("#ob-start-tiles");
+  $("#ob-btn-continue")?.remove();
   try {
     const cur = await API.get("/api/ctfs/current");
-    if (cur && cur.ctf && cur.cat && cur.chall) {
-      tile.style.display = "grid";
-      tile.innerHTML = `
-        <button type="button" class="tile big" id="ob-btn-continue">
-          <span class="tile-title">Continuer ${cur.ctf} / ${cur.chall}</span>
-          <span class="tile-sub">${cur.cat} -- dernier challenge ouvert</span>
-        </button>`;
-      $("#ob-btn-continue").addEventListener("click", async () => {
-        state.ctf = cur.ctf; $("#pick-ctf").value = cur.ctf;
-        await loadCats(); state.cat = cur.cat; $("#pick-cat").value = cur.cat;
-        await loadChalls(); state.chall = cur.chall; $("#pick-chall").value = cur.chall;
-        await refreshChallenge();
-        endOnboarding(cur.cat);
-      });
-    } else {
-      tile.style.display = "none";
-    }
-  } catch (e) { tile.style.display = "none"; }
+    if (!(cur && cur.ctf && cur.cat && cur.chall)) return;
+    grid.insertAdjacentHTML("afterbegin", `
+      <button type="button" class="tile primary big" id="ob-btn-continue">
+        <span class="tile-title">Continuer ${cur.chall}</span>
+        <span class="tile-sub">${cur.ctf} / ${cur.cat} -- le dernier challenge ouvert</span>
+      </button>`);
+    $("#ob-btn-new").classList.remove("primary");
+    $("#ob-btn-continue").addEventListener("click", async () => {
+      state.ctf = cur.ctf; $("#pick-ctf").value = cur.ctf;
+      await loadCats(); state.cat = cur.cat; $("#pick-cat").value = cur.cat;
+      await loadChalls(); state.chall = cur.chall; $("#pick-chall").value = cur.chall;
+      await refreshChallenge();
+      endOnboarding(cur.cat);
+    });
+  } catch (e) { /* pas de challenge actif */ }
 }
 
 $("#ob-btn-new").addEventListener("click", () => {
   $("#ob-category-tiles").innerHTML = OB_CATEGORIES.map(c => `
     <button type="button" class="tile big ob-pick-category" data-key="${c.key}">
       <span class="tile-title">${c.label}</span>
+      <span class="tile-sub">${c.sub}</span>
     </button>`).join("");
   $$(".ob-pick-category").forEach(b => b.addEventListener("click", async () => {
     wizard.category = b.dataset.key;
@@ -1115,6 +1114,7 @@ $("#btn-grep-flags").addEventListener("click", async () => {
 // ── Init ─────────────────────────────────────────────────────────────
 (async function init() {
   startOnboarding();
+  offerContinueTile();
   await loadCtfs();
   await loadToolsStatus();
   await loadWordlists();
@@ -1133,5 +1133,4 @@ $("#btn-grep-flags").addEventListener("click", async () => {
       await refreshChallenge();
     }
   } catch (e) { /* pas de challenge actif, pas grave */ }
-  await offerContinueTile();
 })();
