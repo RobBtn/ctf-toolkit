@@ -19,6 +19,27 @@ def _printable_score(data: bytes) -> float:
     return good / len(data)
 
 
+# Mots anglais/français très courants : un décodage au hasard (ex: rot13
+# d'une chaîne base64) reste souvent 100% "imprimable" sans être du texte
+# réel -- chercher ces mots distingue le vrai texte du bruit qui a juste
+# la bonne forme.
+_COMMON_WORDS = {
+    "the", "is", "a", "to", "and", "of", "in", "for", "you", "that", "it",
+    "with", "are", "this", "was", "on", "as", "be", "at", "by", "an", "or",
+    "we", "have", "has", "not", "flag", "password", "secret", "key",
+    "message", "test", "le", "la", "les", "de", "un", "une", "et", "est",
+    "pour", "que", "dans", "ce", "mot", "cle", "secret",
+}
+
+
+def _text_score(preview: str) -> float:
+    words = re.findall(r"[A-Za-z]{2,}", preview)
+    if not words:
+        return 0.0
+    hits = sum(1 for w in words if w.lower() in _COMMON_WORDS)
+    return hits / len(words)
+
+
 def xor_single_byte_bruteforce(data: bytes, top: int = 5) -> list[dict]:
     results = []
     for key in range(256):
@@ -111,7 +132,24 @@ def multi_decode_attempts(text: str) -> dict:
             results[f"caesar_shift_{shift}"] = {"preview": out[:500],
                                                  "flags": [f.decode() for f in flags],
                                                  "printable_score": 1.0}
-    return results
+
+    if not results:
+        return {"verdict": "Aucun décodage n'a pu être tenté -- ce texte ne ressemble "
+                            "à aucun des formats reconnus (base64/hex/base32/rot13/binaire).",
+                "attempts": {}}
+
+    best_name, best_score = None, 0.0
+    for name, r in results.items():
+        score = 3.0 if r["flags"] else _text_score(r["preview"])
+        if score > best_score:
+            best_name, best_score = name, score
+    if best_name and best_score > 0:
+        verdict = f"Piste la plus probable : {best_name} -> {results[best_name]['preview'][:200]}"
+    else:
+        verdict = ("Rien ne ressemble à du texte lisible -- les décodages ci-dessous ont "
+                   "réussi techniquement mais sont probablement du bruit (coïncidence de "
+                   "format, pas le bon décodage). Essaie XOR ou une autre piste.")
+    return {"verdict": verdict, "attempts": results}
 
 
 def freq_analysis(text: str) -> list[dict]:

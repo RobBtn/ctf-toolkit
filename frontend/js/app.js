@@ -31,11 +31,27 @@ function formatResult(r) {
       if (!v.length) lines.push(`${k} : (aucun)`);
       else if (v.every(x => typeof x !== "object")) lines.push(`${k} :\n  - ` + v.join("\n  - "));
       else lines.push(`${k} :\n` + v.map(x => "  " + JSON.stringify(x)).join("\n"));
+    } else if (isPlainObjectOfObjects(v)) {
+      // dict de sous-résultats (ex: un essai de décodage par méthode) :
+      // un bloc par entrée, plutôt qu'un dump JSON imbriqué illisible.
+      const sub = Object.entries(v).map(([sk, sv]) => {
+        const inner = Object.entries(sv)
+          .filter(([, x]) => x !== null && x !== undefined && x !== "" && !(Array.isArray(x) && !x.length))
+          .map(([sk2, sv2]) => Array.isArray(sv2) ? `  ${sk2} : ${sv2.join(", ")}` : `  ${sk2} : ${sv2}`)
+          .join("\n");
+        return `  [${sk}]\n${inner}`;
+      }).join("\n\n");
+      lines.push(`${k} :\n${sub || "  (aucun)"}`);
     } else {
       lines.push(`${k} :\n` + JSON.stringify(v, null, 2).split("\n").map(l => "  " + l).join("\n"));
     }
   }
   return lines.join("\n\n") || "(vide, rien à signaler)";
+}
+function isPlainObjectOfObjects(v) {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
+  const vals = Object.values(v);
+  return vals.length > 0 && vals.every(x => typeof x === "object" && x !== null && !Array.isArray(x));
 }
 
 // ── Tabs ─────────────────────────────────────────────────────────────
