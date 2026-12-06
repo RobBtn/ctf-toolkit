@@ -497,6 +497,34 @@
       </div>
     </div>
 
+    <details class="step-block" id="web-headers-block" style="display:none">
+      <summary style="cursor:pointer">En-têtes personnalisés -- IP spoofée, user-agent, referer, auth...</summary>
+      <p class="muted" style="margin:10px 0">
+        Beaucoup de challenges basiques ne se jouent que sur un en-tête (ex: "votre IP n'est pas
+        dans le LAN" -> <code>X-Forwarded-For</code>, "mauvais navigateur" -> <code>User-Agent</code>).
+        Coche les raccourcis courants ou ajoute les tiens, puis envoie sur l'URL ci-dessus.
+      </p>
+      <div class="button-row">
+        <label><input type="checkbox" id="hdr-xff"> X-Forwarded-For</label>
+        <input type="text" id="hdr-xff-val" placeholder="127.0.0.1" value="127.0.0.1" style="width:120px">
+        <label><input type="checkbox" id="hdr-ua"> User-Agent</label>
+        <input type="text" id="hdr-ua-val" placeholder="admin" style="width:120px">
+        <label><input type="checkbox" id="hdr-referer"> Referer</label>
+        <input type="text" id="hdr-referer-val" placeholder="http://..." style="width:160px">
+      </div>
+      <div class="button-row">
+        <label><input type="checkbox" id="hdr-auth"> Authorization: Basic (login:motdepasse)</label>
+        <input type="text" id="hdr-auth-val" placeholder="admin:password" style="width:160px">
+      </div>
+      <textarea id="hdr-custom" rows="2" placeholder="En-têtes en plus, un par ligne : Header-Name: valeur" style="width:100%"></textarea>
+      <div class="button-row">
+        <select id="hdr-method"><option value="GET">GET</option><option value="POST">POST</option></select>
+        <input type="text" id="hdr-data" placeholder="corps POST (optionnel)" style="flex:1">
+        <button id="btn-send-headers" class="tile primary" style="flex:0 0 auto">Envoyer</button>
+      </div>
+      <pre id="headers-output" class="output"></pre>
+    </details>
+
     <div id="web-step2" class="step-block" style="display:none">
       <div class="step-flag"><span class="num">2</span><span class="txt">Choisis un point à tester</span></div>
       <div id="web-scan-summary" class="muted" style="margin:0 0 10px"></div>
@@ -523,12 +551,16 @@
           <span class="tile-title">Copier en curl</span>
           <span class="tile-sub">commande prête à coller, {PAYLOAD} inclus à remplacer</span>
         </button>
+        <button id="btn-probe-cmdi" class="tile">
+          <span class="tile-title">Tester injection de commande</span>
+          <span class="tile-sub">time-based (ping/sleep) -- pas inclus dans le test groupé ci-dessus (~15s, délibérément lent)</span>
+        </button>
       </div>
       <pre id="web-probe-output" class="output"></pre>
     </div>
   </div>
 
-  <details class="card">
+  <details class="card" id="web-advanced-card" style="display:none">
     <summary>Outils avancés -- recon manuel, fuzzing, sqlmap, hydra, nuclei, Caido</summary>
     <div class="button-row" style="margin-top:14px">
       <button id="btn-web-recon">Recon (headers + whatweb)</button>
@@ -556,8 +588,13 @@
     </div>
 
     <h3>Dictionnaire / brute-force</h3>
+    <p class="muted" style="margin:0 0 10px">
+      Pour une page protégée par mot de passe HTTP (bandeau d'authentification du navigateur,
+      réponse 401) : service <code>http-get</code> ou <code>https-get</code>, le chemin de l'URL
+      ci-dessus (étape 1) est ajouté automatiquement.
+    </p>
     <div class="button-row">
-      <input type="text" id="hydra-service" placeholder="service (ssh, ftp, http-post-form...)">
+      <input type="text" id="hydra-service" placeholder="service (ssh, ftp, http-get, http-post-form...)">
       <input type="text" id="hydra-user" placeholder="utilisateur">
       <button id="btn-hydra">hydra (rockyou)</button>
     </div>
@@ -568,7 +605,7 @@
     <pre id="web-output" class="output"></pre>
   </details>
 
-  <details class="card" id="sqli-advanced-card">
+  <details class="card" id="sqli-advanced-card" style="display:none">
     <summary>Injection SQL aveugle -- extraction avancée (boolean / time-based)</summary>
     <p class="muted">
       <code>{PAYLOAD}</code> dans l'URL (et éventuellement les données POST) marque le point d'injection.
@@ -645,7 +682,7 @@
     <pre id="sqli-extract-output" class="output"></pre>
   </details>
 
-  <details class="card">
+  <details class="card" id="web-other-injections-card" style="display:none">
     <summary>Autres injections -- manuel (XSS, SSTI, LFI, commande)</summary>
     <p class="muted" style="margin-top:14px">Réutilise l'URL/données/cookie du bloc SQLi avancé ci-dessus (avec <code>{PAYLOAD}</code>) -- déjà fait automatiquement par "Tester les injections courantes" à l'étape 3.</p>
     <div class="button-row">
@@ -660,7 +697,7 @@
     <pre id="injections-output" class="output"></pre>
   </details>
 
-  <details class="card">
+  <details class="card" id="web-jwt-card" style="display:none">
     <summary>JWT</summary>
     <textarea id="jwt-token" rows="3" placeholder="colle un JWT ici" style="margin-top:14px"></textarea>
     <div class="button-row">
@@ -672,7 +709,7 @@
   </details>
 </div>
 
-<div class="web-preview-pane">
+<div class="web-preview-pane" id="web-preview-pane" style="display:none">
   <div class="card">
     <h2>Cible</h2>
     <div class="button-row">

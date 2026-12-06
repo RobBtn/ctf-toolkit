@@ -101,6 +101,14 @@ async def send_request(client: httpx.AsyncClient, url: str, method: str = "GET",
     start = time.monotonic()
     try:
         if method.upper() == "POST":
+            # sans Content-Type explicite, la plupart des backends (PHP en tête)
+            # ne remplissent jamais $_POST et le corps est silencieusement
+            # ignoré -- vérifié en pratique (root-me web-serveur/ch54 : la
+            # même requête ne déclenche rien sans ce header, et fonctionne
+            # avec). Ne pas écraser un Content-Type déjà fourni par l'appelant
+            # (ex: JSON brut pour une API).
+            if data is not None and not any(k.lower() == "content-type" for k in hdrs):
+                hdrs["Content-Type"] = "application/x-www-form-urlencoded"
             resp = await client.post(url, content=data, headers=hdrs, timeout=timeout)
         else:
             resp = await client.get(url, headers=hdrs, timeout=timeout)

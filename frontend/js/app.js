@@ -831,9 +831,23 @@ $("#btn-nuclei").addEventListener("click", async () => {
   catch (e) { setWebOut("Erreur: " + e.message); }
 });
 $("#btn-hydra").addEventListener("click", async () => {
+  const service = $("#hydra-service").value.trim();
+  const rawUrl = $("#web-url").value.trim();
+  let target = rawUrl;
+  // hydra attend un hôte nu (+ service séparé) pour la plupart des modules,
+  // mais pour les modules http(s)-* la syntaxe moderne "module://host/chemin"
+  // est plus fiable -- on la construit nous-mêmes à partir de l'URL du
+  // challenge plutôt que de lui passer l'URL complète telle quelle (hydra ne
+  // sait pas parser un schéma+chemin dans l'argument "target" classique).
+  if (/^https?-/.test(service) || service === "http" || service === "https") {
+    try {
+      const u = new URL(rawUrl);
+      target = `${service}://${u.host}${u.pathname}${u.search}`;
+    } catch (e) { /* URL invalide -- laisse l'utilisateur voir l'erreur hydra plutôt que deviner ici */ }
+  }
   try {
     setWebOut(await API.post("/api/web/hydra", {
-      target: $("#web-url").value, service: $("#hydra-service").value,
+      target, service,
       user: $("#hydra-user").value || null,
     }));
   } catch (e) { setWebOut("Erreur: " + e.message); }
@@ -863,9 +877,21 @@ $("#btn-web-scan").addEventListener("click", async () => {
     bits.push(`${r.forms_count} formulaire(s)`, `${r.query_params_count} paramètre(s) d'URL`);
     summary.textContent = bits.join(" · ");
     renderWebCandidates();
+    revealWebExtraTools();
     openWebPreview();
   } catch (e) { summary.textContent = "Erreur: " + e.message; }
 });
+
+function revealWebExtraTools() {
+  // tant qu'aucune page n'a été analysée, on ne montre que l'URL + le bouton
+  // "Analyser" -- tout le reste (en-têtes, outils avancés, sqli, jwt, cible)
+  // n'a aucun sens avant d'avoir une cible, donc ça reste caché jusque là.
+  for (const id of ["web-headers-block", "web-advanced-card", "sqli-advanced-card",
+                     "web-other-injections-card", "web-jwt-card"]) {
+    $("#" + id).style.display = "";
+  }
+  $("#web-preview-pane").style.display = "";
+}
 
 function openWebPreview() {
   const url = $("#web-url").value.trim();
@@ -876,11 +902,49 @@ function openWebPreview() {
   frame.src = url;
 }
 $("#btn-web-open-preview").addEventListener("click", openWebPreview);
+$("#btn-send-headers").addEventListener("click", async () => {
+  const url = $("#web-url").value.trim();
+  if (!url) { alert("Indique d'abord une URL (étape 1)."); return; }
+  const headers = {};
+  if ($("#hdr-xff").checked && $("#hdr-xff-val").value) headers["X-Forwarded-For"] = $("#hdr-xff-val").value;
+  if ($("#hdr-ua").checked && $("#hdr-ua-val").value) headers["User-Agent"] = $("#hdr-ua-val").value;
+  if ($("#hdr-referer").checked && $("#hdr-referer-val").value) headers["Referer"] = $("#hdr-referer-val").value;
+  if ($("#hdr-auth").checked && $("#hdr-auth-val").value) {
+    headers["Authorization"] = "Basic " + btoa($("#hdr-auth-val").value);
+  }
+  for (const line of $("#hdr-custom").value.split("\n")) {
+    const i = line.indexOf(":");
+    if (i > 0) headers[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+  }
+  const out = $("#headers-output");
+  out.textContent = "…";
+  try {
+    const r = await API.post("/api/web/request", {
+      url, method: $("#hdr-method").value, data: $("#hdr-data").value || null,
+      headers, via_caido: viaCaido(),
+    });
+    out.textContent = formatResult(r);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
 $("#btn-copy-curl-url").addEventListener("click", (e) => {
   const url = $("#web-url").value.trim();
   if (!url) { alert("Indique d'abord une URL."); return; }
   copyToClipboard(buildCurlCommand({ url }), e.currentTarget);
 });
+$("#btn-probe-cmdi").addEventListener("click", async () => {
+  if (!webSelected) { alert("Choisis d'abord un point à tester (étape 2)."); return; }
+  const out = $("#web-probe-output");
+  out.textContent = "Test en cours (délais volontaires, ~15s)…";
+  try {
+    const r = await API.post("/api/web/cmdi/test", { ...injectionCommon(), delay: 3 });
+    const hits = r.results.filter(x => x.likely_vulnerable);
+    out.textContent = hits.length
+      ? `Injection de commande probable (${hits.length} payload(s) ont ralenti la réponse comme attendu) :\n` + formatResult(r)
+      : "Aucun ralentissement caractéristique -- probablement pas d'injection de commande ici.\n" + formatResult(r);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
 $("#btn-copy-curl-point").addEventListener("click", (e) => {
   if (!webSelected) { alert("Choisis d'abord un point à tester (étape 2)."); return; }
   const cmd = buildCurlCommand({
