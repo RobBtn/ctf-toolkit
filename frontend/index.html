@@ -311,29 +311,46 @@
 </section>
 
 <section id="view-web" class="view">
-  <div class="card guide">
-    <h2>Par où commencer</h2>
-    <ol>
-      <li>Mets l'URL du challenge dans le champ <b>URL cible</b> ci-dessous (elle sert à tous les outils de cette carte : Recon, Fuzzing, sqlmap, Caido, nuclei). Clique <b>Recon</b> en premier : ça regarde les en-têtes et la techno utilisée (CMS, serveur...) en quelques secondes.</li>
-      <li>Tu ne vois pas de page intéressante ? <b>Fuzzing de répertoires</b> cherche les pages/fichiers cachés (admin, backup, .git...).</li>
-      <li>Tu soupçonnes une injection SQL (un paramètre genre <code>?id=1</code>) : descends à la carte <b>Injection SQL aveugle</b>. Remplace la valeur du paramètre par <code>{PAYLOAD}</code> dans l'URL (ex: <code>?id={PAYLOAD}</code>), clique <b>Calibrer l'oracle</b> -- ça remplit tout seul les champs de l'étape 2 -- puis <b>Extraire</b>. Si tu sais déjà que c'est vulnérable et que tu veux juste le dump, <b>sqlmap</b> plus bas fait ça pour toi en plus automatique mais moins explicable.</li>
-      <li>Autres injections rapides (XSS/SSTI/LFI/injection de commande) : même principe, <code>{PAYLOAD}</code> dans l'URL ci-dessous puis le bouton correspondant dans la carte <b>Autres injections</b>.</li>
-      <li>Un jeton dans un cookie ou un en-tête <code>Authorization</code> qui ressemble à <code>eyJ...</code> : carte <b>JWT</b> tout en bas, colle-le et <b>Décoder</b>.</li>
-      <li><b>Lier Caido</b> (optionnel) : si tu préfères travailler depuis Caido (comme Burp), ce bouton le lance et route les requêtes de cette page vers son proxy -- coche "faire passer les requêtes par Caido" pour que Recon/Fuzzing/sqlmap/les injections y apparaissent aussi.</li>
-    </ol>
-  </div>
-
   <div class="card">
     <h2>Web</h2>
-    <label class="step-label">URL cible</label>
-    <input type="text" id="web-url" placeholder="http://cible:PORT/chemin?param=1" style="width:100%">
+    <p class="muted">Donne l'URL, l'outil regarde la page et te propose les points à tester -- pas besoin de connaître tous les outils ci-dessous pour commencer.</p>
+
+    <label class="step-label">1. URL du challenge</label>
     <div class="button-row">
+      <input type="text" id="web-url" placeholder="http://cible:PORT/chemin?param=1" style="flex:1">
+      <label style="display:inline-flex;align-items:center;gap:4px;margin:0">
+        <input type="checkbox" id="via-caido"> via Caido
+      </label>
+      <button id="btn-web-scan" class="btn-primary">Analyser la page</button>
+    </div>
+
+    <div id="web-step2" style="display:none">
+      <div id="web-scan-summary" class="muted" style="margin:10px 0"></div>
+      <label class="step-label">2. Choisis un point à tester</label>
+      <ul id="web-candidates" class="downloads-list"></ul>
+      <p class="muted" id="web-no-candidates" style="display:none">
+        Aucun paramètre ni formulaire détecté automatiquement sur cette page -- ouvre
+        <b>Outils avancés</b> ci-dessous : <b>Recon</b> pour la techno utilisée, <b>Fuzzing</b>
+        pour chercher d'autres pages (souvent un paramètre apparaît ailleurs).
+      </p>
+    </div>
+
+    <div id="web-step3" style="display:none">
+      <label class="step-label">3. Point choisi : <span id="web-selected-point"></span></label>
+      <div class="button-row">
+        <button id="btn-probe-point" class="btn-primary">Tester les injections courantes sur ce point</button>
+        <button id="btn-reveal-sqli">Configurer l'extraction SQL avancée</button>
+      </div>
+      <pre id="web-probe-output" class="output"></pre>
+    </div>
+  </div>
+
+  <details class="card">
+    <summary>Outils avancés -- recon manuel, fuzzing, sqlmap, hydra, nuclei, Caido</summary>
+    <div class="button-row" style="margin-top:14px">
       <button id="btn-web-recon">Recon (headers + whatweb)</button>
       <button id="btn-link-caido">Lier Caido</button>
       <span id="caido-status" class="status">non vérifié</span>
-      <label style="display:inline-flex;align-items:center;gap:4px;margin:0">
-        <input type="checkbox" id="via-caido"> faire passer les requêtes par Caido
-      </label>
     </div>
     <div class="button-row">
       <button id="btn-caido-send">Envoyer l'URL ci-dessus via Caido</button>
@@ -366,12 +383,13 @@
     </div>
 
     <pre id="web-output" class="output"></pre>
-  </div>
+  </details>
 
-  <div class="card">
-    <h2>Injection SQL aveugle (boolean / time-based)</h2>
+  <details class="card" id="sqli-advanced-card">
+    <summary>Injection SQL aveugle -- extraction avancée (boolean / time-based)</summary>
     <p class="muted">
       <code>{PAYLOAD}</code> dans l'URL (et éventuellement les données POST) marque le point d'injection.
+      "Configurer l'extraction SQL avancée" à l'étape 3 ci-dessus pré-remplit ces champs depuis le point choisi.
       1) Calibre avec un payload vrai/faux pour obtenir l'oracle, 2) lance l'extraction.
     </p>
     <div class="button-row">
@@ -434,11 +452,11 @@
       <button id="btn-sqli-extract">Extraire (dichotomie)</button>
     </div>
     <pre id="sqli-extract-output" class="output"></pre>
-  </div>
+  </details>
 
-  <div class="card">
-    <h2>Autres injections</h2>
-    <p class="muted">Réutilise l'URL/données/cookie ci-dessus (avec <code>{PAYLOAD}</code>).</p>
+  <details class="card">
+    <summary>Autres injections -- manuel (XSS, SSTI, LFI, commande)</summary>
+    <p class="muted" style="margin-top:14px">Réutilise l'URL/données/cookie du bloc SQLi avancé ci-dessus (avec <code>{PAYLOAD}</code>) -- déjà fait automatiquement par "Tester les injections courantes" à l'étape 3.</p>
     <div class="button-row">
       <button id="btn-xss-test">Tester XSS (réflexion)</button>
       <button id="btn-ssti-test">Tester SSTI (moteur de template)</button>
@@ -449,18 +467,18 @@
       <button id="btn-cmdi-test">Tester injection de commande (time-based)</button>
     </div>
     <pre id="injections-output" class="output"></pre>
-  </div>
+  </details>
 
-  <div class="card">
-    <h2>JWT</h2>
-    <textarea id="jwt-token" rows="3" placeholder="colle un JWT ici"></textarea>
+  <details class="card">
+    <summary>JWT</summary>
+    <textarea id="jwt-token" rows="3" placeholder="colle un JWT ici" style="margin-top:14px"></textarea>
     <div class="button-row">
       <button id="btn-jwt-decode">Décoder</button>
       <button id="btn-jwt-forge-none">Forger alg=none (même payload)</button>
       <button id="btn-jwt-crack">Cracker le secret HS256 (rockyou)</button>
     </div>
     <pre id="jwt-output" class="output"></pre>
-  </div>
+  </details>
 </section>
 
 <section id="view-pwn" class="view">

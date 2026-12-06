@@ -108,6 +108,15 @@ main { padding: 24px; max-width: 1200px; margin: 0 auto; }
 .card.guide b { color: var(--text); }
 .card.guide code { background: rgba(255,255,255,0.08); }
 
+details.card summary {
+  cursor: pointer; font-weight: 600; font-size: 14px; color: var(--text);
+  list-style: none;
+}
+details.card summary::-webkit-details-marker { display: none; }
+details.card summary::before { content: "▸ "; color: var(--muted); }
+details.card[open] summary::before { content: "▾ "; }
+details.card[open] summary { margin-bottom: 4px; }
+
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
 @media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }

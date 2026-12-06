@@ -635,6 +635,92 @@ $("#btn-caido-send").addEventListener("click", async () => {
   catch (e) { setWebOut("Erreur: " + e.message); }
 });
 
+// ── Assistant pas-à-pas : analyse de page + choix du point à tester ──
+let webCandidates = [];
+let webSelected = null;
+
+$("#btn-web-scan").addEventListener("click", async () => {
+  const summary = $("#web-scan-summary");
+  $("#web-step2").style.display = "none";
+  $("#web-step3").style.display = "none";
+  summary.textContent = "Analyse en cours…";
+  $("#web-step2").style.display = "block";
+  try {
+    const r = await API.post("/api/web/scan", { url: $("#web-url").value, via_caido: viaCaido() });
+    webCandidates = r.candidates || [];
+    const bits = [];
+    if (r.title) bits.push(`titre : "${r.title}"`);
+    bits.push(`statut ${r.status}`);
+    if (r.server) bits.push(`serveur : ${r.server}`);
+    bits.push(`${r.forms_count} formulaire(s)`, `${r.query_params_count} paramètre(s) d'URL`);
+    summary.textContent = bits.join(" · ");
+    renderWebCandidates();
+  } catch (e) { summary.textContent = "Erreur: " + e.message; }
+});
+
+function renderWebCandidates() {
+  const ul = $("#web-candidates");
+  const none = $("#web-no-candidates");
+  if (!webCandidates.length) {
+    ul.innerHTML = "";
+    none.style.display = "block";
+    return;
+  }
+  none.style.display = "none";
+  ul.innerHTML = webCandidates.map((c, i) => `
+    <li class="downloads-item">
+      <label style="cursor:default">
+        <span class="downloads-name">${c.description}</span>
+        <button type="button" class="btn-link web-pick-point" data-i="${i}">Choisir ce point</button>
+      </label>
+    </li>`).join("");
+  ul.querySelectorAll(".web-pick-point").forEach(b => b.addEventListener("click", () => selectWebCandidate(webCandidates[parseInt(b.dataset.i, 10)])));
+}
+
+function selectWebCandidate(c) {
+  webSelected = c;
+  $("#web-selected-point").textContent = c.description;
+  $("#web-step3").style.display = "block";
+  $("#web-probe-output").textContent = "";
+  // ces mêmes champs alimentent aussi les cartes avancées SQLi / autres injections
+  $("#sqli-url").value = c.url_template;
+  $("#sqli-method").value = c.method;
+  $("#sqli-data").value = c.data_template || "";
+}
+
+$("#btn-probe-point").addEventListener("click", async () => {
+  if (!webSelected) return;
+  const out = $("#web-probe-output");
+  out.textContent = "Test en cours…";
+  try {
+    const common = injectionCommon();
+    const [xss, ssti, lfi] = await Promise.all([
+      API.post("/api/web/xss/test", common),
+      API.post("/api/web/ssti/test", common),
+      API.post("/api/web/lfi/test", common),
+    ]);
+    const xssHit = xss.results.some(r => r.reflected_unescaped);
+    const sstiHit = ssti.results.filter(r => r.evaluated).map(r => r.engine);
+    const lfiHit = lfi.results.filter(r => r.markers_found.length);
+    const lines = [];
+    lines.push(xssHit ? "XSS : payload reflété sans échappement -- piste sérieuse, vérifie dans la carte « Autres injections » quel payload exactement."
+                       : "XSS : aucune réflexion brute détectée.");
+    lines.push(sstiHit.length ? `SSTI : évalué par le(s) moteur(s) : ${sstiHit.join(", ")} -- piste sérieuse.`
+                               : "SSTI : aucun polyglotte évalué.");
+    lines.push(lfiHit.length ? `LFI : marqueur(s) trouvé(s) avec ${lfiHit.length} payload(s) -- piste sérieuse, regarde « Autres injections » pour le payload exact.`
+                              : "LFI : aucun marqueur de fichier système trouvé.");
+    lines.push("");
+    lines.push("Paramètre qui ressemble à un identifiant/nombre (id, uid...) ? Clique « Configurer l'extraction SQL avancée » ci-dessus pour tester une injection SQL aveugle.");
+    out.textContent = lines.join("\n");
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+$("#btn-reveal-sqli").addEventListener("click", () => {
+  const card = $("#sqli-advanced-card");
+  card.open = true;
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
 // ── SQLi aveugle / autres injections / JWT ──────────────────────────
 function sqliCommon() {
   return {

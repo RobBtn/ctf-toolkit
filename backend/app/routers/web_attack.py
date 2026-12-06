@@ -5,6 +5,10 @@ scanner des cibles tierces.
 """
 from __future__ import annotations
 
+import html.parser
+import re
+import urllib.parse
+
 import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -53,6 +57,92 @@ def recon(body: UrlBody):
     if body.via_caido:
         out["via_caido"] = caido_integration.get_caido_proxy_url()
     return out
+
+
+class _FormParser(html.parser.HTMLParser):
+    """Extrait les <form> et leurs champs d'une page -- stdlib seulement,
+    pas besoin de BeautifulSoup pour ce qu'on en fait ici."""
+
+    def __init__(self):
+        super().__init__()
+        self.forms: list[dict] = []
+        self._cur: dict | None = None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "form":
+            self._cur = {"action": a.get("action") or "", "method": (a.get("method") or "GET").upper(), "inputs": []}
+            self.forms.append(self._cur)
+        elif tag in ("input", "textarea", "select") and self._cur is not None:
+            name = a.get("name")
+            if name:
+                self._cur["inputs"].append({"name": name, "type": (a.get("type") or "text").lower(), "value": a.get("value") or ""})
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self._cur = None
+
+
+_SKIP_INPUT_TYPES = {"submit", "button", "hidden", "image", "reset", "file"}
+
+
+@router.post("/scan")
+async def scan(body: UrlBody):
+    """Point d'entrée de l'assistant pas-à-pas : récupère la page et repère
+    tout seul les points d'injection plausibles (paramètres de l'URL, champs
+    de formulaire) pour éviter d'avoir à construire les gabarits {PAYLOAD} à
+    la main. Pas d'IA ici, juste du parsing de page + des règles simples."""
+    async with web_tools.make_client(body.via_caido) as client:
+        resp, elapsed, err = await web_tools.send_request(client, body.url, "GET")
+    if err or resp is None:
+        raise HTTPException(400, f"impossible de charger la page: {err}")
+
+    parser = _FormParser()
+    try:
+        parser.feed(resp.text)
+    except Exception:
+        pass
+
+    title_m = re.search(r"<title[^>]*>(.*?)</title>", resp.text, re.I | re.S)
+    parsed = urllib.parse.urlparse(body.url)
+    query_params = list(urllib.parse.parse_qs(parsed.query).keys())
+
+    candidates: list[dict] = []
+    for name in query_params:
+        url_t = re.sub(rf"([?&]{re.escape(name)}=)[^&]*", r"\1{PAYLOAD}", body.url, count=1)
+        candidates.append({
+            "id": f"query:{name}", "kind": "paramètre d'URL", "name": name,
+            "method": "GET", "url_template": url_t, "data_template": None,
+            "description": f"paramètre « {name} » dans l'URL",
+        })
+    for i, form in enumerate(parser.forms):
+        action = urllib.parse.urljoin(body.url, form["action"]) if form["action"] else body.url
+        method = form["method"] if form["method"] in ("GET", "POST") else "POST"
+        fields = [f for f in form["inputs"] if f["type"] not in _SKIP_INPUT_TYPES]
+        for f in fields:
+            others = "&".join(f"{o['name']}={o['value']}" for o in form["inputs"] if o is not f)
+            if method == "GET":
+                sep = "&" if "?" in action else "?"
+                url_t = f"{action}{sep}{(others + '&') if others else ''}{f['name']}={{PAYLOAD}}"
+                data_t = None
+            else:
+                url_t = action
+                data_t = f"{(others + '&') if others else ''}{f['name']}={{PAYLOAD}}"
+            candidates.append({
+                "id": f"form{i}:{f['name']}", "kind": f"champ de formulaire ({method})", "name": f["name"],
+                "method": method, "url_template": url_t, "data_template": data_t,
+                "description": f"champ « {f['name']} » du formulaire #{i + 1} ({method} → {action})",
+            })
+
+    return {
+        "status": resp.status_code,
+        "title": (title_m.group(1).strip() if title_m else None),
+        "server": resp.headers.get("server"),
+        "powered_by": resp.headers.get("x-powered-by"),
+        "forms_count": len(parser.forms),
+        "query_params_count": len(query_params),
+        "candidates": candidates,
+    }
 
 
 class FuzzBody(BaseModel):
