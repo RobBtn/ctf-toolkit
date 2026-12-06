@@ -750,23 +750,46 @@
       Pour les cas où un champ stocké (profil, nom, signature...) finit sans échappement dans un
       document généré côté serveur (export PDF, badge, rapport...) par un moteur qui a accès au
       disque/réseau local -- le payload s'exécute alors côté <b>serveur</b> au moment du rendu, pas
-      dans ton navigateur. Décris la suite de requêtes qui mène jusque-là (les cookies sont gardés
-      d'une étape à l'autre), avec <code>{XSS_PAYLOAD}</code> à la place du champ vulnérable -- il
-      est remplacé par le payload généré automatiquement (généré et encodé pour toi).
+      dans ton navigateur.
     </p>
-    <textarea id="xss-chain-steps" rows="4" style="width:100%" placeholder="une étape par ligne : METHODE|URL|DONNEES_POST (optionnel)
+
+    <div class="step-block">
+      <div class="step-flag"><span class="num">1</span><span class="txt">Automatique -- essaie ça en premier</span></div>
+      <p class="muted" style="margin:0 0 10px">
+        Donne juste l'URL où le champ doit ressortir (export, profil, generate.php...) : l'outil
+        crawle le site tout seul pour trouver le formulaire d'inscription et celui de connexion,
+        crée un compte jetable, place le payload dans le premier champ "profil" trouvé, déclenche
+        la page donnée, et garde les cookies de bout en bout -- aucune étape à écrire à la main.
+      </p>
+      <div class="button-row">
+        <input type="text" id="xss-chain-auto-url" placeholder="URL où le champ stocké ressort (ex: http://cible/generate.php ou juste l'accueil)" style="flex:1">
+      </div>
+      <div class="button-row">
+        <input type="text" id="xss-chain-lfi" placeholder="fichier à lire, ex: /flag.txt ou /etc/passwd" style="flex:1">
+        <span class="muted">ou</span>
+        <input type="text" id="xss-chain-ssrf" placeholder="URL à atteindre depuis le serveur (SSRF), ex: http://127.0.0.1/admin" style="flex:1">
+      </div>
+      <div class="button-row">
+        <button id="btn-xss-chain-auto" class="tile primary" style="flex:0 0 auto">Découvrir et lancer tout seul</button>
+      </div>
+    </div>
+
+    <details class="step-block" style="margin-top:14px">
+      <summary style="cursor:pointer">Manuel -- si l'automatique ne trouve pas le bon schéma</summary>
+      <p class="muted" style="margin:10px 0">
+        Décris toi-même la suite de requêtes (les cookies sont gardés d'une étape à l'autre), avec
+        <code>{XSS_PAYLOAD}</code> à la place du champ vulnérable -- il est remplacé par le payload
+        généré automatiquement (généré et encodé pour toi).
+      </p>
+      <textarea id="xss-chain-steps" rows="4" style="width:100%" placeholder="une étape par ligne : METHODE|URL|DONNEES_POST (optionnel)
 ex:
 POST|http://cible/signup.php|login=a&firstname={XSS_PAYLOAD}&lastname=x&password=Aa1!
 POST|http://cible/login.php|login=a&password=Aa1!
 POST|http://cible/generate.php|text=hello"></textarea>
-    <div class="button-row">
-      <input type="text" id="xss-chain-lfi" placeholder="fichier à lire, ex: /flag.txt ou /etc/passwd" style="flex:1">
-      <span class="muted">ou</span>
-      <input type="text" id="xss-chain-ssrf" placeholder="URL à atteindre depuis le serveur (SSRF), ex: http://127.0.0.1/admin" style="flex:1">
-    </div>
-    <div class="button-row">
-      <button id="btn-xss-chain-run" class="tile primary" style="flex:0 0 auto">Lancer la chaîne</button>
-    </div>
+      <div class="button-row">
+        <button id="btn-xss-chain-run" class="tile" style="flex:0 0 auto">Lancer la chaîne manuelle</button>
+      </div>
+    </details>
     <pre id="xss-chain-output" class="output"></pre>
   </details>
 </div>

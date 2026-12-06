@@ -956,6 +956,7 @@ function revealWebExtraTools() {
     $("#" + id).style.display = "";
   }
   $("#web-preview-pane").style.display = "";
+  if (!$("#xss-chain-auto-url").value.trim()) $("#xss-chain-auto-url").value = $("#web-url").value.trim();
 }
 
 function openWebPreview() {
@@ -1223,6 +1224,21 @@ $("#btn-jwt-crack").addEventListener("click", async () => {
   catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
+$("#btn-xss-chain-auto").addEventListener("click", async () => {
+  const out = $("#xss-chain-output");
+  const url = $("#xss-chain-auto-url").value.trim();
+  const lfi = $("#xss-chain-lfi").value.trim();
+  const ssrf = $("#xss-chain-ssrf").value.trim();
+  if (!url) { alert("Donne l'URL où le champ stocké doit ressortir (export, profil, generate.php...)."); return; }
+  if (!lfi && !ssrf) { alert("Donne un fichier à lire (ex: /flag.txt) ou une URL à atteindre (SSRF)."); return; }
+  out.textContent = "Découverte du site (inscription, connexion) puis exécution…";
+  try {
+    const r = await API.post("/api/web/xss-chain-auto", {
+      url, lfi_path: lfi || null, ssrf_url: lfi ? null : (ssrf || null),
+    });
+    out.textContent = formatResult(r);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
 $("#btn-xss-chain-run").addEventListener("click", async () => {
   const out = $("#xss-chain-output");
   const lfi = $("#xss-chain-lfi").value.trim();
