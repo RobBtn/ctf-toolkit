@@ -25,6 +25,8 @@
   <button class="tab" data-tab="crypto">Crypto</button>
   <button class="tab" data-tab="web">Web</button>
   <button class="tab" data-tab="pwn">Pwn / Prog</button>
+  <button class="tab" data-tab="rev">Reverse</button>
+  <button class="tab" data-tab="osint">OSINT</button>
 </nav>
 
 <main>
@@ -255,6 +257,65 @@
     <pre id="pwn-extract-output" class="output"></pre>
 
     <p class="muted">Quand l'outil ne suffit plus : <b>⌨ terminal</b> et <b>📝 solve.py</b> en haut de page ouvrent le dossier du challenge pour continuer à la main avec pwntools.</p>
+  </div>
+</section>
+
+<section id="view-rev" class="view">
+  <div class="card">
+    <h2>Reverse engineering</h2>
+    <label>Fichier (dans files/) <select id="rev-file"></select></label>
+    <div class="button-row">
+      <button data-rev="checksec">🛡 checksec</button>
+      <button data-rev="strings">🔤 strings + flags</button>
+      <button data-rev="functions">🗂 fonctions (radare2)</button>
+    </div>
+    <div class="button-row">
+      <input type="text" id="rev-symbol" placeholder="fonction à désassembler" value="main">
+      <button data-rev="disasm">🧩 objdump -d (autour de la fonction)</button>
+    </div>
+    <div class="button-row">
+      <input type="text" id="rev-grep" placeholder="filtrer les gadgets (ex: pop rdi)">
+      <button data-rev="ropgadget">⚙ ROPgadget</button>
+      <button data-rev="one-gadget">🎯 one_gadget</button>
+    </div>
+    <pre id="rev-output" class="output"></pre>
+  </div>
+
+  <div class="card">
+    <h2>Motif cyclique (offset de débordement)</h2>
+    <p class="muted">Pas besoin de pwntools : motif De Bruijn généré côté serveur. Génère le motif, envoie-le au binaire, puis donne la valeur lue (EIP/RSP ou 4-8 octets) pour retrouver l'offset exact.</p>
+    <div class="button-row">
+      <input type="number" id="cyclic-length" value="200" placeholder="longueur">
+      <button id="btn-cyclic-gen">🧬 Générer le motif</button>
+    </div>
+    <pre id="cyclic-pattern-output" class="output"></pre>
+    <div class="button-row">
+      <input type="text" id="cyclic-value" placeholder="valeur lue (ex: 61616161 ou 4 car. ASCII)">
+      <button id="btn-cyclic-find">📍 Trouver l'offset</button>
+    </div>
+    <pre id="cyclic-find-output" class="output"></pre>
+  </div>
+</section>
+
+<section id="view-osint" class="view">
+  <div class="card">
+    <h2>OSINT</h2>
+    <label>Fichier (dans files/) <select id="osint-file"></select></label>
+    <div class="button-row">
+      <button data-osint="gps">📍 GPS EXIF → carte</button>
+      <button data-osint="reverse-image-links">🖼 Liens recherche image inversée</button>
+      <button data-osint="hashes">🔑 Hachages (MD5/SHA1/SHA256)</button>
+    </div>
+    <pre id="osint-output" class="output"></pre>
+  </div>
+
+  <div class="card">
+    <h2>Chercher un flag dans tout le challenge</h2>
+    <div class="button-row">
+      <input type="text" id="osint-pattern" placeholder="regex perso (optionnel, sinon motif flag{...} générique)">
+      <button id="btn-grep-flags">🔎 Scanner files/ + loot/ + scans/</button>
+    </div>
+    <pre id="grep-flags-output" class="output"></pre>
   </div>
 </section>
 

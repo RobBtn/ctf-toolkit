@@ -77,6 +77,8 @@ function renderChallenge(detail) {
     renderFileList("#list-loot", []);
     fillFileSelect("#stego-file", []);
     fillFileSelect("#forensics-file", []);
+    fillFileSelect("#rev-file", []);
+    fillFileSelect("#osint-file", []);
     return;
   }
   summary.innerHTML = `<b>${detail.ctf}</b> / ${detail.category} / ${detail.challenge}<br>
@@ -88,6 +90,8 @@ function renderChallenge(detail) {
   renderFileList("#list-loot", detail.loot, "loot");
   fillFileSelect("#stego-file", detail.files);
   fillFileSelect("#forensics-file", detail.files);
+  fillFileSelect("#rev-file", detail.files);
+  fillFileSelect("#osint-file", detail.files);
   if (detail.files.length) setColorPreviewSrc(detail.files[0].path);
 }
 
@@ -440,6 +444,75 @@ function bytesToPrintable(bytes) {
   for (const b of bytes) s += (b >= 32 && b < 127) || b === 10 || b === 13 || b === 9 ? String.fromCharCode(b) : `\\x${b.toString(16).padStart(2, "0")}`;
   return s;
 }
+
+// ── REVERSE ──────────────────────────────────────────────────────────
+$$("[data-rev]").forEach(btn => btn.addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const relpath = $("#rev-file").value;
+  if (!relpath) { alert("Choisis un fichier."); return; }
+  const out = $("#rev-output");
+  out.textContent = "…";
+  const base = `/api/rev/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`;
+  try {
+    let r;
+    switch (btn.dataset.rev) {
+      case "checksec": r = await API.post(`${base}/checksec`, null, { relpath }); break;
+      case "strings": r = await API.post(`${base}/strings`, null, { relpath }); break;
+      case "functions": r = await API.post(`${base}/functions`, null, { relpath }); break;
+      case "disasm": r = await API.post(`${base}/disasm`, null, { relpath, target: $("#rev-symbol").value || "main" }); break;
+      case "ropgadget": r = await API.post(`${base}/ropgadget`, null, { relpath, grep: $("#rev-grep").value || null }); break;
+      case "one-gadget": r = await API.post(`${base}/one-gadget`, null, { relpath }); break;
+    }
+    out.textContent = typeof r.stdout === "string" ? r.stdout : JSON.stringify(r, null, 2);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+}));
+
+$("#btn-cyclic-gen").addEventListener("click", async () => {
+  try {
+    const r = await API.post("/api/rev/cyclic", { length: parseInt($("#cyclic-length").value, 10) || 200 });
+    $("#cyclic-pattern-output").textContent = `texte : ${r.pattern}\n\nhex   : ${r.hex}`;
+  } catch (e) { $("#cyclic-pattern-output").textContent = "Erreur: " + e.message; }
+});
+$("#btn-cyclic-find").addEventListener("click", async () => {
+  try {
+    const r = await API.post("/api/rev/cyclic-find", { value: $("#cyclic-value").value });
+    $("#cyclic-find-output").textContent = r.offset >= 0
+      ? `Offset trouvé : ${r.offset} octets (interprété comme "${r.interpreted_as}")`
+      : `Pas trouvé (valeur interprétée : "${r.interpreted_as}") — vérifie qu'elle vient bien du motif généré ci-dessus.`;
+  } catch (e) { $("#cyclic-find-output").textContent = "Erreur: " + e.message; }
+});
+
+// ── OSINT ────────────────────────────────────────────────────────────
+$$("[data-osint]").forEach(btn => btn.addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const relpath = $("#osint-file").value;
+  if (!relpath) { alert("Choisis un fichier."); return; }
+  const out = $("#osint-output");
+  out.textContent = "…";
+  const base = `/api/osint/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`;
+  try {
+    let r;
+    switch (btn.dataset.osint) {
+      case "gps": r = await API.post(`${base}/gps`, null, { relpath }); break;
+      case "reverse-image-links": r = await API.post(`${base}/reverse-image-links`, null, { relpath }); break;
+      case "hashes": r = await API.post(`${base}/hashes`, null, { relpath }); break;
+    }
+    out.textContent = JSON.stringify(r, null, 2);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+}));
+
+$("#btn-grep-flags").addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const out = $("#grep-flags-output");
+  out.textContent = "…";
+  try {
+    const r = await API.post(
+      `/api/osint/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/grep-flags`,
+      null, { pattern: $("#osint-pattern").value || null }
+    );
+    out.textContent = JSON.stringify(r, null, 2);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
 
 // ── Init ─────────────────────────────────────────────────────────────
 (async function init() {
