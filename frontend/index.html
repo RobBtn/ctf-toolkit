@@ -596,7 +596,12 @@
     <div class="button-row">
       <input type="text" id="hydra-service" placeholder="service (ssh, ftp, http-get, http-post-form...)">
       <input type="text" id="hydra-user" placeholder="utilisateur">
-      <button id="btn-hydra">hydra (rockyou)</button>
+      <select id="hydra-wordlist">
+        <option value="passwords-small">110 mots de passe courants (rapide, par défaut)</option>
+        <option value="passwords-top100">~200 mots de passe les plus utilisés</option>
+        <option value="rockyou">rockyou (14M -- long, à réserver à une cible locale/isolée)</option>
+      </select>
+      <button id="btn-hydra">Lancer hydra</button>
     </div>
     <div class="button-row">
       <button id="btn-nuclei">nuclei</button>

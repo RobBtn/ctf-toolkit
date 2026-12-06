@@ -27,6 +27,8 @@ COMMON_WORDLISTS = {
     "common": str(WORDLISTS_DIR / "Discovery" / "Web-Content" / "common.txt"),
     "api-endpoints": str(WORDLISTS_DIR / "Discovery" / "Web-Content" / "api" / "api-endpoints.txt"),
     "subdomains": str(WORDLISTS_DIR / "Discovery" / "DNS" / "subdomains-top1million-5000.txt"),
+    "passwords-small": str(WORDLISTS_DIR / "Passwords" / "Common-Credentials" / "best110.txt"),
+    "passwords-top100": str(WORDLISTS_DIR / "Passwords" / "Common-Credentials" / "2024-197_most_used_passwords.txt"),
 }
 
 

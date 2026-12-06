@@ -849,6 +849,7 @@ $("#btn-hydra").addEventListener("click", async () => {
     setWebOut(await API.post("/api/web/hydra", {
       target, service,
       user: $("#hydra-user").value || null,
+      password_wordlist_key: $("#hydra-wordlist").value,
     }));
   } catch (e) { setWebOut("Erreur: " + e.message); }
 });
