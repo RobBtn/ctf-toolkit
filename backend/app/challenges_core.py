@@ -11,6 +11,7 @@ exactement la même forme : les deux sont interchangeables.
 """
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import stat
@@ -19,7 +20,7 @@ import zipfile
 from datetime import date
 from pathlib import Path
 
-from .config import CTF_DIR, CHALLENGE_SUBDIRS
+from .config import CTF_DIR, CHALLENGE_SUBDIRS, CURRENT_WORKSPACE_FILE, DOWNLOADS_DIR, STATE_DIR
 from .process_utils import run_cmd, tool_available
 
 SLUG_RE = re.compile(r"[^A-Za-z0-9._-]+")
@@ -51,6 +52,86 @@ def list_challenges(ctf: str, cat: str) -> list[str]:
     if not d.exists():
         return []
     return sorted(p.name for p in d.iterdir() if p.is_dir())
+
+
+def list_recent_downloads(limit: int = 40) -> list[dict]:
+    """Fichiers de ~/Téléchargements (ou équivalent), les plus récents
+    d'abord -- pour choisir directement dans l'appli au lieu de chercher le
+    chemin à la main, comme le fait `ctf` avec fzf dans le terminal."""
+    if not DOWNLOADS_DIR.is_dir():
+        return []
+    entries = []
+    for p in DOWNLOADS_DIR.iterdir():
+        if not p.is_file() or p.name.startswith("."):
+            continue
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        entries.append({"name": p.name, "size": st.st_size, "mtime": st.st_mtime})
+    entries.sort(key=lambda e: e["mtime"], reverse=True)
+    return entries[:limit]
+
+
+def last_used_ctf() -> str | None:
+    """Le CTF le plus récemment modifié sous CTF_DIR -- proposé par défaut,
+    comme le fait `ctf` dans le terminal (Entrée = reprendre)."""
+    if not CTF_DIR.exists():
+        return None
+    dirs = [p for p in CTF_DIR.iterdir() if p.is_dir() and p.name != "vpn"]
+    if not dirs:
+        return None
+    return max(dirs, key=lambda p: p.stat().st_mtime).name
+
+
+def recent_categories() -> list[str]:
+    """Catégories triées par usage récent (challenges les plus récemment
+    modifiés en premier), connues-mais-jamais-utilisées ensuite."""
+    from .config import KNOWN_CATEGORIES
+    seen: dict[str, float] = {}
+    if CTF_DIR.exists():
+        for ctf_dir in CTF_DIR.iterdir():
+            if not ctf_dir.is_dir() or ctf_dir.name == "vpn":
+                continue
+            for cat_dir in ctf_dir.iterdir():
+                if not cat_dir.is_dir():
+                    continue
+                mtime = cat_dir.stat().st_mtime
+                if mtime > seen.get(cat_dir.name, 0):
+                    seen[cat_dir.name] = mtime
+    ordered = sorted(seen, key=lambda c: seen[c], reverse=True)
+    for k in KNOWN_CATEGORIES:
+        if k not in ordered:
+            ordered.append(k)
+    return ordered
+
+
+def get_current_workspace() -> dict | None:
+    if not CURRENT_WORKSPACE_FILE.exists():
+        return None
+    try:
+        data = json.loads(CURRENT_WORKSPACE_FILE.read_text())
+    except (json.JSONDecodeError, OSError):
+        return None
+    ctf, cat, chall = data.get("ctf"), data.get("cat"), data.get("chall")
+    if not (ctf and cat and chall):
+        return None
+    try:
+        d = challenge_dir(ctf, cat, chall)
+    except ValueError:
+        return None
+    if not d.exists():
+        return None
+    data["dir"] = str(d)
+    return data
+
+
+def set_current_workspace(ctf: str, cat: str, chall: str) -> dict:
+    d = challenge_dir(ctf, cat, chall)  # valide + lève si invalide
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    data = {"ctf": ctf, "cat": cat, "chall": chall, "dir": str(d)}
+    CURRENT_WORKSPACE_FILE.write_text(json.dumps(data))
+    return data
 
 
 def challenge_dir(ctf: str, cat: str, chall: str) -> Path:

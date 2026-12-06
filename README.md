@@ -33,9 +33,10 @@ backend/   FastAPI (Python) — pilote les outils CLI (binwalk, steghide,
 frontend/  Page unique HTML/CSS/JS (vanilla, pas de build) servie par
            le backend.
 shell/     Les fonctions fish existantes (ctf, view, serve, revshell, htb,
-           scan) — le compagnon terminal de l'appli.
-scripts/   setup.sh (installe les outils système) et run.sh (lance le
-           serveur).
+           scan, ctfweb, ctfw) — le compagnon terminal de l'appli.
+scripts/   setup.sh (installe les outils système), start.sh/stop.sh (lance
+           et arrête le serveur en arrière-plan) et run.sh (premier plan,
+           pour le développement).
 ```
 
 ## Installation
@@ -44,22 +45,51 @@ scripts/   setup.sh (installe les outils système) et run.sh (lance le
 git clone <ce repo> ~/ctf-toolkit   # ou utilise directement ce dossier
 cd ~/ctf-toolkit
 ./scripts/setup.sh    # installe les paquets pacman/AUR + le venv Python
-./scripts/run.sh       # http://127.0.0.1:8000
 ```
 
 `setup.sh` est écrit pour Arch/CachyOS (pacman + yay/paru pour l'AUR) ;
 les sections sont commentées pour s'adapter à une autre distro. Le
 dashboard de l'appli ("Outils détectés") indique ensuite ce qui manque.
 
+### Lancer l'appli
+
+```bash
+./scripts/start.sh     # lance en arrière-plan, n'occupe pas le terminal
+./scripts/stop.sh      # arrête
+```
+
+Ouvre ensuite http://127.0.0.1:8000 (ouvert automatiquement si `xdg-open`
+est disponible). `start.sh` est idempotent : le relancer ne fait rien s'il
+tourne déjà, juste réaffiche l'URL. `CTF_TOOLKIT_PORT` change le port.
+
+En ajoutant, dans `~/.config/fish/config.fish` (dans le bloc
+`if status is-interactive`) :
+```fish
+source ~/ctf-toolkit/shell/ctf.fish
+```
+deux commandes de plus sont disponibles dans le terminal :
+- `ctfweb` — même chose que `./scripts/start.sh`, depuis n'importe où ;
+- `ctfw` — se place dans le dossier du challenge actuellement ouvert dans
+  l'appli web (le "challenge actif" se met à jour chaque fois que tu en
+  sélectionnes ou crées un dans le Dashboard).
+
+Pour du développement avec rechargement à chaud, `./scripts/run.sh` reste
+disponible (lance au premier plan, bloque le terminal).
+
 Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
 - `CTF_DIR` (par défaut `~/ctf`)
 - `WORDLISTS` (par défaut `/usr/share/seclists`)
+- `CTF_DOWNLOADS` (par défaut détecté via `xdg-user-dir DOWNLOAD`, sinon
+  `~/Téléchargements` ou `~/Downloads`)
 
 ## Utilisation
 
-1. **Dashboard** : choisis ou crée un challenge (dépose les fichiers,
-   l'archive est extraite et le recon de base tourne automatiquement :
-   `file`, `exiftool`, `binwalk`, `strings`, QR, spectrogramme audio...).
+1. **Dashboard** : l'assistant "Nouveau challenge" reprend le flux de la
+   commande `ctf` dans le terminal -- choisis une catégorie (proposées par
+   usage récent), coche un ou plusieurs fichiers directement dans tes
+   téléchargements récents (ou dépose-en d'autres si besoin), donne un nom,
+   et l'extraction + le recon de base tournent automatiquement : `file`,
+   `exiftool`, `binwalk`, `strings`, QR, spectrogramme audio...
 2. **Stéganographie** : sélectionne un fichier, clique "Identifier" pour le
    diagnostic complet, puis les actions dédiées (plans de bits LSB, split de
    canaux, split stéréo audio + voie inversée, steghide/stegseek, zsteg...).

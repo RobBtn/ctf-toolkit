@@ -8,7 +8,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from .. import challenges_core as core
-from ..config import KNOWN_CATEGORIES, detect_editor, detect_terminal
+from .. import config as core_config
+from ..config import detect_editor, detect_terminal
 from ..process_utils import launch_detached
 
 router = APIRouter(prefix="/api/ctfs", tags=["challenges"])
@@ -16,7 +17,64 @@ router = APIRouter(prefix="/api/ctfs", tags=["challenges"])
 
 @router.get("/categories")
 def known_categories():
-    return KNOWN_CATEGORIES
+    return core.recent_categories()
+
+
+@router.get("/downloads/recent")
+def recent_downloads(limit: int = 40):
+    return {"dir": str(core_config.DOWNLOADS_DIR), "files": core.list_recent_downloads(limit)}
+
+
+@router.get("/suggestions")
+def suggestions():
+    """Pour le mini-assistant au démarrage (comme `ctf` dans le terminal) :
+    dernier CTF utilisé + catégories par usage récent."""
+    return {"last_ctf": core.last_used_ctf(), "categories": core.recent_categories()}
+
+
+@router.get("/current")
+def current_workspace():
+    return core.get_current_workspace()
+
+
+class CurrentWorkspaceBody(BaseModel):
+    ctf: str
+    cat: str
+    chall: str
+
+
+@router.post("/current")
+def set_current_workspace(body: CurrentWorkspaceBody):
+    try:
+        return core.set_current_workspace(body.ctf, body.cat, body.chall)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+class ImportDownloadsBody(BaseModel):
+    filenames: list[str]
+
+
+@router.post("/{ctf}/{cat}/{chall}/import-from-downloads")
+def import_from_downloads(ctf: str, cat: str, chall: str, body: ImportDownloadsBody):
+    """Comme la création avec upload, mais les fichiers viennent directement
+    de ~/Téléchargements (pas besoin de les re-uploader dans le navigateur)."""
+    d = core.challenge_dir(ctf, cat, chall)
+    files_dir = d / "files"
+    files_dir.mkdir(parents=True, exist_ok=True)
+    saved: list[Path] = []
+    for name in body.filenames:
+        src = (core_config.DOWNLOADS_DIR / Path(name).name).resolve()
+        if core_config.DOWNLOADS_DIR.resolve() not in src.parents:
+            continue
+        if not src.is_file():
+            continue
+        dest = files_dir / src.name
+        shutil.copy2(src, dest)
+        saved.append(dest)
+    info = core.create_challenge(ctf, cat, chall, saved)
+    core.set_current_workspace(ctf, cat, chall)
+    return info
 
 
 @router.get("")
@@ -48,6 +106,7 @@ async def create_challenge(ctf: str, cat: str, chall: str, files: list[UploadFil
             shutil.copyfileobj(uf.file, out)
         saved.append(dest)
     info = core.create_challenge(ctf, cat, chall, saved)
+    core.set_current_workspace(ctf, cat, chall)
     return info
 
 

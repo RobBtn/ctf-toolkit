@@ -433,3 +433,30 @@ function scan --description "nmap complet sur une cible"
     mkdir -p scans
     sudo nmap -sC -sV -p- --min-rate 3000 -oA scans/(string replace -a . _ $argv[1]) $argv
 end
+
+# ── Appli web CTF Toolkit ───────────────────────────────────────────────
+# Dossier du dépôt (résolu depuis ce fichier -- pas de chemin en dur).
+set -gx CTF_TOOLKIT_DIR (realpath (dirname (status --current-filename))/..)
+
+function ctfweb --description "Lance l'appli web CTF Toolkit en arrière-plan"
+    $CTF_TOOLKIT_DIR/scripts/start.sh
+end
+
+function ctfwebstop --description "Arrête l'appli web CTF Toolkit"
+    $CTF_TOOLKIT_DIR/scripts/stop.sh
+end
+
+# ctfw : se place dans le challenge actuellement sélectionné dans l'appli web
+function ctfw --description "cd vers le challenge actif dans l'appli web"
+    set -l f ~/.local/state/ctf-toolkit/current.json
+    if not test -f $f
+        echo "Aucun challenge sélectionné dans l'appli web pour l'instant."
+        return 1
+    end
+    set -l dir (python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('dir',''))" $f 2>/dev/null)
+    if test -z "$dir" -o ! -d "$dir"
+        echo "Challenge sélectionné introuvable sur le disque."
+        return 1
+    end
+    cd $dir
+end

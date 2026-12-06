@@ -9,11 +9,40 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 # ── Emplacements ────────────────────────────────────────────────────────
 CTF_DIR = Path(os.environ.get("CTF_DIR", str(Path.home() / "ctf"))).expanduser()
 WORDLISTS_DIR = Path(os.environ.get("WORDLISTS", "/usr/share/seclists")).expanduser()
+
+# État partagé entre l'appli web et le shell (challenge actuellement
+# sélectionné) -- lu par `ctfw` pour se replacer dans le bon dossier.
+STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local" / "state"))).expanduser() / "ctf-toolkit"
+CURRENT_WORKSPACE_FILE = STATE_DIR / "current.json"
+
+
+def _detect_downloads_dir() -> Path:
+    env = os.environ.get("CTF_DOWNLOADS")
+    if env:
+        return Path(env).expanduser()
+    r = shutil.which("xdg-user-dir")
+    if r:
+        try:
+            out = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True, timeout=3)
+            p = Path(out.stdout.strip())
+            if out.returncode == 0 and p.is_dir():
+                return p
+        except Exception:
+            pass
+    for name in ("Téléchargements", "Downloads"):
+        p = Path.home() / name
+        if p.is_dir():
+            return p
+    return Path.home() / "Downloads"
+
+
+DOWNLOADS_DIR = _detect_downloads_dir()
 
 ROCKYOU_CANDIDATES = [
     "/usr/share/wordlists/rockyou.txt",

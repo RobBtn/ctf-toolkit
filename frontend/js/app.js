@@ -63,6 +63,8 @@ async function refreshChallenge() {
   const detail = await API.get(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`);
   state.detail = detail;
   renderChallenge(detail);
+  // pour que `ctfw` dans le terminal suive le challenge affiché ici
+  API.post("/api/ctfs/current", { ctf: state.ctf, cat: state.cat, chall: state.chall }).catch(() => {});
 }
 
 function renderChallenge(detail) {
@@ -128,25 +130,106 @@ function requireChallenge() {
   return true;
 }
 
-// ── Nouveau challenge ────────────────────────────────────────────────
-$("#form-new-challenge").addEventListener("submit", async (e) => {
-  e.preventDefault();
+// ── Nouveau challenge (assistant) ─────────────────────────────────────
+const wizard = { category: "", selectedDownloads: new Set() };
+
+function fmtSize(bytes) {
+  if (bytes < 1024) return `${bytes} o`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} Mo`;
+}
+function fmtTime(mtime) {
+  const d = new Date(mtime * 1000);
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  return sameDay ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                 : d.toLocaleDateString();
+}
+function baseName(filename) {
+  return filename.replace(/\.[^./]+$/, "").replace(/\(\d+\)$/, "");
+}
+
+function renderCatChips(categories) {
+  const el = $("#cat-chips");
+  el.innerHTML = categories.map(c =>
+    `<button type="button" class="chip" data-cat="${c}">${c}</button>`
+  ).join("");
+  el.querySelectorAll(".chip").forEach(chip => chip.addEventListener("click", () => {
+    el.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+    chip.classList.add("active");
+    wizard.category = chip.dataset.cat;
+  }));
+  if (categories.length) {
+    el.querySelector(".chip").classList.add("active");
+    wizard.category = categories[0];
+  }
+}
+
+function renderDownloadsList(dir, files) {
+  $("#downloads-dir-label").textContent = `Récents dans ${dir}`;
+  const el = $("#downloads-list");
+  if (!files.length) { el.innerHTML = `<li class="muted">(aucun fichier trouvé)</li>`; return; }
+  el.innerHTML = files.map(f => `
+    <li class="downloads-item">
+      <label>
+        <input type="checkbox" value="${f.name}">
+        <span class="downloads-name">${f.name}</span>
+        <span class="muted downloads-meta">${fmtSize(f.size)} · ${fmtTime(f.mtime)}</span>
+      </label>
+    </li>`).join("");
+  el.querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener("change", () => {
+    if (cb.checked) {
+      wizard.selectedDownloads.add(cb.value);
+      if (!$("#new-chall").value.trim()) $("#new-chall").value = baseName(cb.value);
+    } else {
+      wizard.selectedDownloads.delete(cb.value);
+    }
+  }));
+}
+
+async function loadWizard() {
+  const [sugg, downloads] = await Promise.all([
+    API.get("/api/ctfs/suggestions"),
+    API.get("/api/ctfs/downloads/recent?limit=30"),
+  ]);
+  renderCatChips(sugg.categories);
+  if (sugg.last_ctf) $("#new-ctf").value = sugg.last_ctf;
+  renderDownloadsList(downloads.dir, downloads.files);
+}
+
+$("#btn-refresh-downloads").addEventListener("click", loadWizard);
+
+$("#btn-create-challenge").addEventListener("click", async () => {
   const ctf = $("#new-ctf").value.trim();
-  const cat = $("#new-cat").value;
+  const cat = wizard.category;
   const chall = $("#new-chall").value.trim();
-  const files = $("#new-files").files;
-  const fd = new FormData();
-  for (const f of files) fd.append("files", f);
-  $("#new-challenge-result").textContent = "Création + analyse en cours…";
+  if (!ctf || !cat || !chall) { alert("Choisis une catégorie et donne un nom de CTF + challenge."); return; }
+  const manualFiles = $("#new-files").files;
+  const out = $("#new-challenge-result");
+  out.textContent = "Création + analyse en cours…";
   try {
-    const r = await API.postForm(`/api/ctfs/${enc(ctf)}/${enc(cat)}/${enc(chall)}`, fd);
-    $("#new-challenge-result").textContent = JSON.stringify(r, null, 2);
+    let r;
+    if (manualFiles.length) {
+      const fd = new FormData();
+      for (const f of manualFiles) fd.append("files", f);
+      r = await API.postForm(`/api/ctfs/${enc(ctf)}/${enc(cat)}/${enc(chall)}`, fd);
+    }
+    if (wizard.selectedDownloads.size) {
+      r = await API.post(`/api/ctfs/${enc(ctf)}/${enc(cat)}/${enc(chall)}/import-from-downloads`,
+        { filenames: Array.from(wizard.selectedDownloads) });
+    }
+    if (!r) {
+      r = await API.postForm(`/api/ctfs/${enc(ctf)}/${enc(cat)}/${enc(chall)}`, new FormData());
+    }
+    out.textContent = JSON.stringify(r, null, 2);
+    wizard.selectedDownloads.clear();
+    $("#new-files").value = "";
     await loadCtfs();
     $("#pick-ctf").value = ctf; state.ctf = ctf;
     await loadCats(); $("#pick-cat").value = cat; state.cat = cat;
     await loadChalls(); $("#pick-chall").value = chall; state.chall = chall;
     await refreshChallenge();
-  } catch (err) { $("#new-challenge-result").textContent = "Erreur: " + err.message; }
+  } catch (err) { out.textContent = "Erreur: " + err.message; }
 });
 
 // ── Notes / flag ─────────────────────────────────────────────────────
@@ -159,7 +242,7 @@ $("#btn-set-flag").addEventListener("click", async () => {
   if (!requireChallenge()) return;
   await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/flag`, { flag: $("#flag-input").value });
   await refreshChallenge();
-  alert("Flag enregistré dans notes.md 🎉");
+  alert("Flag enregistré dans notes.md ");
 });
 
 // ── Dashboard : outils installés ────────────────────────────────────
@@ -167,7 +250,7 @@ async function loadToolsStatus() {
   const s = await API.get("/api/tools/status");
   const el = $("#tools-status");
   el.innerHTML = Object.entries(s.tools).map(([name, ok]) =>
-    `<div class="tool-chip ${ok ? "ok" : "missing"}">${name}<span>${ok ? "✓" : "✗"}</span></div>`
+    `<div class="tool-chip ${ok ? "ok" : "missing"}">${name}<span>${ok ? "" : ""}</span></div>`
   ).join("");
   if (s.missing_packages.length) {
     el.innerHTML += `<div class="muted" style="grid-column:1/-1;margin-top:8px">
@@ -748,4 +831,17 @@ $("#btn-grep-flags").addEventListener("click", async () => {
   await loadToolsStatus();
   await loadWordlists();
   await refreshCaidoStatus();
+  await loadWizard();
+  // reprend le challenge actif (ex: après avoir relancé ctfweb)
+  try {
+    const cur = await API.get("/api/ctfs/current");
+    if (cur && cur.ctf && cur.cat && cur.chall) {
+      state.ctf = cur.ctf; $("#pick-ctf").value = cur.ctf;
+      await loadCats();
+      state.cat = cur.cat; $("#pick-cat").value = cur.cat;
+      await loadChalls();
+      state.chall = cur.chall; $("#pick-chall").value = cur.chall;
+      await refreshChallenge();
+    }
+  } catch (e) { /* pas de challenge actif, pas grave */ }
 })();

@@ -8,13 +8,13 @@
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">🏴 CTF Toolkit</div>
+  <div class="brand">CTF Toolkit</div>
   <div class="challenge-picker">
     <select id="pick-ctf"><option value="">— CTF —</option></select>
     <select id="pick-cat"><option value="">— catégorie —</option></select>
     <select id="pick-chall"><option value="">— challenge —</option></select>
-    <button id="btn-open-terminal" title="Ouvrir un terminal dans ce dossier">⌨ terminal</button>
-    <button id="btn-open-editor" title="Ouvrir solve.py dans l'éditeur">📝 solve.py</button>
+    <button id="btn-open-terminal" title="Ouvrir un terminal dans ce dossier">Terminal</button>
+    <button id="btn-open-editor" title="Ouvrir solve.py dans l'éditeur">solve.py</button>
   </div>
 </header>
 
@@ -32,33 +32,43 @@
 <main>
 
 <section id="view-dashboard" class="view active">
-  <div class="grid-2">
-    <div class="card">
-      <h2>Nouveau challenge</h2>
-      <form id="form-new-challenge">
-        <label>CTF <input type="text" id="new-ctf" placeholder="ex: flagmalo" required></label>
-        <label>Catégorie
-          <select id="new-cat" required>
-            <option value="pwn">pwn</option>
-            <option value="rev">rev</option>
-            <option value="web">web</option>
-            <option value="crypto">crypto</option>
-            <option value="forensics">forensics</option>
-            <option value="stegano">stegano</option>
-            <option value="misc">misc</option>
-            <option value="osint">osint</option>
-            <option value="hardware">hardware</option>
-            <option value="blockchain">blockchain</option>
-            <option value="prog">prog</option>
-          </select>
-        </label>
-        <label>Challenge <input type="text" id="new-chall" placeholder="ex: zip-de-brainroted" required></label>
-        <label>Fichiers <input type="file" id="new-files" multiple></label>
-        <button type="submit">Créer + analyser automatiquement</button>
-      </form>
-      <pre id="new-challenge-result" class="output"></pre>
+
+  <div class="card wizard" id="new-challenge-wizard">
+    <h2>Nouveau challenge</h2>
+    <p class="muted">Choisis une catégorie et un ou plusieurs fichiers, donne un nom, et tout le reste (extraction, recon, notes, solve.py) se fait seul — comme la commande <code>ctf</code> dans le terminal.</p>
+
+    <div class="wizard-step">
+      <div class="step-label">1. Catégorie</div>
+      <div id="cat-chips" class="chip-row"></div>
     </div>
 
+    <div class="wizard-step">
+      <div class="step-label">2. Fichiers</div>
+      <div class="downloads-picker">
+        <div class="downloads-header">
+          <span class="muted" id="downloads-dir-label">Téléchargements récents</span>
+          <button type="button" id="btn-refresh-downloads" class="btn-link">Actualiser</button>
+        </div>
+        <ul id="downloads-list" class="downloads-list"></ul>
+      </div>
+      <label class="upload-alt">ou dépose un/des fichier(s) qui ne sont pas dans tes téléchargements
+        <input type="file" id="new-files" multiple>
+      </label>
+    </div>
+
+    <div class="wizard-step">
+      <div class="step-label">3. Nom</div>
+      <div class="button-row">
+        <input type="text" id="new-ctf" placeholder="nom du CTF">
+        <input type="text" id="new-chall" placeholder="nom du challenge">
+      </div>
+    </div>
+
+    <button type="button" id="btn-create-challenge" class="btn-primary">Créer et analyser</button>
+    <pre id="new-challenge-result" class="output"></pre>
+  </div>
+
+  <div class="grid-2">
     <div class="card">
       <h2>Challenge sélectionné</h2>
       <div id="challenge-summary" class="muted">Choisis un CTF / catégorie / challenge en haut de page.</div>
@@ -66,6 +76,10 @@
         <label>Flag <input type="text" id="flag-input" placeholder="CTF{...}"></label>
         <button id="btn-set-flag">Enregistrer le flag</button>
       </div>
+    </div>
+    <div class="card">
+      <h2>Outils détectés sur la machine</h2>
+      <div id="tools-status" class="tools-grid"></div>
     </div>
   </div>
 
@@ -86,11 +100,6 @@
     <p class="muted">Rempli automatiquement à chaque action menée depuis l'outil sur ce challenge — utile en y revenant plus tard.</p>
     <pre id="journal-output" class="output"></pre>
   </div>
-
-  <div class="card">
-    <h2>Outils détectés sur la machine</h2>
-    <div id="tools-status" class="tools-grid"></div>
-  </div>
 </section>
 
 <section id="view-stego" class="view">
@@ -98,19 +107,19 @@
     <h2>Stéganographie</h2>
     <label>Fichier (dans files/) <select id="stego-file"></select></label>
     <div class="button-row">
-      <button data-stego="identify">🔍 Identifier (tout-en-un)</button>
-      <button data-stego="binwalk-extract">📦 binwalk -e</button>
-      <button data-stego="zsteg">🧩 zsteg</button>
-      <button data-stego="bitplanes">🖼 Plans de bits LSB</button>
-      <button data-stego="channels">🎨 Split canaux</button>
-      <button data-stego="audio-channels">🔊 Split stéréo audio</button>
-      <button data-stego="spectrogram">📈 Spectrogramme</button>
-      <button data-stego="lsb-quick">⚡ LSB rapide (aperçu brut)</button>
+      <button data-stego="identify">Identifier (tout-en-un)</button>
+      <button data-stego="binwalk-extract">binwalk -e</button>
+      <button data-stego="zsteg">zsteg</button>
+      <button data-stego="bitplanes">Plans de bits LSB</button>
+      <button data-stego="channels">Split canaux</button>
+      <button data-stego="audio-channels">Split stéréo audio</button>
+      <button data-stego="spectrogram">Spectrogramme</button>
+      <button data-stego="lsb-quick">LSB rapide (aperçu brut)</button>
     </div>
     <div class="button-row">
       <input type="text" id="steghide-pass" placeholder="passphrase steghide (vide = essai sans)">
-      <button data-stego="steghide-extract">🔐 steghide extract</button>
-      <button data-stego="stegseek">💥 stegseek (bruteforce rockyou)</button>
+      <button data-stego="steghide-extract">steghide extract</button>
+      <button data-stego="stegseek">stegseek (bruteforce rockyou)</button>
     </div>
     <pre id="stego-output" class="output"></pre>
     <div id="stego-gallery" class="gallery"></div>
@@ -136,7 +145,7 @@
             <option value="A">Alpha</option>
           </select>
         </label>
-        <button id="btn-save-color">💾 Sauver dans loot/</button>
+        <button id="btn-save-color">Sauver dans loot/</button>
       </div>
     </div>
   </div>
@@ -147,15 +156,15 @@
     <h2>Forensics</h2>
     <label>Fichier (dans files/) <select id="forensics-file"></select></label>
     <div class="button-row">
-      <button data-forensics="binwalk">📦 binwalk</button>
-      <button data-forensics="carve-foremost">🪓 foremost (carving)</button>
-      <button data-forensics="carve-scalpel">🪓 scalpel (carving)</button>
-      <button data-forensics="pcap-stats">🌐 stats pcap (tshark)</button>
-      <button data-forensics="extract-http">📤 extraire objets HTTP (pcap)</button>
+      <button data-forensics="binwalk">binwalk</button>
+      <button data-forensics="carve-foremost">foremost (carving)</button>
+      <button data-forensics="carve-scalpel">scalpel (carving)</button>
+      <button data-forensics="pcap-stats">stats pcap (tshark)</button>
+      <button data-forensics="extract-http">extraire objets HTTP (pcap)</button>
     </div>
     <div class="button-row">
       <input type="text" id="vol-plugin" value="windows.info" placeholder="plugin volatility (ex: windows.pslist)">
-      <button data-forensics="volatility">🧠 volatility</button>
+      <button data-forensics="volatility">volatility</button>
     </div>
     <pre id="forensics-output" class="output"></pre>
   </div>
@@ -166,12 +175,12 @@
     <h2>Boîte à outils crypto</h2>
     <textarea id="crypto-input" rows="4" placeholder="Colle ici : texte, hex, base64, hash..."></textarea>
     <div class="button-row">
-      <button id="btn-decode-attempts">🧪 Essayer tous les décodages</button>
-      <button id="btn-xor-brute">⚔ XOR mono-octet bruteforce</button>
-      <button id="btn-xor-keylen">🔑 Deviner longueur clé XOR (hex)</button>
-      <button id="btn-freq">📊 Analyse de fréquence</button>
-      <button id="btn-hashid">🔎 Identifier le hash</button>
-      <button id="btn-crack">💣 Casser (john/hashcat + rockyou)</button>
+      <button id="btn-decode-attempts">Essayer tous les décodages</button>
+      <button id="btn-xor-brute">XOR mono-octet bruteforce</button>
+      <button id="btn-xor-keylen">Deviner longueur clé XOR (hex)</button>
+      <button id="btn-freq">Analyse de fréquence</button>
+      <button id="btn-hashid">Identifier le hash</button>
+      <button id="btn-crack">Casser (john/hashcat + rockyou)</button>
     </div>
     <pre id="crypto-output" class="output"></pre>
   </div>
@@ -182,7 +191,7 @@
       <input type="text" id="rsa-n" placeholder="n">
       <input type="text" id="rsa-e" placeholder="e (défaut 65537)">
       <input type="text" id="rsa-c" placeholder="c (chiffré, optionnel)">
-      <button id="btn-rsa">🧮 Lancer RsaCtfTool</button>
+      <button id="btn-rsa">Lancer RsaCtfTool</button>
     </div>
     <pre id="rsa-output" class="output"></pre>
   </div>
@@ -195,14 +204,14 @@
     <div class="button-row">
       <input type="text" id="rsa2-wiener-n" placeholder="n">
       <input type="text" id="rsa2-wiener-e" placeholder="e">
-      <button data-rsa2="wiener">🔓 Tenter Wiener</button>
+      <button data-rsa2="wiener">Tenter Wiener</button>
     </div>
 
     <h3>Fermat (p et q proches)</h3>
     <div class="button-row">
       <input type="text" id="rsa2-fermat-n" placeholder="n">
       <input type="number" id="rsa2-fermat-steps" placeholder="max_steps (défaut 2000000)">
-      <button data-rsa2="fermat">🔓 Tenter Fermat</button>
+      <button data-rsa2="fermat">Tenter Fermat</button>
     </div>
 
     <h3>Module commun (même n, deux (e, c) pour le même message)</h3>
@@ -212,13 +221,13 @@
       <input type="text" id="rsa2-cm-c1" placeholder="c1">
       <input type="text" id="rsa2-cm-e2" placeholder="e2">
       <input type="text" id="rsa2-cm-c2" placeholder="c2">
-      <button data-rsa2="common-modulus">🔓 Module commun</button>
+      <button data-rsa2="common-modulus">Module commun</button>
     </div>
 
     <h3>Batch GCD (plusieurs n, un facteur premier partagé)</h3>
     <div class="button-row">
       <textarea id="rsa2-batch-ns" rows="2" placeholder="un n par ligne"></textarea>
-      <button data-rsa2="batch-gcd">🔓 Chercher un facteur commun</button>
+      <button data-rsa2="batch-gcd">Chercher un facteur commun</button>
     </div>
 
     <h3>Håstad / broadcast (même message, petit e, n différents)</h3>
@@ -226,7 +235,7 @@
       <textarea id="rsa2-hastad-ns" rows="2" placeholder="un n par ligne (au moins e)"></textarea>
       <textarea id="rsa2-hastad-cs" rows="2" placeholder="un c par ligne, même ordre"></textarea>
       <input type="number" id="rsa2-hastad-e" placeholder="e (ex: 3)" value="3">
-      <button data-rsa2="hastad">🔓 Tenter Håstad</button>
+      <button data-rsa2="hastad">Tenter Håstad</button>
     </div>
 
     <h3>e petit sans padding (racine entière directe)</h3>
@@ -234,7 +243,7 @@
       <input type="text" id="rsa2-se-n" placeholder="n">
       <input type="number" id="rsa2-se-e" placeholder="e (ex: 3)" value="3">
       <input type="text" id="rsa2-se-c" placeholder="c">
-      <button data-rsa2="small-e">🔓 Racine entière</button>
+      <button data-rsa2="small-e">Racine entière</button>
     </div>
 
     <pre id="rsa2-output" class="output"></pre>
@@ -252,15 +261,15 @@
     <h2>Web</h2>
     <input type="text" id="web-url" placeholder="http://cible:PORT/chemin?param=1" style="width:100%">
     <div class="button-row">
-      <button id="btn-web-recon">🔎 Recon (headers + whatweb)</button>
-      <button id="btn-link-caido">🔗 Lier Caido</button>
+      <button id="btn-web-recon">Recon (headers + whatweb)</button>
+      <button id="btn-link-caido">Lier Caido</button>
       <span id="caido-status" class="status">non vérifié</span>
       <label style="display:inline-flex;align-items:center;gap:4px;margin:0">
         <input type="checkbox" id="via-caido"> faire passer les requêtes par Caido
       </label>
     </div>
     <div class="button-row">
-      <button id="btn-caido-send">📨 Envoyer l'URL ci-dessus via Caido</button>
+      <button id="btn-caido-send">Envoyer l'URL ci-dessus via Caido</button>
     </div>
 
     <h3>Fuzzing de répertoires</h3>
@@ -268,7 +277,7 @@
       <select id="fuzz-tool"><option value="ffuf">ffuf</option><option value="gobuster">gobuster</option><option value="feroxbuster">feroxbuster</option></select>
       <select id="fuzz-wordlist"></select>
       <input type="text" id="fuzz-ext" placeholder="extensions: php,txt,html">
-      <button id="btn-fuzz">🧵 Fuzzer (URL avec FUZZ pour ffuf)</button>
+      <button id="btn-fuzz">Fuzzer (URL avec FUZZ pour ffuf)</button>
     </div>
 
     <h3>sqlmap</h3>
@@ -276,17 +285,17 @@
       <input type="text" id="sqlmap-data" placeholder="données POST (optionnel)">
       <input type="text" id="sqlmap-cookie" placeholder="cookie (optionnel)">
       <label><input type="checkbox" id="sqlmap-dump"> --dump</label>
-      <button id="btn-sqlmap">💉 sqlmap</button>
+      <button id="btn-sqlmap">sqlmap</button>
     </div>
 
     <h3>Dictionnaire / brute-force</h3>
     <div class="button-row">
       <input type="text" id="hydra-service" placeholder="service (ssh, ftp, http-post-form...)">
       <input type="text" id="hydra-user" placeholder="utilisateur">
-      <button id="btn-hydra">🔓 hydra (rockyou)</button>
+      <button id="btn-hydra">hydra (rockyou)</button>
     </div>
     <div class="button-row">
-      <button id="btn-nuclei">🛰 nuclei</button>
+      <button id="btn-nuclei">nuclei</button>
     </div>
 
     <pre id="web-output" class="output"></pre>
@@ -311,7 +320,7 @@
     <div class="button-row">
       <input type="text" id="sqli-true-payload" placeholder="payload VRAI, ex: 1 AND 1=1" value="1 AND 1=1">
       <input type="text" id="sqli-false-payload" placeholder="payload FAUX, ex: 1 AND 1=2" value="1 AND 1=2">
-      <button id="btn-sqli-calibrate">🧪 Calibrer l'oracle</button>
+      <button id="btn-sqli-calibrate">Calibrer l'oracle</button>
     </div>
     <pre id="sqli-calibrate-output" class="output"></pre>
 
@@ -355,7 +364,7 @@
       <input type="text" id="sqli-marker" placeholder="marqueur texte">
     </div>
     <div class="button-row">
-      <button id="btn-sqli-extract">💉 Extraire (dichotomie)</button>
+      <button id="btn-sqli-extract">Extraire (dichotomie)</button>
     </div>
     <pre id="sqli-extract-output" class="output"></pre>
   </div>
@@ -364,13 +373,13 @@
     <h2>Autres injections</h2>
     <p class="muted">Réutilise l'URL/données/cookie ci-dessus (avec <code>{PAYLOAD}</code>).</p>
     <div class="button-row">
-      <button id="btn-xss-test">🧷 Tester XSS (réflexion)</button>
-      <button id="btn-ssti-test">🌀 Tester SSTI (moteur de template)</button>
-      <button id="btn-lfi-test">📂 Tester LFI / traversée de chemin</button>
+      <button id="btn-xss-test">Tester XSS (réflexion)</button>
+      <button id="btn-ssti-test">Tester SSTI (moteur de template)</button>
+      <button id="btn-lfi-test">Tester LFI / traversée de chemin</button>
     </div>
     <div class="button-row">
       <input type="number" id="cmdi-delay" value="3" placeholder="délai (s)">
-      <button id="btn-cmdi-test">💻 Tester injection de commande (time-based)</button>
+      <button id="btn-cmdi-test">Tester injection de commande (time-based)</button>
     </div>
     <pre id="injections-output" class="output"></pre>
   </div>
@@ -379,9 +388,9 @@
     <h2>JWT</h2>
     <textarea id="jwt-token" rows="3" placeholder="colle un JWT ici"></textarea>
     <div class="button-row">
-      <button id="btn-jwt-decode">🔍 Décoder</button>
-      <button id="btn-jwt-forge-none">✂ Forger alg=none (même payload)</button>
-      <button id="btn-jwt-crack">💣 Cracker le secret HS256 (rockyou)</button>
+      <button id="btn-jwt-decode">Décoder</button>
+      <button id="btn-jwt-forge-none">Forger alg=none (même payload)</button>
+      <button id="btn-jwt-crack">Cracker le secret HS256 (rockyou)</button>
     </div>
     <pre id="jwt-output" class="output"></pre>
   </div>
@@ -393,8 +402,8 @@
     <div class="button-row">
       <input type="text" id="pwn-host" placeholder="host" value="127.0.0.1">
       <input type="number" id="pwn-port" placeholder="port" value="1337">
-      <button id="btn-pwn-connect">🔌 Connecter</button>
-      <button id="btn-pwn-close">⛔ Fermer</button>
+      <button id="btn-pwn-connect">Connecter</button>
+      <button id="btn-pwn-close">Fermer</button>
       <span id="pwn-status" class="status">déconnecté</span>
     </div>
 
@@ -404,18 +413,18 @@
         <select id="pwn-encoding"><option value="utf8">texte</option><option value="hex">hex</option><option value="base64">base64</option></select>
         <input type="text" id="pwn-send-data" placeholder="données à envoyer">
         <label><input type="checkbox" id="pwn-newline" checked> + \n</label>
-        <button id="btn-pwn-send">➡ Envoyer</button>
+        <button id="btn-pwn-send">Envoyer</button>
       </div>
     </div>
 
     <h3>Extraire une partie de la dernière réponse</h3>
     <div class="button-row">
       <input type="text" id="pwn-regex" placeholder="regex (ex: flag\\{[^}]+\\})">
-      <button id="btn-pwn-extract">🎯 Extraire</button>
+      <button id="btn-pwn-extract">Extraire</button>
     </div>
     <pre id="pwn-extract-output" class="output"></pre>
 
-    <p class="muted">Quand l'outil ne suffit plus : <b>⌨ terminal</b> et <b>📝 solve.py</b> en haut de page ouvrent le dossier du challenge pour continuer à la main avec pwntools.</p>
+    <p class="muted">Quand l'outil ne suffit plus : <b>⌨ terminal</b> et <b>solve.py</b> en haut de page ouvrent le dossier du challenge pour continuer à la main avec pwntools.</p>
   </div>
 </section>
 
@@ -424,19 +433,19 @@
     <h2>Reverse engineering</h2>
     <label>Fichier (dans files/) <select id="rev-file"></select></label>
     <div class="button-row">
-      <button data-rev="checksec">🛡 checksec</button>
-      <button data-rev="strings">🔤 strings + flags</button>
-      <button data-rev="functions">🗂 fonctions (radare2)</button>
+      <button data-rev="checksec">checksec</button>
+      <button data-rev="strings">strings + flags</button>
+      <button data-rev="functions">fonctions (radare2)</button>
     </div>
     <div class="button-row">
       <input type="text" id="rev-symbol" placeholder="fonction à désassembler" value="main">
-      <button data-rev="disasm">🧩 objdump -d (autour de la fonction)</button>
+      <button data-rev="disasm">objdump -d (autour de la fonction)</button>
     </div>
     <div class="button-row">
       <input type="text" id="rev-grep" placeholder="filtrer les gadgets (ex: pop rdi)">
-      <button data-rev="ropgadget">⚙ ROPgadget</button>
-      <button data-rev="one-gadget">🎯 one_gadget</button>
-      <button data-rev="useful-gadgets">🧰 Gadgets utiles (pop reg ; ret, syscall...)</button>
+      <button data-rev="ropgadget">ROPgadget</button>
+      <button data-rev="one-gadget">one_gadget</button>
+      <button data-rev="useful-gadgets">Gadgets utiles (pop reg ; ret, syscall...)</button>
     </div>
     <pre id="rev-output" class="output"></pre>
   </div>
@@ -448,7 +457,7 @@
       <input type="number" id="r2w-offset" placeholder="offset (octets avant RIP)" value="40">
       <input type="text" id="r2w-symbol" placeholder="symbole cible" value="win">
       <label><input type="checkbox" id="r2w-pie"> PIE actif</label>
-      <button id="btn-ropchain-ret2win">🏁 Générer la chaîne ret2win</button>
+      <button id="btn-ropchain-ret2win">Générer la chaîne ret2win</button>
     </div>
     <pre id="ropchain-output" class="output"></pre>
   </div>
@@ -460,13 +469,13 @@
       <input type="text" id="r2l-leak-addr" placeholder="adresse fuitée (0x...)">
       <input type="text" id="r2l-leak-symbol" placeholder="symbole fuité (ex: puts)" value="puts">
       <input type="text" id="r2l-libc-relpath" placeholder="libc.so.6 (chemin dans files/)" value="libc.so.6">
-      <button id="btn-libc-base">📡 Calculer la base libc depuis la fuite</button>
+      <button id="btn-libc-base">Calculer la base libc depuis la fuite</button>
     </div>
     <div class="button-row">
       <input type="number" id="r2l-offset" placeholder="offset (octets avant RIP)" value="40">
       <input type="text" id="r2l-base" placeholder="base libc (0x... ou 0 si libc non-PIE)" value="0">
       <label><input type="checkbox" id="r2l-binary-pop-rdi" checked> pop rdi dans le binaire (sinon cherché dans la libc)</label>
-      <button id="btn-ropchain-ret2libc">🏁 Générer la chaîne ret2libc</button>
+      <button id="btn-ropchain-ret2libc">Générer la chaîne ret2libc</button>
     </div>
     <pre id="ropchain-ret2libc-output" class="output"></pre>
   </div>
@@ -476,12 +485,12 @@
     <p class="muted">Pas besoin de pwntools : motif De Bruijn généré côté serveur. Génère le motif, envoie-le au binaire, puis donne la valeur lue (EIP/RSP ou 4-8 octets) pour retrouver l'offset exact.</p>
     <div class="button-row">
       <input type="number" id="cyclic-length" value="200" placeholder="longueur">
-      <button id="btn-cyclic-gen">🧬 Générer le motif</button>
+      <button id="btn-cyclic-gen">Générer le motif</button>
     </div>
     <pre id="cyclic-pattern-output" class="output"></pre>
     <div class="button-row">
       <input type="text" id="cyclic-value" placeholder="valeur lue (ex: 61616161 ou 4 car. ASCII)">
-      <button id="btn-cyclic-find">📍 Trouver l'offset</button>
+      <button id="btn-cyclic-find">Trouver l'offset</button>
     </div>
     <pre id="cyclic-find-output" class="output"></pre>
   </div>
@@ -492,9 +501,9 @@
     <h2>OSINT</h2>
     <label>Fichier (dans files/) <select id="osint-file"></select></label>
     <div class="button-row">
-      <button data-osint="gps">📍 GPS EXIF → carte</button>
-      <button data-osint="reverse-image-links">🖼 Liens recherche image inversée</button>
-      <button data-osint="hashes">🔑 Hachages (MD5/SHA1/SHA256)</button>
+      <button data-osint="gps">GPS EXIF carte</button>
+      <button data-osint="reverse-image-links">Liens recherche image inversée</button>
+      <button data-osint="hashes">Hachages (MD5/SHA1/SHA256)</button>
     </div>
     <pre id="osint-output" class="output"></pre>
   </div>
@@ -503,7 +512,7 @@
     <h2>Chercher un flag dans tout le challenge</h2>
     <div class="button-row">
       <input type="text" id="osint-pattern" placeholder="regex perso (optionnel, sinon motif flag{...} générique)">
-      <button id="btn-grep-flags">🔎 Scanner files/ + loot/ + scans/</button>
+      <button id="btn-grep-flags">Scanner files/ + loot/ + scans/</button>
     </div>
     <pre id="grep-flags-output" class="output"></pre>
   </div>
