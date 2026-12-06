@@ -61,10 +61,60 @@ USEFUL_GADGET_PATTERNS = [
 def checksec(ctf: str, cat: str, chall: str, relpath: str):
     src = _resolve(ctf, cat, chall, relpath)
     if tool_available("checksec"):
+        r = run_cmd(["checksec", "--no-banner", "--no-warnings", "--output", "json", "file", str(src)], timeout=15)
+        parsed = _parse_checksec_json(r.stdout)
+        if parsed:
+            return parsed
+        # format JSON non reconnu (autre version de checksec) -- on retombe
+        # sur la table brute plutôt que de ne rien renvoyer
         r = run_cmd(["checksec", "--no-banner", "--no-warnings", "file", str(src)], timeout=15)
         return {"tool": "checksec", "stdout": r.stdout}
     r = run_cmd(["file", "-b", str(src)], timeout=10)
     return {"tool": "file", "stdout": r.stdout, "hint": "installe checksec (AUR) pour NX/PIE/canary/RELRO"}
+
+
+def _parse_checksec_json(raw: str) -> dict | None:
+    """Ne garde que les 4 protections qui changent vraiment la stratégie
+    d'exploit (RELRO/Canary/NX/PIE) -- le format table de checksec mélange
+    ~18 colonnes (FORTIFY, SafeStack, Selfrando...) qui n'intéressent
+    presque jamais un challenge CTF classique, et le dump brut en <pre>
+    rend les colonnes illisibles une fois retourné à la ligne."""
+    import json as _json
+    try:
+        data = _json.loads(raw)
+        checks = data[0]["checks"]
+    except Exception:
+        return None
+
+    def get(key):
+        c = checks.get(key, {})
+        return c.get("value", "inconnu")
+
+    relro, canary, nx, pie = get("relro"), get("canary"), get("nx"), get("pie")
+    no_canary = "no canary" in canary.lower()
+    no_pie = "disabled" in pie.lower()
+    nx_on = "enabled" in nx.lower()
+
+    if no_canary and no_pie:
+        verdict = ("Pas de canary et pas de PIE : débordement de pile classique, adresses "
+                   "fixes d'une exécution à l'autre. Utilise Motif cyclique pour l'offset, "
+                   "puis Chaîne ret2win (si une fonction affiche le flag) ou ret2libc.")
+    elif no_canary and not no_pie:
+        verdict = ("Pas de canary mais PIE actif : débordement de pile possible, mais il "
+                   "faudra d'abord une adresse fuitée pour contourner le PIE (calculer la "
+                   "base avant de construire la chaîne).")
+    elif not no_canary:
+        verdict = ("Canary présent : un débordement de pile classique plantera avant "
+                   "d'atteindre l'adresse de retour, sauf à fuiter le canary d'abord.")
+    else:
+        verdict = "Vérifie la combinaison RELRO/Canary/NX/PIE ci-dessus pour choisir la stratégie."
+    if not nx_on:
+        verdict += " NX désactivé : shellcode sur la pile envisageable, pas besoin de ROP."
+
+    return {
+        "verdict": verdict,
+        "relro": relro, "canary": canary, "nx": nx, "pie": pie,
+    }
 
 
 @router.post("/{ctf}/{cat}/{chall}/strings")
