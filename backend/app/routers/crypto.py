@@ -35,7 +35,7 @@ def xor_bruteforce(body: TextBody):
             data = base64.b64decode(t + "=" * (-len(t) % 4))
         except Exception:
             data = t.encode()
-    return {"results": crypto_tools.xor_single_byte_bruteforce(data)}
+    return crypto_tools.xor_single_byte_bruteforce(data)
 
 
 class XorKeyBody(BaseModel):

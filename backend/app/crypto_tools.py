@@ -40,18 +40,35 @@ def _text_score(preview: str) -> float:
     return hits / len(words)
 
 
-def xor_single_byte_bruteforce(data: bytes, top: int = 5) -> list[dict]:
+def xor_single_byte_bruteforce(data: bytes, top: int = 8) -> dict:
+    """Essaie les 256 clés possibles. Le piège : avec un texte imprimable,
+    plusieurs clés produisent toutes un score de "caractères imprimables"
+    de 1.0 (ex: XOR par un octet qui reste dans la plage ASCII) -- se fier
+    au seul printable_score peut classer la bonne clé hors du top 5. On
+    classe d'abord par présence de mots courants (_text_score), le
+    printable_score ne sert qu'à départager le reste."""
     results = []
     for key in range(256):
         out = bytes(b ^ key for b in data)
+        preview = out[:200].decode("latin1")
         results.append({
             "key": key, "key_hex": f"{key:02x}",
-            "score": _printable_score(out),
-            "preview": out[:200].decode("latin1"),
+            "text_score": round(_text_score(preview), 2),
+            "printable_score": round(_printable_score(out), 2),
+            "preview": preview,
             "flags": [m.decode("latin1") for m in FLAG_RE.findall(out)],
         })
-    results.sort(key=lambda r: (-len(r["flags"]), -r["score"]))
-    return results[:top]
+    results.sort(key=lambda r: (-len(r["flags"]), -r["text_score"], -r["printable_score"]))
+    top_results = results[:top]
+    best = top_results[0]
+    if best["flags"]:
+        verdict = f"Flag trouvé avec la clé 0x{best['key_hex']} : {best['flags'][0]}"
+    elif best["text_score"] > 0:
+        verdict = f"Piste la plus probable : clé 0x{best['key_hex']} -> {best['preview'][:120]}"
+    else:
+        verdict = ("Aucune clé ne donne du texte reconnaissable parmi les 256 essayées -- "
+                   "ce n'est probablement pas un simple XOR mono-octet sur ces données.")
+    return {"verdict": verdict, "results": top_results}
 
 
 def xor_repeating_key(data: bytes, key: str) -> bytes:

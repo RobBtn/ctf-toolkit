@@ -30,7 +30,7 @@ function formatResult(r) {
     } else if (Array.isArray(v)) {
       if (!v.length) lines.push(`${k} : (aucun)`);
       else if (v.every(x => typeof x !== "object")) lines.push(`${k} :\n  - ` + v.join("\n  - "));
-      else lines.push(`${k} :\n` + v.map(x => "  " + JSON.stringify(x)).join("\n"));
+      else lines.push(`${k} :\n` + v.map(renderObjectCompact).join("\n"));
     } else if (isPlainObjectOfObjects(v)) {
       // dict de sous-résultats (ex: un essai de décodage par méthode) :
       // un bloc par entrée, plutôt qu'un dump JSON imbriqué illisible.
@@ -47,6 +47,16 @@ function formatResult(r) {
     }
   }
   return lines.join("\n\n") || "(vide, rien à signaler)";
+}
+// Rend un objet simple sur une ligne compacte "clé=valeur, clé=valeur"
+// pour les listes de résultats (ex: XOR bruteforce top 5) -- plus lisible
+// qu'un JSON.stringify brut, sans prendre trop de place par entrée.
+function renderObjectCompact(obj) {
+  if (typeof obj !== "object" || obj === null) return "  " + String(obj);
+  const parts = Object.entries(obj)
+    .filter(([, x]) => x !== null && x !== undefined && x !== "" && !(Array.isArray(x) && !x.length))
+    .map(([k, x]) => `${k}=${Array.isArray(x) ? x.join(",") : x}`);
+  return "  " + parts.join("  ·  ");
 }
 function isPlainObjectOfObjects(v) {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
