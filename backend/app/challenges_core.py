@@ -343,10 +343,12 @@ def get_challenge_detail(ctf: str, cat: str, chall: str) -> dict:
         return out
 
     notes = (d / "notes.md").read_text() if (d / "notes.md").exists() else ""
+    journal = (d / "journal.md").read_text() if (d / "journal.md").exists() else ""
     solve_exists = (d / "solve.py").exists()
     return {
         "ctf": ctf, "category": cat, "challenge": chall, "dir": str(d),
         "notes": notes,
+        "journal": journal,
         "files": listing(files_dir),
         "loot": listing(loot_dir),
         "scans": listing(scans_dir),
@@ -369,6 +371,28 @@ def resolve_in_challenge(ctf: str, cat: str, chall: str, subdir: str, relpath: s
     if base not in target.parents and target != base:
         raise ValueError("chemin hors du dossier autorisé")
     return target
+
+
+def log_action(ctf: str, cat: str, chall: str, module: str, action: str, detail: str = "") -> None:
+    """Journal d'actions : une ligne par action menée sur le challenge
+    (quel outil, quand), dans journal.md à côté de notes.md. Ça sert de
+    mémoire de ce qui a déjà été tenté quand on revient sur un challenge."""
+    try:
+        d = challenge_dir(ctf, cat, chall)
+    except ValueError:
+        return
+    if not d.exists():
+        return
+    journal = d / "journal.md"
+    from datetime import datetime
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    line = f"- `{ts}` **{module}** {action}"
+    if detail:
+        line += f" — {detail}"
+    with journal.open("a") as f:
+        if journal.stat().st_size == 0:
+            f.write(f"# Journal — {ctf} / {cat} / {chall}\n\n")
+        f.write(line + "\n")
 
 
 def set_flag(ctf: str, cat: str, chall: str, flag: str) -> None:

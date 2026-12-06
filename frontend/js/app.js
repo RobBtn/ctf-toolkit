@@ -72,6 +72,7 @@ function renderChallenge(detail) {
     summary.textContent = "Choisis un CTF / catégorie / challenge en haut de page.";
     flagBox.style.display = "none";
     $("#notes-editor").value = "";
+    $("#journal-output").textContent = "";
     renderFileList("#list-files", []);
     renderFileList("#list-scans", []);
     renderFileList("#list-loot", []);
@@ -85,6 +86,7 @@ function renderChallenge(detail) {
     <span class="muted">${detail.dir}</span>`;
   flagBox.style.display = "block";
   $("#notes-editor").value = detail.notes || "";
+  $("#journal-output").textContent = detail.journal || "(vide pour l'instant)";
   renderFileList("#list-files", detail.files, "files");
   renderFileList("#list-scans", detail.scans, "scans");
   renderFileList("#list-loot", detail.loot, "loot");
@@ -589,10 +591,28 @@ $$("[data-rev]").forEach(btn => btn.addEventListener("click", async () => {
       case "disasm": r = await API.post(`${base}/disasm`, null, { relpath, target: $("#rev-symbol").value || "main" }); break;
       case "ropgadget": r = await API.post(`${base}/ropgadget`, null, { relpath, grep: $("#rev-grep").value || null }); break;
       case "one-gadget": r = await API.post(`${base}/one-gadget`, null, { relpath }); break;
+      case "useful-gadgets": r = await API.post(`${base}/useful-gadgets`, null, { relpath }); break;
     }
     out.textContent = typeof r.stdout === "string" ? r.stdout : JSON.stringify(r, null, 2);
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 }));
+
+$("#btn-ropchain-ret2win").addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const relpath = $("#rev-file").value;
+  if (!relpath) { alert("Choisis un fichier."); return; }
+  const out = $("#ropchain-output");
+  out.textContent = "…";
+  try {
+    const r = await API.post(
+      `/api/rev/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/ropchain-ret2win`,
+      { offset: parseInt($("#r2w-offset").value, 10) || 0, win_symbol: $("#r2w-symbol").value || "win", pie: $("#r2w-pie").checked },
+      { relpath }
+    );
+    out.textContent = `Adresse cible : ${r.win_address}\nEnregistré dans ${r.saved_to}\n\n${r.snippet}`;
+    await refreshChallenge();
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
 
 $("#btn-cyclic-gen").addEventListener("click", async () => {
   try {

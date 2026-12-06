@@ -82,6 +82,12 @@
   </div>
 
   <div class="card">
+    <h2>Journal des actions</h2>
+    <p class="muted">Rempli automatiquement à chaque action menée depuis l'outil sur ce challenge — utile en y revenant plus tard.</p>
+    <pre id="journal-output" class="output"></pre>
+  </div>
+
+  <div class="card">
     <h2>Outils détectés sur la machine</h2>
     <div id="tools-status" class="tools-grid"></div>
   </div>
@@ -377,8 +383,21 @@
       <input type="text" id="rev-grep" placeholder="filtrer les gadgets (ex: pop rdi)">
       <button data-rev="ropgadget">⚙ ROPgadget</button>
       <button data-rev="one-gadget">🎯 one_gadget</button>
+      <button data-rev="useful-gadgets">🧰 Gadgets utiles (pop reg ; ret, syscall...)</button>
     </div>
     <pre id="rev-output" class="output"></pre>
+  </div>
+
+  <div class="card">
+    <h2>Chaîne ret2win assistée</h2>
+    <p class="muted">Trouve l'adresse d'une fonction cible (ex: <code>win</code>) via <code>nm</code> et génère un <code>solve.py</code> prêt dans <code>loot/</code> : <code>b"A"*offset + p64(adresse)</code>. Utilise l'offset trouvé avec le motif cyclique ci-dessous.</p>
+    <div class="button-row">
+      <input type="number" id="r2w-offset" placeholder="offset (octets avant RIP)" value="40">
+      <input type="text" id="r2w-symbol" placeholder="symbole cible" value="win">
+      <label><input type="checkbox" id="r2w-pie"> PIE actif</label>
+      <button id="btn-ropchain-ret2win">🏁 Générer la chaîne ret2win</button>
+    </div>
+    <pre id="ropchain-output" class="output"></pre>
   </div>
 
   <div class="card">

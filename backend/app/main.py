@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
+from urllib.parse import unquote
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from . import challenges_core
 from .routers import challenges, crypto, forensics, osint, pwn, rev, stego, tools, web_attack
 
 app = FastAPI(title="CTF Toolkit", description=(
@@ -23,6 +26,33 @@ app.add_middleware(
 for r in (challenges.router, stego.router, forensics.router, crypto.router,
           web_attack.router, pwn.router, tools.router, rev.router, osint.router):
     app.include_router(r)
+
+
+_JOURNAL_PATH_RE = re.compile(
+    r"^/api/(ctfs|stego|forensics|rev|osint)/([^/]+)/([^/]+)/([^/]+)(?:/(.+))?$"
+)
+
+
+@app.middleware("http")
+async def journal_middleware(request: Request, call_next):
+    """Journalise automatiquement, dans journal.md du challenge concerné,
+    toute action qui modifie ou lance quelque chose (tout sauf GET) sur une
+    route /api/<module>/<ctf>/<cat>/<chall>/... — mémoire de ce qui a déjà
+    été tenté, utile en revenant sur un challenge plus tard."""
+    response = await call_next(request)
+    if request.method != "GET" and response.status_code < 400:
+        m = _JOURNAL_PATH_RE.match(request.url.path)
+        if m:
+            module, ctf, cat, chall, action = m.groups()
+            ctf, cat, chall = unquote(ctf), unquote(cat), unquote(chall)
+            action = unquote(action) if action else request.method
+            relpath = request.query_params.get("relpath")
+            detail = f"relpath={relpath}" if relpath else ""
+            try:
+                challenges_core.log_action(ctf, cat, chall, module, action, detail)
+            except Exception:
+                pass  # le journal est un bonus, jamais bloquant
+    return response
 
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
