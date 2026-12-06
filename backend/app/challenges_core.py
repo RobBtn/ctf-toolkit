@@ -54,6 +54,42 @@ def list_challenges(ctf: str, cat: str) -> list[str]:
     return sorted(p.name for p in d.iterdir() if p.is_dir())
 
 
+def list_challenges_summary(ctf: str, cat: str) -> list[dict]:
+    """Comme list_challenges, mais avec de quoi reconnaître un challenge dans
+    l'écran "reprendre" (flag déjà trouvé ou non, dernière activité) -- sans
+    ça, l'écran ne montre qu'un nom nu et on ne sait plus lequel reprendre
+    quand il y en a plusieurs dans la même catégorie."""
+    d = CTF_DIR / ctf / cat
+    if not d.exists():
+        return []
+    out = []
+    for p in d.iterdir():
+        if not p.is_dir():
+            continue
+        flag = None
+        notes = p / "notes.md"
+        if notes.exists():
+            try:
+                text = notes.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                text = ""
+            # [ \t]* et non \s* après ":" : \s inclut les retours à la ligne,
+            # donc une ligne "- Flag : " (vide) suivie d'une ligne blanche
+            # laissait le groupe sauter jusqu'au prochain texte non-vide du
+            # fichier (ex: "## Fichiers") et le signalait à tort comme résolu
+            # -- bug vérifié : TOUS les challenges remontaient "solved" ici.
+            m = re.search(r"^- Flag[ \t]*:[ \t]*(.+)$", text, re.M)
+            if m and m.group(1).strip():
+                flag = m.group(1).strip()
+        try:
+            mtime = p.stat().st_mtime
+        except OSError:
+            mtime = 0.0
+        out.append({"name": p.name, "mtime": mtime, "solved": bool(flag), "flag": flag})
+    out.sort(key=lambda e: e["mtime"], reverse=True)
+    return out
+
+
 def list_recent_downloads(limit: int = 40) -> list[dict]:
     """Fichiers de ~/Téléchargements (ou équivalent), les plus récents
     d'abord -- pour choisir directement dans l'appli au lieu de chercher le

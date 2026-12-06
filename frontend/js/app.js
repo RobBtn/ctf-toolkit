@@ -302,6 +302,7 @@ async function offerContinueTile() {
       await loadChalls(); state.chall = cur.chall; $("#pick-chall").value = cur.chall;
       await refreshChallenge();
       endOnboarding(cur.cat);
+      toastChallenge("Challenge repris :");
     });
   } catch (e) { /* pas de challenge actif */ }
 }
@@ -383,8 +384,27 @@ $("#ob-btn-create").addEventListener("click", async () => {
     await loadChalls(); $("#pick-chall").value = chall; state.chall = chall;
     await refreshChallenge();
     endOnboarding(cat);
+    toastChallenge("Challenge créé :");
   } catch (err) { out.textContent = "Erreur: " + err.message; }
 });
+
+// ── Confirmation flottante -- toujours visible, quel que soit l'onglet sur
+// lequel on atterrit ensuite, contrairement aux 3 menus de la barre du haut
+// qui peuvent passer inaperçus juste après avoir choisi/repris un challenge.
+function showToast(html, ms = 4000) {
+  const c = $("#toast-container");
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.innerHTML = html;
+  c.appendChild(el);
+  setTimeout(() => {
+    el.classList.add("toast-out");
+    setTimeout(() => el.remove(), 250);
+  }, ms);
+}
+function toastChallenge(prefix) {
+  showToast(`${prefix} <b>${state.chall}</b><br><span class="muted">${state.ctf} / ${state.cat}</span>`);
+}
 
 // ── Reprendre un challenge existant (3 écrans plein écran : CTF -> catégorie -> challenge) ──
 const obResume = { ctf: "", cat: "" };
@@ -396,18 +416,27 @@ $("#ob-btn-resume").addEventListener("click", async () => {
     : `<p class="muted">Aucun challenge existant pour l'instant.</p>`;
   $$(".ob-pick-ctf").forEach(b => b.addEventListener("click", async () => {
     obResume.ctf = b.dataset.v;
+    $("#ob-resume-cat-breadcrumb").textContent = obResume.ctf;
     const cats = await API.get(`/api/ctfs/${enc(obResume.ctf)}`);
-    $("#ob-resume-cat-tiles").innerHTML = cats.map(c => `<button type="button" class="tile big ob-pick-rcat" data-v="${c}"><span class="tile-title">${c}</span></button>`).join("");
+    $("#ob-resume-cat-tiles").innerHTML = cats.length
+      ? cats.map(c => `<button type="button" class="tile big ob-pick-rcat" data-v="${c}"><span class="tile-title">${c}</span></button>`).join("")
+      : `<p class="muted">Aucune catégorie pour ce CTF.</p>`;
     $$(".ob-pick-rcat").forEach(cb => cb.addEventListener("click", async () => {
       obResume.cat = cb.dataset.v;
-      const challs = await API.get(`/api/ctfs/${enc(obResume.ctf)}/${enc(obResume.cat)}`);
-      $("#ob-resume-chall-tiles").innerHTML = challs.map(ch => `<button type="button" class="tile big ob-pick-rchall" data-v="${ch}"><span class="tile-title">${ch}</span></button>`).join("");
+      $("#ob-resume-chall-breadcrumb").textContent = `${obResume.ctf} / ${obResume.cat}`;
+      const challs = await API.get(`/api/ctfs/${enc(obResume.ctf)}/${enc(obResume.cat)}/_summary`);
+      $("#ob-resume-chall-tiles").innerHTML = challs.length ? challs.map(ch => `
+        <button type="button" class="tile big ob-pick-rchall" data-v="${ch.name}">
+          <span class="tile-title">${ch.solved ? "✓ " : ""}${ch.name}</span>
+          <span class="tile-sub${ch.solved ? " ob-chall-tile-solved" : ""}">${ch.solved ? `flag trouvé : ${ch.flag}` : "pas encore résolu"} -- dernière activité ${fmtTime(ch.mtime)}</span>
+        </button>`).join("") : `<p class="muted">Aucun challenge dans cette catégorie.</p>`;
       $$(".ob-pick-rchall").forEach(chb => chb.addEventListener("click", async () => {
         state.ctf = obResume.ctf; $("#pick-ctf").value = obResume.ctf;
         await loadCats(); state.cat = obResume.cat; $("#pick-cat").value = obResume.cat;
         await loadChalls(); state.chall = chb.dataset.v; $("#pick-chall").value = chb.dataset.v;
         await refreshChallenge();
         endOnboarding(obResume.cat);
+        toastChallenge("Challenge repris :");
       }));
       obGo("ob-resume-chall");
     }));
@@ -861,6 +890,7 @@ $("#btn-caido-send").addEventListener("click", async () => {
 // ── Assistant pas-à-pas : analyse de page + choix du point à tester ──
 let webCandidates = [];
 let webSelected = null;
+let webSinkHints = [];
 
 $("#btn-web-scan").addEventListener("click", async () => {
   const summary = $("#web-scan-summary");
@@ -871,6 +901,7 @@ $("#btn-web-scan").addEventListener("click", async () => {
   try {
     const r = await API.post("/api/web/scan", { url: $("#web-url").value, via_caido: viaCaido() });
     webCandidates = r.candidates || [];
+    webSinkHints = r.sink_hints || [];
     const bits = [];
     if (r.title) bits.push(`titre : "${r.title}"`);
     bits.push(`statut ${r.status}`);
@@ -878,10 +909,24 @@ $("#btn-web-scan").addEventListener("click", async () => {
     bits.push(`${r.forms_count} formulaire(s)`, `${r.query_params_count} paramètre(s) d'URL`);
     summary.textContent = bits.join(" · ");
     renderWebCandidates();
+    renderSinkHints();
     revealWebExtraTools();
     openWebPreview();
   } catch (e) { summary.textContent = "Erreur: " + e.message; }
 });
+
+function renderSinkHints() {
+  const el = $("#web-sink-hints");
+  if (!webSinkHints.length) { el.innerHTML = ""; return; }
+  el.innerHTML = "Pages qui sentent l'export/admin (clic = ajouter en URL à vérifier) : " +
+    webSinkHints.map(h => `<button type="button" class="btn-link sink-hint-add" data-url="${h.url}">${h.text || h.url}</button>`).join(" · ");
+  el.querySelectorAll(".sink-hint-add").forEach(b => b.addEventListener("click", () => {
+    const ta = $("#xss-echo-urls");
+    const lines = ta.value.split("\n").map(l => l.trim()).filter(Boolean);
+    if (!lines.includes(b.dataset.url)) lines.push(b.dataset.url);
+    ta.value = lines.join("\n");
+  }));
+}
 
 function revealWebExtraTools() {
   // tant qu'aucune page n'a été analysée, on ne montre que l'URL + le bouton
@@ -1012,7 +1057,9 @@ $("#btn-probe-point").addEventListener("click", async () => {
     const lfiHit = lfi.results.filter(r => r.markers_found.length);
     const lines = [];
     lines.push(xssHit ? "XSS : payload reflété sans échappement -- piste sérieuse, vérifie dans la carte « Autres injections » quel payload exactement."
-                       : "XSS : aucune réflexion brute détectée.");
+                       : "XSS : pas de réflexion IMMÉDIATE -- ça ne veut PAS dire qu'il n'y a pas d'XSS : "
+                         + "beaucoup de challenges stockent la valeur et ne l'affichent que sur une autre page "
+                         + "(profil, admin, export...). Clique « Chercher une XSS stockée » ci-dessous pour vérifier ce cas.");
     lines.push(sstiHit.length ? `SSTI : évalué par le(s) moteur(s) : ${sstiHit.join(", ")} -- piste sérieuse.`
                                : "SSTI : aucun polyglotte évalué.");
     lines.push(lfiHit.length ? `LFI : marqueur(s) trouvé(s) avec ${lfiHit.length} payload(s) -- piste sérieuse, regarde « Autres injections » pour le payload exact.`
@@ -1021,6 +1068,28 @@ $("#btn-probe-point").addEventListener("click", async () => {
     lines.push("Paramètre qui ressemble à un identifiant/nombre (id, uid...) ? Clique « Configurer l'extraction SQL avancée » ci-dessus pour tester une injection SQL aveugle.");
     out.textContent = lines.join("\n");
   } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+function storedProbeBody() {
+  return {
+    ...injectionCommon(),
+    source_page: $("#web-url").value.trim(),
+    echo_urls: $("#xss-echo-urls").value.split("\n").map(l => l.trim()).filter(Boolean),
+  };
+}
+$("#btn-xss-probe-stored").addEventListener("click", async () => {
+  if (!webSelected) return;
+  const out = $("#xss-stored-output");
+  out.textContent = "Soumission du marqueur puis vérification de plusieurs pages…";
+  try { out.textContent = formatResult(await API.post("/api/web/xss/probe-stored", storedProbeBody())); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-ssti-probe-stored").addEventListener("click", async () => {
+  if (!webSelected) return;
+  const out = $("#xss-stored-output");
+  out.textContent = "Test des 6 moteurs de template, soumission + vérification de plusieurs pages (peut prendre 10-20s)…";
+  try { out.textContent = formatResult(await API.post("/api/web/ssti/probe-stored", storedProbeBody())); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
 $("#btn-reveal-sqli").addEventListener("click", () => {

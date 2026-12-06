@@ -72,17 +72,21 @@
   </div>
   <div class="ob-screen" id="ob-resume-cat">
     <div class="ob-center">
+      <p class="ob-breadcrumb" id="ob-resume-cat-breadcrumb"></p>
       <div class="ob-title">Quelle catégorie ?</div>
       <div class="tile-grid" id="ob-resume-cat-tiles"></div>
     </div>
   </div>
   <div class="ob-screen" id="ob-resume-chall">
     <div class="ob-center">
+      <p class="ob-breadcrumb" id="ob-resume-chall-breadcrumb"></p>
       <div class="ob-title">Quel challenge ?</div>
       <div class="tile-grid" id="ob-resume-chall-tiles"></div>
     </div>
   </div>
 </div>
+
+<div id="toast-container"></div>
 
 <header class="topbar">
   <div class="brand">CTF Toolkit</div>
@@ -544,7 +548,7 @@
       <div class="tile-grid cols-2">
         <button id="btn-probe-point" class="tile primary big">
           <span class="tile-title">Tester les injections courantes</span>
-          <span class="tile-sub">XSS + SSTI + LFI d'un coup sur ce point</span>
+          <span class="tile-sub">XSS reflétée + SSTI + LFI d'un coup sur ce point</span>
         </button>
         <button id="btn-reveal-sqli" class="tile">
           <span class="tile-title">Configurer l'extraction SQL avancée</span>
@@ -560,6 +564,23 @@
         </button>
       </div>
       <pre id="web-probe-output" class="output"></pre>
+
+      <div class="step-block" style="margin-top:18px">
+        <p class="muted" style="margin:0 0 10px">
+          <b>Le test ci-dessus ne voit que la réflexion immédiate.</b> Beaucoup de XSS en CTF sont
+          <b>stockées</b> et ne s'affichent que sur une AUTRE page (profil, panel admin, export PDF...) --
+          si "Tester les injections courantes" dit "aucune réflexion", ça ne veut PAS dire qu'il n'y a pas
+          de faille : lance plutôt le test ci-dessous, qui soumet un marqueur puis revisite plusieurs
+          pages du site (liens trouvés + pages courantes + celles que tu indiques) pour voir s'il ressort.
+        </p>
+        <div id="web-sink-hints" class="muted" style="margin:0 0 8px"></div>
+        <textarea id="xss-echo-urls" rows="2" style="width:100%" placeholder="URLs à vérifier en plus après soumission, une par ligne (optionnel -- ex: panel admin, export...)"></textarea>
+        <div class="button-row">
+          <button id="btn-xss-probe-stored" class="tile primary" style="flex:0 0 auto">Chercher une XSS stockée (revisite plusieurs pages)</button>
+          <button id="btn-ssti-probe-stored" class="tile" style="flex:0 0 auto">Chercher une SSTI stockée (idem, 6 moteurs)</button>
+        </div>
+        <pre id="xss-stored-output" class="output"></pre>
+      </div>
     </div>
   </div>
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import html.parser
 import re
+import secrets
 import urllib.parse
 from pathlib import Path
 
@@ -88,6 +89,39 @@ class _FormParser(html.parser.HTMLParser):
 
 _SKIP_INPUT_TYPES = {"submit", "button", "hidden", "image", "reset", "file"}
 
+# Repère les liens/boutons qui sentent la génération de document ou la vue
+# admin (export PDF, impression, badge, rapport...) : c'est très souvent LÀ
+# qu'un champ stocké avec une XSS ressort, sur une page différente de celle
+# où on l'a saisi -- un scan qui ne regarde que la page de saisie ne le voit
+# jamais et laisse croire à tort qu'il n'y a pas de faille (vérifié en
+# pratique sur root-me web-serveur "What Side" : le payload n'apparaît que
+# dans le PDF généré après inscription+connexion, jamais sur /signup.php).
+_SINK_KEYWORDS = re.compile(
+    r"(export|pdf|imprimer|print|ticket|facture|invoice|rapport|report|t[ée]l[ée]charger|"
+    r"download|admin|signature|g[ée]n[ée]rer|generate|\bcv\b|badge|profil|profile|compte|account)",
+    re.I,
+)
+
+
+def _extract_sink_hints(html_text: str, base_url: str, limit: int = 8) -> list[dict]:
+    hints = []
+    seen = set()
+    for m in re.finditer(r'<a\s[^>]*href=["\']([^"\'#][^"\']*)["\'][^>]*>(.*?)</a>', html_text, re.I | re.S):
+        href, inner = m.group(1), m.group(2)
+        text = re.sub(r"<[^>]+>", " ", inner)
+        text = re.sub(r"\s+", " ", text).strip()
+        label = text or href
+        if not (_SINK_KEYWORDS.search(label) or _SINK_KEYWORDS.search(href)):
+            continue
+        full = urllib.parse.urljoin(base_url, href)
+        if full in seen:
+            continue
+        seen.add(full)
+        hints.append({"text": label[:80], "url": full})
+        if len(hints) >= limit:
+            break
+    return hints
+
 
 @router.post("/scan")
 async def scan(body: UrlBody):
@@ -137,6 +171,8 @@ async def scan(body: UrlBody):
                 "description": f"champ « {f['name']} » du formulaire #{i + 1} ({method} → {action})",
             })
 
+    sink_hints = _extract_sink_hints(resp.text, body.url)
+
     return {
         "status": resp.status_code,
         "title": (title_m.group(1).strip() if title_m else None),
@@ -145,6 +181,13 @@ async def scan(body: UrlBody):
         "forms_count": len(parser.forms),
         "query_params_count": len(query_params),
         "candidates": candidates,
+        "sink_hints": sink_hints,
+        "sink_hints_note": (
+            "Liens/boutons qui sentent la génération de document ou une vue admin -- c'est très "
+            "souvent LÀ qu'un champ stocké avec une XSS ressort, sur une page différente de celle "
+            "où on l'a saisi. Si tu testes une XSS stockée, ajoute ces URLs en echo_urls du "
+            "probeur « XSS stockée » ci-dessous."
+        ) if sink_hints else None,
     }
 
 
@@ -419,6 +462,11 @@ class ProbeBody(BaseModel):
 
 @router.post("/xss/test")
 async def xss_test(body: ProbeBody):
+    """Détecte uniquement la XSS RÉFLÉCHIE (le payload doit réapparaître dans
+    LA MÊME réponse). Si ce test ne trouve rien, ça ne veut pas dire qu'il n'y
+    a pas d'XSS : beaucoup de challenges stockent la valeur et ne l'affichent
+    que sur une AUTRE page (profil, export PDF, panel admin...) -- pour ce
+    cas, utilise /xss/probe-stored ci-dessous, pas ce testeur."""
     results = []
     async with web_tools.make_client(body.via_caido) as client:
         for payload in web_tools.XSS_PAYLOADS:
@@ -430,8 +478,189 @@ async def xss_test(body: ProbeBody):
     return {"results": results}
 
 
+# Pages "courantes" où un champ stocké ressort souvent, en plus des liens
+# trouvés sur la page et de ceux indiqués explicitement (echo_urls).
+_SINK_GUESS_PATHS = [
+    "/profile", "/profil", "/account", "/compte", "/me", "/user", "/users",
+    "/admin", "/dashboard", "/list", "/liste", "/view", "/export", "/pdf",
+    "/print", "/imprimer", "/report", "/rapport", "/ticket", "/comments",
+    "/commentaires", "/messages", "/history", "/historique", "/notes", "/cv",
+    "/invoice", "/facture",
+]
+_STATIC_EXT = (".css", ".js", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico",
+               ".woff", ".woff2", ".ttf", ".map")
+_AVOID_LINK_KEYWORDS = ("logout", "deconnexion", "déconnexion", "signout", "delete", "supprimer")
+
+
+def _same_origin_links(html_text: str, base_url: str, limit: int = 12) -> list[str]:
+    origin = urllib.parse.urlparse(base_url)
+    found: list[str] = []
+    seen: set[str] = set()
+    for m in re.finditer(r'href=["\']([^"\'#]+)', html_text, re.I):
+        href = m.group(1)
+        if href.startswith(("mailto:", "javascript:", "tel:")):
+            continue
+        full = urllib.parse.urljoin(base_url, href)
+        p = urllib.parse.urlparse(full)
+        if p.netloc != origin.netloc:
+            continue
+        low = full.lower()
+        if low.endswith(_STATIC_EXT) or any(k in low for k in _AVOID_LINK_KEYWORDS) or full in seen:
+            continue
+        seen.add(full)
+        found.append(full)
+        if len(found) >= limit:
+            break
+    return found
+
+
+class StoredXssProbeBody(BaseModel):
+    url_template: str  # {PAYLOAD}
+    method: str = "GET"
+    data_template: str | None = None
+    cookie: str | None = None
+    headers: dict | None = None
+    source_page: str | None = None  # page où le champ a été repéré (pour en suivre les liens) ; sinon devine depuis url_template
+    echo_urls: list[str] = []  # pages à revisiter en plus (ex: panel admin, export...)
+    via_caido: bool = False
+
+
+async def _crawl_and_check(
+    client: httpx.AsyncClient, *, submit_url: str, submit_method: str, submit_data: str | None,
+    headers: dict | None, cookie: str | None, source_page: str | None, echo_urls: list[str], check_fn,
+) -> tuple[list[dict], httpx.Response | None, str | None]:
+    """Moteur commun à toute recherche de faille STOCKÉE (XSS, SSTI...) : un
+    payload soumis à un endroit peut ne se manifester que sur une page
+    DIFFÉRENTE (profil, panel admin, export...), jamais dans la réponse
+    immédiate -- un testeur qui ne regarde que celle-ci répond toujours "rien
+    trouvé" à tort sur ce cas pourtant très courant en CTF (vérifié : root-me
+    web-serveur "What Side" ne montre son payload QUE dans le PDF généré
+    après inscription+connexion, jamais sur la page de saisie). Soumet une
+    fois, puis revisite -- avec la MÊME session (cookies conservés) -- les
+    pages indiquées (echo_urls), les liens same-origin de source_page, et une
+    liste de pages "courantes" devinées (profil, admin, export...) ; chaque
+    page est passée à check_fn(text) -> dict (au moins {"found": bool})."""
+    checked: list[dict] = []
+    seen_urls: set[str] = set()
+
+    def _add(label: str, resp: httpx.Response | None, url_shown: str):
+        seen_urls.add(url_shown)
+        if resp is None:
+            checked.append({"url": url_shown, "label": label, "status": None, "found": False})
+            return
+        checked.append({"url": url_shown, "label": label, "status": resp.status_code, **check_fn(resp.text)})
+
+    resp0, _, err0 = await web_tools.send_request(client, submit_url, submit_method, submit_data, headers, cookie)
+    _add("soumission (réponse immédiate)", resp0, submit_url[:200])
+    if resp0 is None:
+        return checked, None, err0
+
+    # PAS de "re-chargement de la même URL sans le payload" ici : quand
+    # submit_url EST l'action qui enregistre la valeur (cas courant, ex: GET
+    # /save?name=...), la rejouer avec un payload vide revient à ÉCRASER ce
+    # qu'on vient de stocker avant même d'avoir vérifié les autres pages --
+    # bug vérifié en pratique (le marqueur stocké disparaissait
+    # systématiquement avant le crawl, faux négatif garanti sur le cas même
+    # qu'on cherche à détecter).
+
+    for u in echo_urls:
+        if u in seen_urls:
+            continue
+        r, _, _ = await web_tools.send_request(client, u, "GET", None, headers, cookie)
+        _add("page indiquée (echo_urls)", r, u[:200])
+
+    # la réponse à la soumission (souvent une confirmation sans liens utiles)
+    # ne dit rien des pages du site -- on suit les liens de la page SOURCE
+    # (où le champ a été repéré), récupérée séparément.
+    if source_page:
+        link_resp, _, _ = await web_tools.send_request(client, source_page, "GET", None, headers, cookie)
+        if link_resp is not None:
+            for u in _same_origin_links(link_resp.text, source_page):
+                if u in seen_urls:
+                    continue
+                r, _, _ = await web_tools.send_request(client, u, "GET", None, headers, cookie)
+                _add("lien du site", r, u[:200])
+
+    origin = urllib.parse.urlparse(source_page or submit_url)
+    root = f"{origin.scheme}://{origin.netloc}"
+    for path in _SINK_GUESS_PATHS:
+        u = root + path
+        if u in seen_urls:
+            continue
+        r, _, _ = await web_tools.send_request(client, u, "GET", None, headers, cookie)
+        if r is not None and r.status_code < 400:
+            _add("page devinée", r, u[:200])
+
+    return checked, resp0, None
+
+
+@router.post("/xss/probe-stored")
+async def xss_probe_stored(body: StoredXssProbeBody):
+    """Teste une XSS STOCKÉE, pas seulement reflétée dans la réponse immédiate
+    comme /xss/test -- voir _crawl_and_check pour le principe général."""
+    marker = "xsscanary" + secrets.token_hex(4)
+    payload = f"<svg onload=alert(1) data-m={marker}>{marker}</svg>"
+    url = body.url_template.replace("{PAYLOAD}", urllib.parse.quote(payload, safe=""))
+    data = (body.data_template.replace("{PAYLOAD}", urllib.parse.quote(payload, safe=""))
+            if body.data_template else None)
+
+    def check(text: str) -> dict:
+        unescaped = payload in text
+        found = unescaped or marker in text
+        context = None
+        if found:
+            idx = text.find(marker)
+            context = text[max(0, idx - 60):idx + 60]
+        return {"found": found, "unescaped": unescaped, "context": context}
+
+    async with web_tools.make_client(body.via_caido) as client:
+        checked, resp0, err0 = await _crawl_and_check(
+            client, submit_url=url, submit_method=body.method, submit_data=data,
+            headers=body.headers, cookie=body.cookie, source_page=body.source_page,
+            echo_urls=body.echo_urls, check_fn=check,
+        )
+    if resp0 is None:
+        raise HTTPException(400, f"soumission du payload échouée : {err0}")
+
+    hit_unescaped = [c for c in checked if c.get("unescaped")]
+    hit_escaped = [c for c in checked if c.get("found") and not c.get("unescaped")]
+    if hit_unescaped:
+        verdict = (
+            "XSS STOCKÉE CONFIRMÉE : le payload ressort tel quel (non échappé) sur : "
+            + ", ".join(c["url"] for c in hit_unescaped)
+            + ". Réutilise ce point d'injection ; si la page concernée est un export PDF/impression, "
+              "essaie la carte « XSS stockée -> lecture de fichier » plus bas pour lire un fichier "
+              "côté serveur."
+        )
+    elif hit_escaped:
+        verdict = (
+            "Le champ est bien stocké et ressort sur : " + ", ".join(c["url"] for c in hit_escaped)
+            + " -- mais échappé (HTML neutralisé). Pas exploitable tel quel ici ; essaie un autre "
+              "contexte d'injection (attribut, JS, URL) ou un autre champ."
+        )
+    else:
+        verdict = (
+            "Pas retrouvé automatiquement (réponse immédiate + mêmes pages + liens du site + pages "
+            "devinées). ÇA NE VEUT PAS DIRE QU'IL N'Y A PAS D'XSS : beaucoup de challenges n'affichent "
+            "le champ stocké qu'après une action précise (export, génération de document, consultation "
+            "par un admin/bot). Regarde les « sink_hints » renvoyés par « Analyser la page » (étape 1) "
+            "et redonne-les en echo_urls, ou repère toi-même un lien/bouton export/pdf/imprimer/admin."
+        )
+
+    return {
+        "marker": marker,
+        "payload_used": payload,
+        "verdict": verdict,
+        "checked": checked,
+    }
+
+
 @router.post("/ssti/test")
 async def ssti_test(body: ProbeBody):
+    """Détecte uniquement la SSTI évaluée dans LA MÊME réponse. Comme pour
+    xss/test, si ça ne trouve rien, essaie /ssti/probe-stored : un bio/commentaire
+    stocké peut très bien n'être rendu par le moteur de template que sur une
+    AUTRE page (panel admin qui affiche les profils, par ex.)."""
     results = []
     async with web_tools.make_client(body.via_caido) as client:
         for engine, payload in web_tools.SSTI_POLYGLOTS.items():
@@ -441,6 +670,63 @@ async def ssti_test(body: ProbeBody):
             hit = bool(resp and web_tools.SSTI_EXPECTED in resp.text)
             results.append({"engine": engine, "payload": payload, "evaluated": hit, "error": err})
     return {"results": results}
+
+
+class StoredSstiProbeBody(BaseModel):
+    url_template: str
+    method: str = "GET"
+    data_template: str | None = None
+    cookie: str | None = None
+    headers: dict | None = None
+    source_page: str | None = None
+    echo_urls: list[str] = []
+    via_caido: bool = False
+
+
+@router.post("/ssti/probe-stored")
+async def ssti_probe_stored(body: StoredSstiProbeBody):
+    """Comme /xss/probe-stored mais pour une SSTI stockée : essaie chaque
+    polyglotte moteur par moteur (une soumission propre par moteur, pour ne
+    pas mélanger les payloads) et revisite les mêmes pages à la recherche du
+    résultat évalué (49 = 7*7). Même moteur de crawl que XSS stockée --
+    _crawl_and_check -- donc même couverture (liens du site, pages devinées,
+    echo_urls). NB : "49" peut en théorie apparaître par coïncidence dans une
+    page non liée -- regarde le `context` renvoyé avant de conclure."""
+    results = []
+    async with web_tools.make_client(body.via_caido) as client:
+        for engine, tmpl in web_tools.SSTI_POLYGLOTS.items():
+            url = body.url_template.replace("{PAYLOAD}", urllib.parse.quote(tmpl, safe=""))
+            data = (body.data_template.replace("{PAYLOAD}", urllib.parse.quote(tmpl, safe=""))
+                    if body.data_template else None)
+
+            def check(text: str) -> dict:
+                hit = web_tools.SSTI_EXPECTED in text
+                context = None
+                if hit:
+                    idx = text.find(web_tools.SSTI_EXPECTED)
+                    context = text[max(0, idx - 60):idx + 60]
+                return {"found": hit, "context": context}
+
+            checked, resp0, err0 = await _crawl_and_check(
+                client, submit_url=url, submit_method=body.method, submit_data=data,
+                headers=body.headers, cookie=body.cookie, source_page=body.source_page,
+                echo_urls=body.echo_urls, check_fn=check,
+            )
+            hit_pages = [c["url"] for c in checked if c.get("found")]
+            results.append({"engine": engine, "payload": tmpl, "hit_pages": hit_pages,
+                             "submit_error": err0, "checked": checked})
+
+    overall_hits = [r for r in results if r["hit_pages"]]
+    if overall_hits:
+        verdict = ("SSTI STOCKÉE probable avec : "
+                   + "; ".join(f"{r['engine']} (sur {', '.join(r['hit_pages'])})" for r in overall_hits)
+                   + " -- vérifie le `context` de chaque page avant de conclure (coïncidence possible).")
+    else:
+        verdict = ("Pas de résultat évalué (49) retrouvé sur les pages vérifiées, pour aucun moteur. "
+                   "Comme pour XSS, ça ne garantit pas l'absence de SSTI stockée si la page de rendu "
+                   "n'a pas été devinée -- ajoute-la en echo_urls.")
+
+    return {"verdict": verdict, "results": results}
 
 
 @router.post("/lfi/test")

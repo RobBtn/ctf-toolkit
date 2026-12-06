@@ -388,6 +388,12 @@ body.onboarding-active #onboarding {
 }
 @keyframes ob-blink { 50% { opacity: 0; } }
 .ob-lead { color: var(--muted); font-size: 16px; max-width: 52ch; margin: -22px 0 34px; line-height: 1.55; }
+.ob-breadcrumb {
+  font-family: var(--font-mono); font-size: 12.5px; color: var(--accent-2);
+  margin: 0 0 10px; text-transform: uppercase; letter-spacing: .06em;
+}
+.ob-breadcrumb:empty { display: none; }
+.ob-chall-tile-solved { color: var(--ok) !important; }
 .ob-center { max-width: 980px; }
 .ob-center.ob-wide { max-width: 680px; }
 #ob-category-tiles { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
@@ -410,3 +416,23 @@ body.onboarding-active #onboarding {
   background: var(--accent-3); border-color: var(--accent-3); color: var(--ink);
   box-shadow: 3px 3px 0 0 var(--accent-2);
 }
+
+/* ── Confirmation flottante : "sur quel challenge je suis maintenant ?"
+   après un choix dans l'écran de démarrage, visible quelle que soit l'onglet
+   sur lequel on atterrit ensuite -- les 3 menus de la barre du haut suffisent
+   une fois qu'on sait les lire, mais sont faciles à manquer la première fois
+   et ne sautent pas aux yeux juste après avoir repris un challenge. ────── */
+#toast-container {
+  position: fixed; bottom: 22px; right: 22px; z-index: 3000;
+  display: flex; flex-direction: column; gap: 10px; pointer-events: none;
+}
+.toast {
+  background: var(--bg-card); border: 2px solid var(--accent-2); border-radius: var(--radius);
+  box-shadow: 5px 5px 0 0 rgba(0,0,0,0.5);
+  padding: 14px 18px; max-width: 360px; font-size: 13px; color: var(--text);
+  animation: toast-in .25s var(--ease) both;
+}
+.toast b { font-family: var(--font-display); color: var(--accent-2); }
+.toast.toast-out { animation: toast-out .2s ease both; }
+@keyframes toast-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@keyframes toast-out { to { opacity: 0; transform: translateX(24px); } }

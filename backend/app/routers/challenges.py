@@ -92,6 +92,14 @@ def challenges(ctf: str, cat: str):
     return core.list_challenges(ctf, cat)
 
 
+@router.get("/{ctf}/{cat}/_summary")
+def challenges_summary(ctf: str, cat: str):
+    """Comme ci-dessus mais avec flag/dernière activité par challenge --
+    utilisé par l'écran "reprendre un challenge" pour qu'on reconnaisse
+    lequel est lequel sans avoir à cliquer dans chacun."""
+    return core.list_challenges_summary(ctf, cat)
+
+
 @router.post("/{ctf}/{cat}/{chall}")
 async def create_challenge(ctf: str, cat: str, chall: str, files: list[UploadFile] | None = None):
     d = core.challenge_dir(ctf, cat, chall)
