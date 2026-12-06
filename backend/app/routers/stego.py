@@ -417,3 +417,103 @@ def png_chunks(ctf: str, cat: str, chall: str, relpath: str):
                 "Que des chunks PNG standards, rien d'anormal dans la structure elle-même -- "
                 "essaie Réparer dimensions PNG ou les autres pistes image."))
     return {"verdict": verdict, "flag_candidates": flags, "chunks": chunks}
+
+
+@router.post("/{ctf}/{cat}/{chall}/pdf-scan")
+def pdf_scan(ctf: str, cat: str, chall: str, relpath: str):
+    """Un clic = recon PDF complète : texte, métadonnées, images extraites,
+    objets/flux décompressés à la recherche d'un flag caché, données
+    ajoutées après %%EOF. Ne nécessite pas qpdf (parsing fait main)."""
+    src = _resolve(ctf, cat, chall, relpath)
+    if not src.exists():
+        raise HTTPException(404, "fichier introuvable")
+    scans = core.challenge_dir(ctf, cat, chall) / "scans"
+    scans.mkdir(exist_ok=True)
+    report: dict = {}
+
+    if tool_available("pdftotext"):
+        r = run_cmd(["pdftotext", str(src), "-"], timeout=30)
+        report["text"] = r.stdout[:5000]
+    if tool_available("pdfinfo"):
+        report["info"] = run_cmd(["pdfinfo", str(src)], timeout=15).stdout
+    if tool_available("exiftool"):
+        report["exif"] = run_cmd(["exiftool", str(src)], timeout=20).stdout
+    if tool_available("pdfimages"):
+        img_dir = core.challenge_dir(ctf, cat, chall) / "loot" / f"{src.stem}_images"
+        img_dir.mkdir(parents=True, exist_ok=True)
+        run_cmd(["pdfimages", "-all", str(src), str(img_dir / "img")], timeout=30)
+        report["extracted_images"] = sorted(p.name for p in img_dir.glob("*") if p.is_file())
+
+    try:
+        scan = stego_tools.pdf_scan_objects(src)
+    except Exception as e:
+        raise HTTPException(400, f"PDF illisible : {e}")
+    report.update(scan)
+
+    import re
+    text_flags = re.findall(r"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,120}\}", report.get("text") or "")
+    all_flags = list(dict.fromkeys(text_flags + scan["flag_candidates"]))
+    report["flag_candidates"] = all_flags
+    verdict = (
+        f"Flag trouvé : {all_flags[0]}" if all_flags else
+        (f"{scan['trailing_after_eof']['bytes']} octets après le dernier %%EOF -- un fichier "
+         "est probablement caché à la fin (binwalk-extract ou carve-offset dessus)."
+         if scan.get("trailing_after_eof") else
+         "Rien d'évident dans le texte/objets/flux/métadonnées -- regarde les images extraites "
+         "une par une (souvent la vraie piste stego sur un PDF), ou essaie une technique sur mesure.")
+    )
+    return {"verdict": verdict, **report}
+
+
+@router.post("/{ctf}/{cat}/{chall}/whitespace-decode")
+def whitespace_decode(ctf: str, cat: str, chall: str, relpath: str):
+    """Décode une stéganographie par espaces/tabulations en fin de ligne
+    (technique "snow") dans un fichier texte."""
+    src = _resolve(ctf, cat, chall, relpath)
+    if not src.exists():
+        raise HTTPException(404, "fichier introuvable")
+    try:
+        text = src.read_text(errors="replace")
+    except Exception as e:
+        raise HTTPException(400, f"fichier illisible : {e}")
+    result = stego_tools.whitespace_decode(text)
+    import re
+    flags = re.findall(r"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,120}\}", result["decoded_text"])
+    verdict = (
+        f"Flag trouvé : {flags[0]}" if flags else
+        (f"{result['lines_with_trailing_whitespace']} ligne(s) avec espaces/tabulations en fin "
+         "de ligne, décodées mais rien de lisible -- ce n'est peut-être pas cette technique, ou "
+         "la convention espace/tab est inversée." if result["lines_with_trailing_whitespace"] else
+         "Aucune ligne n'a d'espace/tabulation en fin de ligne -- ce n'est pas une stégano par "
+         "espaces blancs sur ce fichier.")
+    )
+    return {"verdict": verdict, "flag_candidates": flags, **result}
+
+
+@router.post("/{ctf}/{cat}/{chall}/jpeg-sof-info")
+def jpeg_sof_info(ctf: str, cat: str, chall: str, relpath: str):
+    """Lit les dimensions déclarées dans le marqueur SOF du JPEG --
+    équivalent JPEG du trafiquage d'IHDR PNG. Contrairement au PNG, la
+    hauteur réelle ne peut pas être recalculée simplement (entropie
+    Huffman/DCT, pas une taille décompressée fixe) : ce diagnostic sert à
+    repérer l'anomalie (hauteur très petite pour une taille de fichier
+    improbable) pour orienter vers un réencodage manuel de la hauteur."""
+    src = _resolve(ctf, cat, chall, relpath)
+    if not src.exists():
+        raise HTTPException(404, "fichier introuvable")
+    try:
+        info = stego_tools.jpeg_find_sof_dimensions(src)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    expected_min_bytes = info["width"] * info["height"] * 3 // 20  # JPEG compresse beaucoup, seuil large
+    suspicious = info["file_size"] > expected_min_bytes * 8
+    verdict = (
+        "Taille de fichier anormalement grande pour les dimensions déclarées -- la hauteur du "
+        "marqueur SOF a probablement été réduite pour cacher le bas de l'image. Réencode la "
+        "hauteur à la main dans un éditeur hex (offset sof_offset+5, 2 octets big-endian), ou "
+        "recompresse avec une hauteur plus grande via ImageMagick/jpegtran."
+        if suspicious else
+        "Taille de fichier cohérente avec les dimensions déclarées -- probablement pas ce "
+        "trafiquage sur ce fichier."
+    )
+    return {"verdict": verdict, "suspicious": suspicious, **info}

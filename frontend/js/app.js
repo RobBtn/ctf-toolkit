@@ -481,6 +481,9 @@ $$("[data-stego]").forEach(btn => btn.addEventListener("click", async () => {
         break;
       case "png-chunks": r = await API.post(`${base}/png-chunks`, null, { relpath }); break;
       case "wav-lsb-extract": r = await API.post(`${base}/wav-lsb-extract`, null, { relpath }); break;
+      case "pdf-scan": r = await API.post(`${base}/pdf-scan`, null, { relpath }); break;
+      case "whitespace-decode": r = await API.post(`${base}/whitespace-decode`, null, { relpath }); break;
+      case "jpeg-sof-info": r = await API.post(`${base}/jpeg-sof-info`, null, { relpath }); break;
     }
     out.textContent = formatResult(r);
     await refreshChallenge(); // de nouveaux fichiers peuvent être apparus dans scans/loot

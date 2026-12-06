@@ -7,12 +7,15 @@ de couleur, split stéréo + inversion.
 """
 from __future__ import annotations
 
+import re
 import struct
 import wave
 import zlib
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageEnhance, ImageOps
+
+FLAG_RE = re.compile(rb"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,120}\}")
 
 _PNG_SIG = b"\x89PNG\r\n\x1a\n"
 _BYTES_PER_PIXEL = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}  # colortype -> octets/pixel (8 bits/canal)
@@ -394,3 +397,123 @@ def lsb_extract_raw(src: Path, max_bits: int = 200_000) -> bytes:
             byte = (byte << 1) | bits[i + j]
         b.append(byte)
     return bytes(b)
+
+
+def pdf_scan_objects(src: Path) -> dict:
+    """Analyse PDF sans dépendance externe (pas de qpdf installé) : trouve
+    tous les objets `N G obj ... endobj`, décompresse les flux /FlateDecode
+    (c'est la grande majorité des flux PDF), et cherche un flag dans le
+    texte brut et dans chaque flux décompressé -- un flag est parfois posé
+    tel quel dans un objet jamais affiché par un lecteur PDF normal (objet
+    orphelin, annotation invisible, flux non référencé). Repère aussi les
+    données ajoutées après le dernier %%EOF, technique classique de PDF
+    polyglotte (fichier caché après la fin officielle du PDF)."""
+    data = src.read_bytes()
+    flags: list[str] = []
+
+    obj_re = re.compile(rb"(\d+)\s+(\d+)\s+obj\b(.*?)endobj", re.S)
+    stream_re = re.compile(rb"stream\r?\n(.*?)endstream", re.S)
+    objects = []
+    for m in obj_re.finditer(data):
+        num, gen, body = m.group(1).decode(), m.group(2).decode(), m.group(3)
+        entry = {"obj": f"{num} {gen}", "dict_preview": body[:300].decode("latin1", "replace")}
+        flags += [f.decode("latin1") for f in FLAG_RE.findall(body)]
+        sm = stream_re.search(body)
+        if sm:
+            raw = sm.group(1)
+            if b"/FlateDecode" in body:
+                try:
+                    decoded = zlib.decompress(raw)
+                    entry["stream_decoded_preview"] = decoded[:300].decode("latin1", "replace")
+                    flags += [f.decode("latin1") for f in FLAG_RE.findall(decoded)]
+                except zlib.error:
+                    entry["stream_decode_error"] = True
+            else:
+                flags += [f.decode("latin1") for f in FLAG_RE.findall(raw)]
+        objects.append(entry)
+
+    # données après le dernier %%EOF -- un PDF valide s'arrête là, tout ce
+    # qui suit est invisible pour un lecteur mais bien présent dans le fichier
+    eof_positions = [m.start() for m in re.finditer(rb"%%EOF", data)]
+    trailing_after_eof = None
+    if eof_positions:
+        last_eof_end = eof_positions[-1] + len(b"%%EOF")
+        trailing = data[last_eof_end:].strip(b"\r\n")
+        if trailing:
+            trailing_after_eof = {"bytes": len(trailing), "preview": trailing[:300].decode("latin1", "replace")}
+            flags += [f.decode("latin1") for f in FLAG_RE.findall(trailing)]
+
+    return {
+        "objects_count": len(objects),
+        "objects": objects[:50],
+        "trailing_after_eof": trailing_after_eof,
+        "flag_candidates": list(dict.fromkeys(flags)),
+    }
+
+
+def whitespace_decode(text: str) -> dict:
+    """Décode une stéganographie par espaces/tabulations en fin de ligne
+    (technique "snow" classique sur fichier texte) : espace=0, tabulation=1,
+    8 bits par ligne -> un octet. Ignore les lignes sans espace/tabulation
+    de fin (texte normal)."""
+    bits = []
+    lines_used = 0
+    for line in text.splitlines():
+        trailing = re.search(r"[ \t]+$", line)
+        if not trailing:
+            continue
+        ws = trailing.group(0)
+        line_bits = [1 if c == "\t" else 0 for c in ws]
+        if line_bits:
+            bits.extend(line_bits)
+            lines_used += 1
+    out = bytearray()
+    for i in range(0, len(bits) - 7, 8):
+        byte = 0
+        for j in range(8):
+            byte = (byte << 1) | bits[i + j]
+        out.append(byte)
+    decoded = bytes(out)
+    try:
+        text_out = decoded.decode("utf-8")
+    except UnicodeDecodeError:
+        text_out = decoded.decode("latin1")
+    return {"lines_with_trailing_whitespace": lines_used, "decoded_bytes": len(decoded), "decoded_text": text_out}
+
+
+_JPEG_SOF_MARKERS = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
+
+
+def jpeg_find_sof_dimensions(src: Path) -> dict:
+    """Lit le marqueur SOF (Start Of Frame) d'un JPEG pour en extraire la
+    hauteur/largeur déclarées -- équivalent JPEG du trafiquage d'IHDR PNG :
+    un décodeur JPEG s'arrête à la hauteur du SOF même si le flux entropique
+    encode plus de lignes MCU que ça. Contrairement au PNG, on ne peut pas
+    recalculer la hauteur réelle à partir d'une taille décompressée simple
+    (l'entropie JPEG n'a pas une taille prévisible) -- ce outil sert donc
+    surtout à repérer l'anomalie (hauteur very petite vs taille fichier
+    improbable) pour orienter vers un réencodage avec une hauteur corrigée
+    à la main (ex: via un éditeur hex ou `jpegtran`/ImageMagick)."""
+    data = src.read_bytes()
+    if data[:2] != b"\xff\xd8":
+        raise ValueError("pas un JPEG valide (SOI manquant)")
+    pos = 2
+    while pos + 4 <= len(data):
+        if data[pos] != 0xFF:
+            pos += 1
+            continue
+        marker = data[pos + 1]
+        if marker in (0xD8, 0xD9):  # SOI/EOI, pas de longueur
+            pos += 2
+            continue
+        if marker == 0x01 or 0xD0 <= marker <= 0xD7:  # pas de segment de longueur
+            pos += 2
+            continue
+        length = struct.unpack(">H", data[pos + 2:pos + 4])[0]
+        if marker in _JPEG_SOF_MARKERS:
+            height, width = struct.unpack(">HH", data[pos + 5:pos + 9])
+            precision = data[pos + 4]
+            return {"width": width, "height": height, "precision": precision,
+                    "file_size": len(data), "sof_offset": pos}
+        pos += 2 + length
+    raise ValueError("aucun marqueur SOF trouvé (JPEG corrompu ou non standard)")

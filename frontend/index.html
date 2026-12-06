@@ -172,6 +172,18 @@
           <span class="tile-title">binwalk -e</span>
           <span class="tile-sub">extraire les fichiers imbriqués repérés par Identifier</span>
         </button>
+        <button data-stego="pdf-scan" class="tile">
+          <span class="tile-title">Scanner un PDF</span>
+          <span class="tile-sub">texte, métadonnées, images, objets/flux cachés, données après %%EOF</span>
+        </button>
+        <button data-stego="whitespace-decode" class="tile">
+          <span class="tile-title">Décoder espaces/tabs (snow)</span>
+          <span class="tile-sub">pour un fichier texte : message caché dans les espaces en fin de ligne</span>
+        </button>
+        <button data-stego="jpeg-sof-info" data-filetype="image" class="tile">
+          <span class="tile-title">Dimensions JPEG (SOF)</span>
+          <span class="tile-sub">détecte une hauteur trafiquée (équivalent JPEG du trafiquage PNG)</span>
+        </button>
         <button data-stego="fix-png-dimensions" data-filetype="image" class="tile primary">
           <span class="tile-title">Réparer dimensions PNG</span>
           <span class="tile-sub">l'image semble coupée ? corrige la hauteur trafiquée dans l'en-tête et révèle le bas caché</span>
