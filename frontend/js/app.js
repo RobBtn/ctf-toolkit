@@ -968,6 +968,26 @@ function openWebPreview() {
   frame.src = url;
 }
 $("#btn-web-open-preview").addEventListener("click", openWebPreview);
+$("#btn-bypass-sweep").addEventListener("click", async () => {
+  const url = $("#web-url").value.trim();
+  if (!url) { alert("Indique d'abord une URL (étape 1)."); return; }
+  const out = $("#bypass-sweep-output");
+  out.textContent = "Essai des en-têtes de contournement courants…";
+  try {
+    const r = await API.post("/api/web/bypass-sweep", { url, via_caido: viaCaido() });
+    out.textContent = formatResult(r);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-weak-auth-sweep").addEventListener("click", async () => {
+  const url = $("#web-url").value.trim();
+  if (!url) { alert("Indique d'abord une URL (étape 1)."); return; }
+  const out = $("#weak-auth-sweep-output");
+  out.textContent = "Essai des identifiants courants (Basic Auth ou formulaire de connexion)…";
+  try {
+    const r = await API.post("/api/web/weak-auth-sweep", { url, via_caido: viaCaido() });
+    out.textContent = formatResult(r);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
 $("#btn-send-headers").addEventListener("click", async () => {
   const url = $("#web-url").value.trim();
   if (!url) { alert("Indique d'abord une URL (étape 1)."); return; }
@@ -1130,6 +1150,29 @@ function sqliCommon() {
     via_caido: viaCaido(),
   };
 }
+
+$("#btn-sqli-auto").addEventListener("click", async () => {
+  const out = $("#sqli-auto-output");
+  out.textContent = "Détection du wrapper (signature d'erreur puis sweep booléen) puis extraction…";
+  try {
+    const r = await API.post("/api/web/sqli/auto-detect", {
+      ...sqliCommon(),
+      base_value: $("#sqli-base").value,
+      engine: $("#sqli-engine").value,
+      query: $("#sqli-query").value,
+    });
+    out.textContent = formatResult(r);
+    // pré-remplit la section manuelle avec ce qui a été trouvé, pour pouvoir
+    // relancer une extraction différente (autre query) sans tout refaire.
+    if (r.wrapper) {
+      $("#sqli-wrapper").value = r.wrapper;
+      $("#sqli-oracle-mode").value = r.oracle_mode;
+      if (r.true_len != null) $("#sqli-true-len").value = r.true_len;
+      if (r.false_len != null) $("#sqli-false-len").value = r.false_len;
+      if (r.true_marker) $("#sqli-marker").value = r.true_marker;
+    }
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
 
 $("#btn-sqli-calibrate").addEventListener("click", async () => {
   const out = $("#sqli-calibrate-output");

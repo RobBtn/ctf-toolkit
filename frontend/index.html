@@ -513,8 +513,14 @@
       <p class="muted" style="margin:10px 0">
         Beaucoup de challenges basiques ne se jouent que sur un en-tête (ex: "votre IP n'est pas
         dans le LAN" -> <code>X-Forwarded-For</code>, "mauvais navigateur" -> <code>User-Agent</code>).
-        Coche les raccourcis courants ou ajoute les tiens, puis envoie sur l'URL ci-dessus.
       </p>
+      <div class="button-row">
+        <button id="btn-bypass-sweep" class="tile primary" style="flex:0 0 auto">Essayer tous les contournements courants d'un coup</button>
+        <button id="btn-weak-auth-sweep" class="tile primary" style="flex:0 0 auto">Essayer les identifiants faibles courants (admin/admin...)</button>
+      </div>
+      <pre id="bypass-sweep-output" class="output"></pre>
+      <pre id="weak-auth-sweep-output" class="output"></pre>
+      <p class="muted" style="margin:14px 0 10px">Rien trouvé ? Précise une valeur toi-même ici :</p>
       <div class="button-row">
         <label><input type="checkbox" id="hdr-xff"> X-Forwarded-For</label>
         <input type="text" id="hdr-xff-val" placeholder="127.0.0.1" value="127.0.0.1" style="width:120px">
@@ -658,7 +664,19 @@
       <button id="btn-copy-curl-sqli" type="button" title="Copier en commande curl">Copier en curl</button>
     </div>
 
-    <h3>1. Calibration</h3>
+    <h3>0. Automatique -- essaie ça en premier</h3>
+    <p class="muted" style="margin:0 0 10px">
+      Pas besoin de choisir le wrapper/l'oracle à la main : ça essaie une signature d'erreur SQL,
+      puis chaque wrapper booléen connu (AND/OR, entier/chaîne, avec/sans commentaire) jusqu'à en
+      trouver un qui distingue une condition vraie d'une fausse, et enchaîne direct l'extraction de
+      la requête ci-dessous si ça marche.
+    </p>
+    <div class="button-row">
+      <button id="btn-sqli-auto" class="tile primary" style="flex:0 0 auto">Détecter + extraire automatiquement</button>
+    </div>
+    <pre id="sqli-auto-output" class="output"></pre>
+
+    <h3>1. Calibration manuelle -- si l'automatique ne trouve rien</h3>
     <div class="button-row">
       <input type="text" id="sqli-true-payload" placeholder="payload VRAI, ex: 1 AND 1=1" value="1 AND 1=1">
       <input type="text" id="sqli-false-payload" placeholder="payload FAUX, ex: 1 AND 1=2" value="1 AND 1=2">
@@ -666,7 +684,7 @@
     </div>
     <pre id="sqli-calibrate-output" class="output"></pre>
 
-    <h3>2. Extraction automatique</h3>
+    <h3>2. Extraction manuelle</h3>
     <div class="button-row">
       <select id="sqli-engine">
         <option value="mysql">MySQL</option>
