@@ -102,6 +102,7 @@ function renderChallenge(detail) {
     renderFileList("#list-scans", []);
     renderFileList("#list-loot", []);
     fillFileSelect("#stego-file", []);
+    updateStegoTiles();
     fillFileSelect("#forensics-file", []);
     fillFileSelect("#rev-file", []);
     fillFileSelect("#osint-file", []);
@@ -117,6 +118,7 @@ function renderChallenge(detail) {
   renderFileList("#list-scans", detail.scans, "scans");
   renderFileList("#list-loot", detail.loot, "loot");
   fillFileSelect("#stego-file", detail.files);
+  updateStegoTiles();
   fillFileSelect("#forensics-file", detail.files);
   fillFileSelect("#rev-file", detail.files);
   fillFileSelect("#osint-file", detail.files);
@@ -380,6 +382,31 @@ async function loadToolsStatus() {
 
 // ── STEGO ────────────────────────────────────────────────────────────
 function selectedStegoFile() { return $("#stego-file").value; }
+
+const STEGO_IMAGE_EXT = /\.(png|jpe?g|gif|bmp|webp|tiff?)$/i;
+const STEGO_AUDIO_EXT = /\.(wav|mp3|flac|ogg|m4a)$/i;
+
+// N'affiche que les actions qui s'appliquent au type du fichier choisi --
+// une image n'a pas de "split stéréo audio" à proposer, et inversement.
+function updateStegoTiles() {
+  const path = selectedStegoFile();
+  const note = $("#stego-filetype-note");
+  let type = "other";
+  if (STEGO_IMAGE_EXT.test(path)) type = "image";
+  else if (STEGO_AUDIO_EXT.test(path)) type = "audio";
+
+  let hidden = 0;
+  $$("[data-stego][data-filetype]").forEach(btn => {
+    const show = btn.dataset.filetype === type;
+    btn.style.display = show ? "" : "none";
+    if (!show) hidden++;
+  });
+
+  if (!path) { note.textContent = ""; return; }
+  if (type === "other") note.textContent = `Fichier texte/binaire : les options image/audio ci-dessous sont masquées (${hidden} masquée(s)) -- utilise plutôt Identifier, binwalk, steghide/stegseek.`;
+  else note.textContent = `Fichier ${type === "image" ? "image" : "audio"} détecté -- seules les options pour ce type sont affichées (${hidden} masquée(s)).`;
+}
+$("#stego-file").addEventListener("change", updateStegoTiles);
 
 $$("[data-stego]").forEach(btn => btn.addEventListener("click", async () => {
   if (!requireChallenge()) return;

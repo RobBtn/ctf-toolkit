@@ -166,32 +166,33 @@
 
     <div class="step-block">
       <div class="step-flag"><span class="num">3</span><span class="txt">Selon ce que tu as trouvé</span></div>
+      <p class="muted" id="stego-filetype-note" style="margin:0 0 10px"></p>
       <div class="tile-grid">
         <button data-stego="binwalk-extract" class="tile">
           <span class="tile-title">binwalk -e</span>
           <span class="tile-sub">extraire les fichiers imbriqués repérés par Identifier</span>
         </button>
-        <button data-stego="bitplanes" class="tile">
+        <button data-stego="bitplanes" data-filetype="image" class="tile">
           <span class="tile-title">Plans de bits LSB</span>
           <span class="tile-sub">révèle un message caché dans les bits de poids faible d'une image</span>
         </button>
-        <button data-stego="channels" class="tile">
+        <button data-stego="channels" data-filetype="image" class="tile">
           <span class="tile-title">Split canaux</span>
           <span class="tile-sub">isole R / G / B -- utile si un message n'apparaît que sur un seul canal</span>
         </button>
-        <button data-stego="zsteg" class="tile">
+        <button data-stego="zsteg" data-filetype="image" class="tile">
           <span class="tile-title">zsteg</span>
           <span class="tile-sub">détecteur LSB automatique pour PNG/BMP</span>
         </button>
-        <button data-stego="audio-channels" class="tile">
+        <button data-stego="audio-channels" data-filetype="audio" class="tile">
           <span class="tile-title">Split stéréo audio</span>
           <span class="tile-sub">sépare et inverse les voies gauche/droite d'un WAV</span>
         </button>
-        <button data-stego="spectrogram" class="tile">
+        <button data-stego="spectrogram" data-filetype="audio" class="tile">
           <span class="tile-title">Spectrogramme</span>
           <span class="tile-sub">un message est parfois dessiné dans les fréquences d'un audio</span>
         </button>
-        <button data-stego="lsb-quick" class="tile">
+        <button data-stego="lsb-quick" data-filetype="image" class="tile">
           <span class="tile-title">LSB rapide</span>
           <span class="tile-sub">aperçu brut des bits de poids faible, sans réglage</span>
         </button>
