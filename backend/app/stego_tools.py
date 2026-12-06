@@ -79,20 +79,61 @@ def adjust_and_save(src: Path, dest: Path, brightness: float = 1.0,
     img.convert("RGB").save(dest)
 
 
-def diff_images(a: Path, b: Path, dest: Path) -> bool:
-    """Différence pixel à pixel entre deux images de même taille — utile pour
-    comparer deux versions d'un même visuel (avant/après stégano)."""
+def diff_images(a: Path, b: Path, dest: Path) -> dict | None:
+    """Différence pixel à pixel entre deux images de même taille -- le cas
+    classique de deux visuels presque identiques où seule une poignée de
+    pixels cache un message (texte, QR...). Amplifie fortement (tout pixel
+    qui diffère devient blanc pur sur fond noir, quelle que soit l'ampleur
+    de la différence -- un delta de 1/255 sur un seul canal serait invisible
+    avec un simple ×contraste) et recadre automatiquement sur la zone qui
+    diffère pour ne pas avoir à la chercher à l'œil dans toute l'image."""
     try:
         ia, ib = Image.open(a).convert("RGB"), Image.open(b).convert("RGB")
         if ia.size != ib.size:
-            return False
+            return None
         diff = ImageChops.difference(ia, ib)
-        diff = ImageEnhance.Contrast(diff).enhance(3.0)
+        bbox = diff.getbbox()
+        # max des 3 canaux (pas .convert("L"), qui pondère par luma et peut
+        # arrondir à 0 un écart de 1 sur un seul canal -- exactement le cas
+        # d'un message caché par +1 sur le rouge seul, invisible sinon)
+        r, g, b = diff.split()
+        max_channel = ImageChops.lighter(ImageChops.lighter(r, g), b)
+        mask = max_channel.point(lambda p: 255 if p > 0 else 0)
+        highlighted = Image.merge("RGB", (mask, mask, mask))
         dest.parent.mkdir(parents=True, exist_ok=True)
-        diff.save(dest)
-        return True
+        highlighted.save(dest)
+        crop_path = None
+        if bbox:
+            pad = 10
+            x0, y0, x1, y1 = bbox
+            crop_box = (max(0, x0 - pad), max(0, y0 - pad),
+                        min(ia.width, x1 + pad), min(ia.height, y1 + pad))
+            crop = highlighted.crop(crop_box)
+            scale = max(1, min(6, 1200 // max(1, crop.width)))
+            if scale > 1:
+                crop = crop.resize((crop.width * scale, crop.height * scale), Image.NEAREST)
+            crop_path = dest.with_name(dest.stem + "_zoom" + dest.suffix)
+            crop.save(crop_path)
+        return {
+            "identical": bbox is None,
+            "bbox": list(bbox) if bbox else None,
+            "diff_file": dest.name,
+            "zoom_file": crop_path.name if crop_path else None,
+        }
     except Exception:
-        return False
+        return None
+
+
+def carve_offset(src: Path, dest: Path, start: int, end: int | None) -> int:
+    """Découpe des octets [start:end] (end=None -> jusqu'à la fin) dans un
+    nouveau fichier -- pour le cas classique où `binwalk` repère plusieurs
+    signatures concaténées dans un même fichier mais n'en extrait qu'une
+    partie. Renvoie le nombre d'octets écrits."""
+    data = src.read_bytes()
+    chunk = data[start:end]
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(chunk)
+    return len(chunk)
 
 
 def wav_channel_tricks(src: Path, out_dir: Path) -> list[str]:

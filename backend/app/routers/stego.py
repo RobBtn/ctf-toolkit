@@ -45,6 +45,15 @@ def identify(ctf: str, cat: str, chall: str, relpath: str):
         r = run_cmd(["binwalk", str(src)], timeout=30)
         report["binwalk"] = r.stdout
         (scans / f"{src.name}.binwalk.txt").write_text(r.stdout)
+        # signatures repérées, structurées -- pour proposer la découpe en un
+        # clic quand plusieurs fichiers sont concaténés dans le même blob.
+        import re
+        sigs = []
+        for line in r.stdout.splitlines():
+            m = re.match(r"^(\d+)\s+(0x[0-9A-Fa-f]+)\s+(.+)$", line.strip())
+            if m:
+                sigs.append({"offset": int(m.group(1)), "offset_hex": m.group(2), "description": m.group(3)})
+        report["binwalk_signatures"] = sigs
 
     r = run_cmd(["strings", "-n", "8", str(src)], timeout=20)
     report["strings_head"] = "\n".join(r.stdout.splitlines()[:200])
@@ -70,14 +79,80 @@ def identify(ctf: str, cat: str, chall: str, relpath: str):
     return report
 
 
+class CarveOffsetBody(BaseModel):
+    subdir: str = "files"
+    start: int
+    end: int | None = None
+    save_as: str | None = None
+
+
+@router.post("/{ctf}/{cat}/{chall}/carve-offset")
+def carve_offset(ctf: str, cat: str, chall: str, relpath: str, body: CarveOffsetBody):
+    """Découpe des octets [start:end] dans un nouveau fichier -- pour le cas
+    où `binwalk`/l'identification signale plusieurs signatures concaténées
+    dans un même fichier (ex: deux PNG bout à bout) mais n'en extrait
+    qu'une partie automatiquement."""
+    try:
+        src = core.resolve_in_challenge(ctf, cat, chall, body.subdir, relpath)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not src.exists():
+        raise HTTPException(404, "fichier introuvable")
+    name = body.save_as or f"{src.stem}_carved_{body.start}-{body.end or 'end'}{src.suffix}"
+    dest = core.challenge_dir(ctf, cat, chall) / "loot" / name
+    n = stego_tools.carve_offset(src, dest, body.start, body.end)
+    return {"saved": f"loot/{dest.name}", "bytes": n}
+
+
+class DiffBody(BaseModel):
+    a_subdir: str = "files"
+    a_relpath: str
+    b_subdir: str = "files"
+    b_relpath: str
+    save_as: str = "diff.png"
+
+
+@router.post("/{ctf}/{cat}/{chall}/diff")
+def diff(ctf: str, cat: str, chall: str, body: DiffBody):
+    """Différence pixel à pixel entre deux images (même taille) -- le cas
+    classique de deux visuels presque identiques où un message est caché
+    dans une poignée de pixels. Compare depuis n'importe quel sous-dossier
+    (files/scans/loot), utile juste après un binwalk-extract ou un
+    carve-offset pour comparer directement l'original et ce qui vient
+    d'être découpé."""
+    try:
+        a = core.resolve_in_challenge(ctf, cat, chall, body.a_subdir, body.a_relpath)
+        b = core.resolve_in_challenge(ctf, cat, chall, body.b_subdir, body.b_relpath)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not a.exists() or not b.exists():
+        raise HTTPException(404, "fichier introuvable")
+    loot = core.challenge_dir(ctf, cat, chall) / "loot"
+    dest = loot / body.save_as
+    result = stego_tools.diff_images(a, b, dest)
+    if result is None:
+        raise HTTPException(400, "images illisibles ou de tailles différentes")
+    result["diff_file"] = f"loot/{result['diff_file']}"
+    if result["zoom_file"]:
+        result["zoom_file"] = f"loot/{result['zoom_file']}"
+    return result
+
+
 @router.post("/{ctf}/{cat}/{chall}/binwalk-extract")
 def binwalk_extract(ctf: str, cat: str, chall: str, relpath: str):
     src = _resolve(ctf, cat, chall, relpath)
-    loot = core.challenge_dir(ctf, cat, chall) / "loot" / f"{src.name}_extracted"
-    loot.mkdir(parents=True, exist_ok=True)
-    r = run_cmd(["binwalk", "-e", "--dd=.*", "-C", str(loot), str(src)], timeout=120)
-    extracted = sorted(p.name for p in loot.rglob("*") if p.is_file())
-    return {"stdout": r.stdout, "stderr": r.stderr, "ok": r.ok, "extracted": extracted, "dir": str(loot)}
+    loot_root = core.challenge_dir(ctf, cat, chall) / "loot"
+    out_dir = loot_root / f"{src.name}_extracted"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    r = run_cmd(["binwalk", "-e", "-C", str(out_dir), str(src)], timeout=120)
+    # chemins relatifs à loot/ (donc directement réutilisables comme relpath,
+    # subdir="loot", par ex. pour /diff ou /carve-offset) -- exclut la copie
+    # du fichier source que binwalk place elle-même dans le dossier.
+    extracted = sorted(
+        str(p.relative_to(loot_root)) for p in out_dir.rglob("*")
+        if p.is_file() and p.name != src.name
+    )
+    return {"stdout": r.stdout, "stderr": r.stderr, "ok": r.ok, "extracted": extracted, "dir": str(out_dir)}
 
 
 class SteghideBody(BaseModel):

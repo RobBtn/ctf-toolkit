@@ -15,6 +15,29 @@ function fileUrl(subdir, relpath) {
 }
 function enc(s) { return encodeURIComponent(s); }
 
+// Affiche un résultat d'API de façon lisible (clé: valeur, blocs de texte
+// multi-lignes séparés, listes à puces) au lieu d'un dump JSON brut.
+function formatResult(r) {
+  if (r == null) return "(vide)";
+  if (typeof r === "string") return r;
+  const lines = [];
+  for (const [k, v] of Object.entries(r)) {
+    if (v === null || v === undefined || v === "") continue;
+    if (typeof v === "string") {
+      lines.push(v.includes("\n") ? `── ${k} ──\n${v}` : `${k} : ${v}`);
+    } else if (typeof v === "boolean" || typeof v === "number") {
+      lines.push(`${k} : ${v}`);
+    } else if (Array.isArray(v)) {
+      if (!v.length) lines.push(`${k} : (aucun)`);
+      else if (v.every(x => typeof x !== "object")) lines.push(`${k} :\n  - ` + v.join("\n  - "));
+      else lines.push(`${k} :\n` + v.map(x => "  " + JSON.stringify(x)).join("\n"));
+    } else {
+      lines.push(`${k} :\n` + JSON.stringify(v, null, 2).split("\n").map(l => "  " + l).join("\n"));
+    }
+  }
+  return lines.join("\n\n") || "(vide, rien à signaler)";
+}
+
 // ── Tabs ─────────────────────────────────────────────────────────────
 $$(".tab").forEach(btn => btn.addEventListener("click", () => {
   $$(".tab").forEach(b => b.classList.remove("active"));
@@ -82,6 +105,7 @@ function renderChallenge(detail) {
     fillFileSelect("#forensics-file", []);
     fillFileSelect("#rev-file", []);
     fillFileSelect("#osint-file", []);
+    $("#diff-a").innerHTML = ""; $("#diff-b").innerHTML = "";
     return;
   }
   summary.innerHTML = `<b>${detail.ctf}</b> / ${detail.category} / ${detail.challenge}<br>
@@ -96,6 +120,7 @@ function renderChallenge(detail) {
   fillFileSelect("#forensics-file", detail.files);
   fillFileSelect("#rev-file", detail.files);
   fillFileSelect("#osint-file", detail.files);
+  fillDiffSelects();
   if (detail.files.length) setColorPreviewSrc(detail.files[0].path);
 }
 
@@ -221,7 +246,7 @@ $("#btn-create-challenge").addEventListener("click", async () => {
     if (!r) {
       r = await API.postForm(`/api/ctfs/${enc(ctf)}/${enc(cat)}/${enc(chall)}`, new FormData());
     }
-    out.textContent = JSON.stringify(r, null, 2);
+    out.textContent = formatResult(r);
     wizard.selectedDownloads.clear();
     $("#new-files").value = "";
     await loadCtfs();
@@ -274,8 +299,14 @@ $$("[data-stego]").forEach(btn => btn.addEventListener("click", async () => {
   try {
     let r;
     switch (action) {
-      case "identify": r = await API.post(`${base}/identify`, null, { relpath }); break;
-      case "binwalk-extract": r = await API.post(`${base}/binwalk-extract`, null, { relpath }); break;
+      case "identify":
+        r = await API.post(`${base}/identify`, null, { relpath });
+        renderBinwalkSignatures(r.binwalk_signatures);
+        break;
+      case "binwalk-extract":
+        r = await API.post(`${base}/binwalk-extract`, null, { relpath });
+        showGallery(gallery, (r.extracted || []).map(p => `loot/${p}`).filter(p => /\.(png|jpe?g|gif|bmp|webp)$/i.test(p)), "img");
+        break;
       case "zsteg": r = await API.post(`${base}/zsteg`, null, { relpath }); break;
       case "steghide-extract": r = await API.post(`${base}/steghide-extract`, { passphrase: $("#steghide-pass").value }, { relpath }); break;
       case "stegseek": r = await API.post(`${base}/stegseek`, null, { relpath }); break;
@@ -297,10 +328,86 @@ $$("[data-stego]").forEach(btn => btn.addEventListener("click", async () => {
         showGallery(gallery, [r.file], "img");
         break;
     }
-    out.textContent = JSON.stringify(r, null, 2);
+    out.textContent = formatResult(r);
     await refreshChallenge(); // de nouveaux fichiers peuvent être apparus dans scans/loot
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 }));
+
+function renderBinwalkSignatures(sigs) {
+  const el = $("#binwalk-signatures");
+  if (!sigs || !sigs.length) { el.textContent = "Aucune signature supplémentaire détectée (fichier simple)."; return; }
+  el.innerHTML = sigs.map((s, i) => {
+    const end = (i + 1 < sigs.length) ? sigs[i + 1].offset : "";
+    return `<div class="downloads-item"><label style="cursor:default">
+      <span class="downloads-name">${s.offset_hex} — ${s.description}</span>
+      <button type="button" class="btn-link carve-fill" data-start="${s.offset}" data-end="${end}">Découper depuis ici</button>
+    </label></div>`;
+  }).join("");
+  el.querySelectorAll(".carve-fill").forEach(b => b.addEventListener("click", () => {
+    $("#carve-start").value = b.dataset.start;
+    $("#carve-end").value = b.dataset.end;
+  }));
+}
+
+function combinedFileOptions() {
+  const d = state.detail;
+  if (!d) return [];
+  const subdirs = [["files", d.files], ["scans", d.scans], ["loot", d.loot]];
+  const opts = [];
+  for (const [subdir, list] of subdirs) {
+    for (const f of (list || [])) opts.push({ subdir, path: f.path });
+  }
+  return opts;
+}
+
+function fillDiffSelects() {
+  const opts = combinedFileOptions();
+  const html = opts.length
+    ? opts.map(o => `<option value="${o.subdir}::${o.path}">${o.subdir}/${o.path}</option>`).join("")
+    : `<option value="">(aucun fichier)</option>`;
+  $("#diff-a").innerHTML = html;
+  $("#diff-b").innerHTML = html;
+}
+
+$("#btn-carve").addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const relpath = selectedStegoFile();
+  if (!relpath) { alert("Choisis un fichier dans la section Stéganographie ci-dessus."); return; }
+  const start = parseInt($("#carve-start").value, 10);
+  if (Number.isNaN(start)) { alert("Indique au moins un offset de début."); return; }
+  const endRaw = $("#carve-end").value;
+  const out = $("#carve-output");
+  out.textContent = "…";
+  try {
+    const r = await API.post(
+      `/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/carve-offset`,
+      { subdir: "files", start, end: endRaw ? parseInt(endRaw, 10) : null, save_as: $("#carve-name").value || null },
+      { relpath }
+    );
+    out.textContent = formatResult(r);
+    await refreshChallenge();
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+$("#btn-diff").addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const [aSubdir, aPath] = $("#diff-a").value.split("::");
+  const [bSubdir, bPath] = $("#diff-b").value.split("::");
+  if (!aPath || !bPath) { alert("Choisis deux fichiers à comparer."); return; }
+  const out = $("#diff-output");
+  const gallery = $("#diff-gallery");
+  out.textContent = "…"; gallery.innerHTML = "";
+  try {
+    const r = await API.post(
+      `/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/diff`,
+      { a_subdir: aSubdir, a_relpath: aPath, b_subdir: bSubdir, b_relpath: bPath }
+    );
+    out.textContent = formatResult(r);
+    const imgs = [r.zoom_file, r.diff_file].filter(Boolean);
+    showGallery(gallery, imgs, "img");
+    await refreshChallenge();
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
 
 function showGallery(el, paths, kind) {
   el.innerHTML = (paths || []).map(p => {
@@ -365,14 +472,14 @@ $$("[data-forensics]").forEach(btn => btn.addEventListener("click", async () => 
       case "extract-http": r = await API.post(`${base}/extract-http-objects`, null, { relpath }); break;
       case "volatility": r = await API.post(`${base}/volatility`, null, { relpath, plugin: $("#vol-plugin").value }); break;
     }
-    out.textContent = typeof r === "string" ? r : JSON.stringify(r, null, 2);
+    out.textContent = typeof r === "string" ? r : formatResult(r);
     await refreshChallenge();
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 }));
 
 // ── CRYPTO ───────────────────────────────────────────────────────────
 function cryptoText() { return $("#crypto-input").value; }
-function setCryptoOut(v) { $("#crypto-output").textContent = typeof v === "string" ? v : JSON.stringify(v, null, 2); }
+function setCryptoOut(v) { $("#crypto-output").textContent = formatResult(v); }
 
 $("#btn-decode-attempts").addEventListener("click", async () => {
   try { setCryptoOut(await API.post("/api/crypto/decode-attempts", { text: cryptoText() })); }
@@ -400,7 +507,7 @@ $("#btn-crack").addEventListener("click", async () => {
 });
 $("#btn-rsa").addEventListener("click", async () => {
   const n = $("#rsa-n").value, e_ = $("#rsa-e").value || "65537", c = $("#rsa-c").value || undefined;
-  try { $("#rsa-output").textContent = JSON.stringify(await API.post("/api/crypto/rsactftool", null, { n, e: e_, c }), null, 2); }
+  try { $("#rsa-output").textContent = formatResult(await API.post("/api/crypto/rsactftool", null, { n, e: e_, c })); }
   catch (e) { $("#rsa-output").textContent = "Erreur: " + e.message; }
 });
 
@@ -445,12 +552,12 @@ document.querySelectorAll("[data-rsa2]").forEach(btn => btn.addEventListener("cl
         });
         break;
     }
-    out.textContent = JSON.stringify(r, null, 2);
+    out.textContent = formatResult(r);
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 }));
 
 // ── WEB ──────────────────────────────────────────────────────────────
-function setWebOut(v) { $("#web-output").textContent = typeof v === "string" ? v : JSON.stringify(v, null, 2); }
+function setWebOut(v) { $("#web-output").textContent = formatResult(v); }
 
 async function loadWordlists() {
   const wl = await API.get("/api/web/wordlists");
@@ -548,7 +655,7 @@ $("#btn-sqli-calibrate").addEventListener("click", async () => {
       true_payload: $("#sqli-true-payload").value,
       false_payload: $("#sqli-false-payload").value,
     });
-    out.textContent = JSON.stringify(r, null, 2);
+    out.textContent = formatResult(r);
     // pré-remplit l'extraction avec les longueurs trouvées
     $("#sqli-true-len").value = r.true_response.length;
     $("#sqli-false-len").value = r.false_response.length;
@@ -576,7 +683,7 @@ $("#btn-sqli-extract").addEventListener("click", async () => {
       false_len: $("#sqli-false-len").value ? parseInt($("#sqli-false-len").value, 10) : null,
       time_threshold: parseFloat($("#sqli-time-threshold").value) || 1.5,
     });
-    out.textContent = JSON.stringify(r, null, 2);
+    out.textContent = formatResult(r);
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
@@ -591,31 +698,31 @@ function injectionCommon() {
 }
 $("#btn-xss-test").addEventListener("click", async () => {
   const out = $("#injections-output"); out.textContent = "…";
-  try { out.textContent = JSON.stringify(await API.post("/api/web/xss/test", injectionCommon()), null, 2); }
+  try { out.textContent = formatResult(await API.post("/api/web/xss/test", injectionCommon())); }
   catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 $("#btn-ssti-test").addEventListener("click", async () => {
   const out = $("#injections-output"); out.textContent = "…";
-  try { out.textContent = JSON.stringify(await API.post("/api/web/ssti/test", injectionCommon()), null, 2); }
+  try { out.textContent = formatResult(await API.post("/api/web/ssti/test", injectionCommon())); }
   catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 $("#btn-lfi-test").addEventListener("click", async () => {
   const out = $("#injections-output"); out.textContent = "…";
-  try { out.textContent = JSON.stringify(await API.post("/api/web/lfi/test", injectionCommon()), null, 2); }
+  try { out.textContent = formatResult(await API.post("/api/web/lfi/test", injectionCommon())); }
   catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 $("#btn-cmdi-test").addEventListener("click", async () => {
   const out = $("#injections-output"); out.textContent = "Test en cours (délais volontaires)…";
   try {
-    out.textContent = JSON.stringify(await API.post("/api/web/cmdi/test", {
+    out.textContent = formatResult(await API.post("/api/web/cmdi/test", {
       ...injectionCommon(), delay: parseFloat($("#cmdi-delay").value) || 3,
-    }), null, 2);
+    }));
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
 $("#btn-jwt-decode").addEventListener("click", async () => {
   const out = $("#jwt-output"); out.textContent = "…";
-  try { out.textContent = JSON.stringify(await API.post("/api/web/jwt/decode", { token: $("#jwt-token").value }), null, 2); }
+  try { out.textContent = formatResult(await API.post("/api/web/jwt/decode", { token: $("#jwt-token").value })); }
   catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 $("#btn-jwt-forge-none").addEventListener("click", async () => {
@@ -628,7 +735,7 @@ $("#btn-jwt-forge-none").addEventListener("click", async () => {
 });
 $("#btn-jwt-crack").addEventListener("click", async () => {
   const out = $("#jwt-output"); out.textContent = "Cassage en cours…";
-  try { out.textContent = JSON.stringify(await API.post("/api/web/jwt/crack", { token: $("#jwt-token").value }), null, 2); }
+  try { out.textContent = formatResult(await API.post("/api/web/jwt/crack", { token: $("#jwt-token").value })); }
   catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
@@ -721,7 +828,7 @@ $$("[data-rev]").forEach(btn => btn.addEventListener("click", async () => {
       case "one-gadget": r = await API.post(`${base}/one-gadget`, null, { relpath }); break;
       case "useful-gadgets": r = await API.post(`${base}/useful-gadgets`, null, { relpath }); break;
     }
-    out.textContent = typeof r.stdout === "string" ? r.stdout : JSON.stringify(r, null, 2);
+    out.textContent = typeof r.stdout === "string" ? r.stdout : formatResult(r);
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 }));
 
@@ -752,7 +859,7 @@ $("#btn-libc-base").addEventListener("click", async () => {
       { leaked_addr: $("#r2l-leak-addr").value, symbol: $("#r2l-leak-symbol").value, libc_relpath: $("#r2l-libc-relpath").value }
     );
     if (r.base) $("#r2l-base").value = r.base;
-    out.textContent = JSON.stringify(r, null, 2);
+    out.textContent = formatResult(r);
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
@@ -808,7 +915,7 @@ $$("[data-osint]").forEach(btn => btn.addEventListener("click", async () => {
       case "reverse-image-links": r = await API.post(`${base}/reverse-image-links`, null, { relpath }); break;
       case "hashes": r = await API.post(`${base}/hashes`, null, { relpath }); break;
     }
-    out.textContent = JSON.stringify(r, null, 2);
+    out.textContent = formatResult(r);
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 }));
 
@@ -821,7 +928,7 @@ $("#btn-grep-flags").addEventListener("click", async () => {
       `/api/osint/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/grep-flags`,
       null, { pattern: $("#osint-pattern").value || null }
     );
-    out.textContent = JSON.stringify(r, null, 2);
+    out.textContent = formatResult(r);
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 

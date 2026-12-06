@@ -103,6 +103,16 @@
 </section>
 
 <section id="view-stego" class="view">
+  <div class="card guide">
+    <h2>Par où commencer</h2>
+    <ol>
+      <li>Choisis le fichier dans la liste déroulante ci-dessous, puis clique <b>Identifier</b> : ça lance d'un coup file/exiftool/binwalk/strings/QR et liste les débuts de flag trouvés tout seuls dans le texte.</li>
+      <li>Si "Identifier" signale plusieurs signatures (ex: deux images collées), utilise la carte <b>Découper un fichier concaténé</b> plus bas : un clic pré-remplit l'offset, plus besoin de calculer à la main.</li>
+      <li>Si tu as deux images qui se ressemblent (découpées, ou avant/après), utilise <b>Comparer deux fichiers</b> : la différence est automatiquement recadrée et affichée en négatif, le message caché apparaît souvent directement en clair.</li>
+      <li>Pistes classiques si rien ne saute aux yeux : <b>Plans de bits LSB</b> (message caché dans les bits de poids faible), <b>Split canaux</b> (R/G/B séparés), <b>steghide/stegseek</b> (si le fichier semble normal mais trop "lourd").</li>
+    </ol>
+  </div>
+
   <div class="card">
     <h2>Stéganographie</h2>
     <label>Fichier (dans files/) <select id="stego-file"></select></label>
@@ -123,6 +133,31 @@
     </div>
     <pre id="stego-output" class="output"></pre>
     <div id="stego-gallery" class="gallery"></div>
+  </div>
+
+  <div class="card">
+    <h2>Découper un fichier concaténé</h2>
+    <p class="muted">Quand "Identifier" ou binwalk repère plusieurs signatures dans le même fichier (ex: deux images collées bout à bout), le résultat apparaît ici -- clique pour découper directement au bon offset, sans recopier les nombres à la main.</p>
+    <div id="binwalk-signatures" class="muted">Lance "Identifier" ci-dessus pour voir les signatures détectées.</div>
+    <div class="button-row">
+      <input type="number" id="carve-start" placeholder="offset de début">
+      <input type="number" id="carve-end" placeholder="offset de fin (vide = jusqu'à la fin)">
+      <input type="text" id="carve-name" placeholder="nom du fichier découpé (ex: part2.png)">
+      <button id="btn-carve">Découper (enregistré dans loot/)</button>
+    </div>
+    <pre id="carve-output" class="output"></pre>
+  </div>
+
+  <div class="card">
+    <h2>Comparer deux fichiers (diff pixel à pixel)</h2>
+    <p class="muted">Pour deux images de même taille presque identiques où un message est caché dans une poignée de pixels (ex: canari sur un seul canal de couleur). La différence est amplifiée au maximum et recadrée automatiquement sur la zone qui change.</p>
+    <div class="button-row">
+      <select id="diff-a"></select>
+      <select id="diff-b"></select>
+      <button id="btn-diff">Comparer</button>
+    </div>
+    <pre id="diff-output" class="output"></pre>
+    <div id="diff-gallery" class="gallery"></div>
   </div>
 
   <div class="card">
@@ -152,6 +187,15 @@
 </section>
 
 <section id="view-forensics" class="view">
+  <div class="card guide">
+    <h2>Par où commencer</h2>
+    <ol>
+      <li>Fichier image disque/USB ou un blob de données sans extension claire : <b>binwalk</b> pour voir ce qu'il contient, puis <b>foremost</b>/<b>scalpel</b> pour recarver les fichiers imbriqués.</li>
+      <li>Fichier <code>.pcap</code> : <b>stats pcap</b> d'abord (vue d'ensemble des protocoles), puis <b>extraire objets HTTP</b> pour récupérer les fichiers échangés (souvent où se cache le flag).</li>
+      <li>Dump mémoire (<code>.raw</code>, <code>.mem</code>, <code>.vmem</code>) : <b>volatility</b>. Commence par <code>windows.info</code> (déjà pré-rempli) pour identifier l'OS, puis essaie <code>windows.pslist</code>, <code>windows.cmdline</code>, <code>windows.filescan</code> selon ce que l'énoncé suggère.</li>
+    </ol>
+  </div>
+
   <div class="card">
     <h2>Forensics</h2>
     <label>Fichier (dans files/) <select id="forensics-file"></select></label>
@@ -171,6 +215,16 @@
 </section>
 
 <section id="view-crypto" class="view">
+  <div class="card guide">
+    <h2>Par où commencer</h2>
+    <ol>
+      <li>Un texte/une suite de caractères bizarre sans contexte : colle-le dans la <b>boîte à outils crypto</b> et clique <b>Essayer tous les décodages</b> (base64/hex/rot13/césar/binaire en un coup).</li>
+      <li>Hash isolé (ex: <code>5f4dcc3b5aa765d61d8327deb882cf99</code>) : <b>Identifier le hash</b> pour savoir quel algorithme, puis <b>Casser</b> (dictionnaire rockyou).</li>
+      <li>Du RSA (<code>n</code>, <code>e</code>, <code>c</code> fournis) : essaie d'abord <b>RsaCtfTool</b> (automatique, couvre beaucoup de cas), et si ça ne suffit pas, choisis l'attaque RSA classique qui colle à l'énoncé (clé privée visiblement petite → Wiener, deux nombres premiers qui se ressemblent → Fermat, etc.) dans la carte juste en dessous.</li>
+      <li>XOR avec clé répétée : <b>Deviner longueur clé XOR</b> d'abord, puis <b>XOR mono-octet bruteforce</b> si la clé ne fait qu'un octet.</li>
+    </ol>
+  </div>
+
   <div class="card">
     <h2>Boîte à outils crypto</h2>
     <textarea id="crypto-input" rows="4" placeholder="Colle ici : texte, hex, base64, hash..."></textarea>
@@ -257,8 +311,21 @@
 </section>
 
 <section id="view-web" class="view">
+  <div class="card guide">
+    <h2>Par où commencer</h2>
+    <ol>
+      <li>Mets l'URL du challenge dans le champ <b>URL cible</b> ci-dessous (elle sert à tous les outils de cette carte : Recon, Fuzzing, sqlmap, Caido, nuclei). Clique <b>Recon</b> en premier : ça regarde les en-têtes et la techno utilisée (CMS, serveur...) en quelques secondes.</li>
+      <li>Tu ne vois pas de page intéressante ? <b>Fuzzing de répertoires</b> cherche les pages/fichiers cachés (admin, backup, .git...).</li>
+      <li>Tu soupçonnes une injection SQL (un paramètre genre <code>?id=1</code>) : descends à la carte <b>Injection SQL aveugle</b>. Remplace la valeur du paramètre par <code>{PAYLOAD}</code> dans l'URL (ex: <code>?id={PAYLOAD}</code>), clique <b>Calibrer l'oracle</b> -- ça remplit tout seul les champs de l'étape 2 -- puis <b>Extraire</b>. Si tu sais déjà que c'est vulnérable et que tu veux juste le dump, <b>sqlmap</b> plus bas fait ça pour toi en plus automatique mais moins explicable.</li>
+      <li>Autres injections rapides (XSS/SSTI/LFI/injection de commande) : même principe, <code>{PAYLOAD}</code> dans l'URL ci-dessous puis le bouton correspondant dans la carte <b>Autres injections</b>.</li>
+      <li>Un jeton dans un cookie ou un en-tête <code>Authorization</code> qui ressemble à <code>eyJ...</code> : carte <b>JWT</b> tout en bas, colle-le et <b>Décoder</b>.</li>
+      <li><b>Lier Caido</b> (optionnel) : si tu préfères travailler depuis Caido (comme Burp), ce bouton le lance et route les requêtes de cette page vers son proxy -- coche "faire passer les requêtes par Caido" pour que Recon/Fuzzing/sqlmap/les injections y apparaissent aussi.</li>
+    </ol>
+  </div>
+
   <div class="card">
     <h2>Web</h2>
+    <label class="step-label">URL cible</label>
     <input type="text" id="web-url" placeholder="http://cible:PORT/chemin?param=1" style="width:100%">
     <div class="button-row">
       <button id="btn-web-recon">Recon (headers + whatweb)</button>
@@ -397,6 +464,16 @@
 </section>
 
 <section id="view-pwn" class="view">
+  <div class="card guide">
+    <h2>Par où commencer</h2>
+    <ol>
+      <li>Renseigne l'host/port donné par l'énoncé puis <b>Connecter</b> : ce qui revient s'affiche dans le terminal ci-dessous en direct.</li>
+      <li>Pour isoler une partie précise de la réponse (ex: un nombre, un token), mets une regex dans <b>Extraire une partie de la dernière réponse</b> (ex: <code>flag\{[^}]+\}</code> pour un flag, <code>\d+</code> pour un nombre).</li>
+      <li>Envoie des données avec le champ en bas du terminal (texte, hex ou base64 selon le menu déroulant).</li>
+      <li>Dès que l'automatisation ne suffit plus (il faut une boucle, du calcul, du pwntools avancé) : <b>solve.py</b> en haut de page ouvre le script déjà pointé sur le binaire dans ton éditeur, et <b>Terminal</b> ouvre un terminal dans le dossier du challenge pour continuer à la main.</li>
+    </ol>
+  </div>
+
   <div class="card">
     <h2>Pwn / Prog — connexion socket</h2>
     <div class="button-row">
@@ -429,6 +506,16 @@
 </section>
 
 <section id="view-rev" class="view">
+  <div class="card guide">
+    <h2>Par où commencer</h2>
+    <ol>
+      <li>Choisis le binaire, clique <b>checksec</b> en premier : ça dit quelles protections sont actives (canary, PIE, NX...) et donc quel type d'exploit est possible.</li>
+      <li><b>strings + flags</b> et <b>fonctions (radare2)</b> pour se repérer vite dans le binaire sans tout désassembler.</li>
+      <li>Pas de canary et un <code>gets()</code>/<code>read()</code> sur un buffer trop petit repéré dans les strings/fonctions : c'est un débordement de pile classique. Utilise <b>Motif cyclique</b> plus bas pour trouver l'offset exact, puis selon ce que le binaire propose : <b>Chaîne ret2win assistée</b> s'il y a une fonction qui affiche direct le flag, sinon <b>Chaîne ret2libc assistée</b> (dépose la libc du challenge dans <code>files/</code> d'abord).</li>
+      <li><b>ROPgadget</b>/<b>one_gadget</b>/<b>Gadgets utiles</b> si tu dois construire une chaîne à la main au-delà de ce que les deux assistants ci-dessus couvrent.</li>
+    </ol>
+  </div>
+
   <div class="card">
     <h2>Reverse engineering</h2>
     <label>Fichier (dans files/) <select id="rev-file"></select></label>
@@ -497,6 +584,15 @@
 </section>
 
 <section id="view-osint" class="view">
+  <div class="card guide">
+    <h2>Par où commencer</h2>
+    <ol>
+      <li>Photo avec des métadonnées GPS potentielles : <b>GPS EXIF carte</b>.</li>
+      <li>Image à identifier (lieu, personne, logo) : <b>Liens recherche image inversée</b> ouvre les moteurs de recherche d'image pertinents.</li>
+      <li>Si tu ne sais plus où chercher : <b>Chercher un flag dans tout le challenge</b> ci-dessous scanne tous les fichiers (files/scans/loot) d'un coup avec un motif de flag générique.</li>
+    </ol>
+  </div>
+
   <div class="card">
     <h2>OSINT</h2>
     <label>Fichier (dans files/) <select id="osint-file"></select></label>
