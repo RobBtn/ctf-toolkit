@@ -375,6 +375,108 @@ $("#btn-caido-send").addEventListener("click", async () => {
   catch (e) { setWebOut("Erreur: " + e.message); }
 });
 
+// ── SQLi aveugle / autres injections / JWT ──────────────────────────
+function sqliCommon() {
+  return {
+    url_template: $("#sqli-url").value,
+    method: $("#sqli-method").value,
+    data_template: $("#sqli-data").value || null,
+    cookie: $("#sqli-cookie").value || null,
+  };
+}
+
+$("#btn-sqli-calibrate").addEventListener("click", async () => {
+  const out = $("#sqli-calibrate-output");
+  out.textContent = "…";
+  try {
+    const r = await API.post("/api/web/sqli/calibrate", {
+      ...sqliCommon(),
+      true_payload: $("#sqli-true-payload").value,
+      false_payload: $("#sqli-false-payload").value,
+    });
+    out.textContent = JSON.stringify(r, null, 2);
+    // pré-remplit l'extraction avec les longueurs trouvées
+    $("#sqli-true-len").value = r.true_response.length;
+    $("#sqli-false-len").value = r.false_response.length;
+    $("#sqli-oracle-mode").value = r.suggested_oracle_mode;
+    if (r.marker_candidates_true_only[0]) $("#sqli-marker").value = r.marker_candidates_true_only[0];
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+$("#btn-sqli-extract").addEventListener("click", async () => {
+  const out = $("#sqli-extract-output");
+  out.textContent = "Extraction en cours (peut prendre jusqu'à 1-2 min)…";
+  try {
+    const r = await API.post("/api/web/sqli/blind-extract", {
+      ...sqliCommon(),
+      engine: $("#sqli-engine").value,
+      wrapper: $("#sqli-wrapper").value,
+      base_value: $("#sqli-base").value,
+      query: $("#sqli-query").value,
+      max_length: parseInt($("#sqli-maxlen").value, 10) || 64,
+      time_based: $("#sqli-time-based").checked,
+      time_based_delay: parseFloat($("#sqli-delay").value) || 2,
+      oracle_mode: $("#sqli-oracle-mode").value,
+      true_marker: $("#sqli-marker").value || null,
+      true_len: $("#sqli-true-len").value ? parseInt($("#sqli-true-len").value, 10) : null,
+      false_len: $("#sqli-false-len").value ? parseInt($("#sqli-false-len").value, 10) : null,
+      time_threshold: parseFloat($("#sqli-time-threshold").value) || 1.5,
+    });
+    out.textContent = JSON.stringify(r, null, 2);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+function injectionCommon() {
+  return {
+    url_template: $("#sqli-url").value,
+    method: $("#sqli-method").value,
+    data_template: $("#sqli-data").value || null,
+    cookie: $("#sqli-cookie").value || null,
+  };
+}
+$("#btn-xss-test").addEventListener("click", async () => {
+  const out = $("#injections-output"); out.textContent = "…";
+  try { out.textContent = JSON.stringify(await API.post("/api/web/xss/test", injectionCommon()), null, 2); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-ssti-test").addEventListener("click", async () => {
+  const out = $("#injections-output"); out.textContent = "…";
+  try { out.textContent = JSON.stringify(await API.post("/api/web/ssti/test", injectionCommon()), null, 2); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-lfi-test").addEventListener("click", async () => {
+  const out = $("#injections-output"); out.textContent = "…";
+  try { out.textContent = JSON.stringify(await API.post("/api/web/lfi/test", injectionCommon()), null, 2); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-cmdi-test").addEventListener("click", async () => {
+  const out = $("#injections-output"); out.textContent = "Test en cours (délais volontaires)…";
+  try {
+    out.textContent = JSON.stringify(await API.post("/api/web/cmdi/test", {
+      ...injectionCommon(), delay: parseFloat($("#cmdi-delay").value) || 3,
+    }), null, 2);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+$("#btn-jwt-decode").addEventListener("click", async () => {
+  const out = $("#jwt-output"); out.textContent = "…";
+  try { out.textContent = JSON.stringify(await API.post("/api/web/jwt/decode", { token: $("#jwt-token").value }), null, 2); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-jwt-forge-none").addEventListener("click", async () => {
+  const out = $("#jwt-output"); out.textContent = "…";
+  try {
+    const decoded = await API.post("/api/web/jwt/decode", { token: $("#jwt-token").value });
+    const r = await API.post("/api/web/jwt/forge-alg-none", { payload: decoded.payload });
+    out.textContent = "Nouveau token (alg=none) :\n" + r.token;
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-jwt-crack").addEventListener("click", async () => {
+  const out = $("#jwt-output"); out.textContent = "Cassage en cours…";
+  try { out.textContent = JSON.stringify(await API.post("/api/web/jwt/crack", { token: $("#jwt-token").value }), null, 2); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
 // ── PWN ──────────────────────────────────────────────────────────────
 function pwnLog(cls, text) {
   const term = $("#pwn-terminal");

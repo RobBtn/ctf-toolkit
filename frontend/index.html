@@ -226,6 +226,100 @@
 
     <pre id="web-output" class="output"></pre>
   </div>
+
+  <div class="card">
+    <h2>Injection SQL aveugle (boolean / time-based)</h2>
+    <p class="muted">
+      <code>{PAYLOAD}</code> dans l'URL (et éventuellement les données POST) marque le point d'injection.
+      1) Calibre avec un payload vrai/faux pour obtenir l'oracle, 2) lance l'extraction.
+    </p>
+    <div class="button-row">
+      <input type="text" id="sqli-url" placeholder="http://cible/item.php?id={PAYLOAD}" style="flex:2">
+      <select id="sqli-method"><option value="GET">GET</option><option value="POST">POST</option></select>
+    </div>
+    <div class="button-row">
+      <input type="text" id="sqli-data" placeholder="corps POST (optionnel), ex: id={PAYLOAD}&submit=1">
+      <input type="text" id="sqli-cookie" placeholder="cookie (optionnel)">
+    </div>
+
+    <h3>1. Calibration</h3>
+    <div class="button-row">
+      <input type="text" id="sqli-true-payload" placeholder="payload VRAI, ex: 1 AND 1=1" value="1 AND 1=1">
+      <input type="text" id="sqli-false-payload" placeholder="payload FAUX, ex: 1 AND 1=2" value="1 AND 1=2">
+      <button id="btn-sqli-calibrate">🧪 Calibrer l'oracle</button>
+    </div>
+    <pre id="sqli-calibrate-output" class="output"></pre>
+
+    <h3>2. Extraction automatique</h3>
+    <div class="button-row">
+      <select id="sqli-engine">
+        <option value="mysql">MySQL</option>
+        <option value="postgres">PostgreSQL</option>
+        <option value="mssql">MSSQL</option>
+        <option value="sqlite">SQLite</option>
+      </select>
+      <select id="sqli-wrapper">
+        <option value="int">entier : base AND (cond)</option>
+        <option value="string_single_comment">chaîne ' + commentaire</option>
+        <option value="string_single">chaîne ' AND (cond) AND '1'='1</option>
+        <option value="string_double_comment">chaîne " + commentaire</option>
+        <option value="string_double">chaîne " AND (cond) AND "1"="1</option>
+        <option value="int_or">entier (OR) : base OR (cond)</option>
+      </select>
+      <input type="text" id="sqli-base" placeholder="valeur de base" value="1">
+    </div>
+    <div class="button-row">
+      <input type="text" id="sqli-query" placeholder="sous-requête à extraire" value="database()" style="flex:2">
+      <input type="number" id="sqli-maxlen" placeholder="longueur max" value="64">
+    </div>
+    <div class="button-row">
+      <label><input type="checkbox" id="sqli-time-based"> time-based (sleep)</label>
+      <input type="number" id="sqli-delay" placeholder="délai (s)" value="2" step="0.5">
+      <input type="number" id="sqli-time-threshold" placeholder="seuil détection (s)" value="1.5" step="0.1">
+    </div>
+    <div class="button-row">
+      <select id="sqli-oracle-mode">
+        <option value="length_diff">longueur de réponse</option>
+        <option value="marker_present">marqueur présent si VRAI</option>
+        <option value="marker_absent">marqueur absent si VRAI</option>
+        <option value="status_diff">code HTTP</option>
+        <option value="time">délai (time-based)</option>
+      </select>
+      <input type="text" id="sqli-true-len" placeholder="longueur si VRAI">
+      <input type="text" id="sqli-false-len" placeholder="longueur si FAUX">
+      <input type="text" id="sqli-marker" placeholder="marqueur texte">
+    </div>
+    <div class="button-row">
+      <button id="btn-sqli-extract">💉 Extraire (dichotomie)</button>
+    </div>
+    <pre id="sqli-extract-output" class="output"></pre>
+  </div>
+
+  <div class="card">
+    <h2>Autres injections</h2>
+    <p class="muted">Réutilise l'URL/données/cookie ci-dessus (avec <code>{PAYLOAD}</code>).</p>
+    <div class="button-row">
+      <button id="btn-xss-test">🧷 Tester XSS (réflexion)</button>
+      <button id="btn-ssti-test">🌀 Tester SSTI (moteur de template)</button>
+      <button id="btn-lfi-test">📂 Tester LFI / traversée de chemin</button>
+    </div>
+    <div class="button-row">
+      <input type="number" id="cmdi-delay" value="3" placeholder="délai (s)">
+      <button id="btn-cmdi-test">💻 Tester injection de commande (time-based)</button>
+    </div>
+    <pre id="injections-output" class="output"></pre>
+  </div>
+
+  <div class="card">
+    <h2>JWT</h2>
+    <textarea id="jwt-token" rows="3" placeholder="colle un JWT ici"></textarea>
+    <div class="button-row">
+      <button id="btn-jwt-decode">🔍 Décoder</button>
+      <button id="btn-jwt-forge-none">✂ Forger alg=none (même payload)</button>
+      <button id="btn-jwt-crack">💣 Cracker le secret HS256 (rockyou)</button>
+    </div>
+    <pre id="jwt-output" class="output"></pre>
+  </div>
 </section>
 
 <section id="view-pwn" class="view">

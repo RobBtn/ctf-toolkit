@@ -76,6 +76,18 @@ Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
    wordlists SecLists), sqlmap, nuclei, hydra (dictionnaire), et un pont
    optionnel vers **Caido** (si lancé en local, port 8080) pour que les
    requêtes apparaissent dans son historique.
+   - **Injection SQL aveugle** (boolean-based et time-based) avec extraction
+     automatique par **recherche dichotomique** (longueur de réponse,
+     marqueur texte, code HTTP ou délai comme oracle ; moteurs MySQL,
+     PostgreSQL, MSSQL, SQLite) : calibre l'oracle sur un payload vrai/faux
+     puis extrait n'importe quelle sous-requête (mot de passe, nom de table,
+     `database()`...) caractère par caractère sans sqlmap, utile quand il
+     échoue ou quand on veut comprendre précisément ce qui se passe.
+   - Testeurs rapides **XSS** (réflexion), **SSTI** (polyglottes multi-
+     moteurs), **LFI/traversée de chemin**, **injection de commande**
+     (time-based), payloads **NoSQLi**.
+   - **JWT** : décodage, forge `alg=none`, cassage de secret HS256 par
+     dictionnaire (rockyou).
 6. **Pwn / Prog** : indique l'host:port du challenge, connecte-toi depuis le
    navigateur (WebSocket ↔ socket TCP brut), lis/filtre ce qui revient
    (extraction par regex), renvoie des octets (texte/hex/base64). Dès que
