@@ -72,6 +72,12 @@ Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
    XOR brute-force, analyse de fréquence, identification + cassage de hash
    (john/hashcat + rockyou), RsaCtfTool, CyberChef intégré (optionnel, voir
    `frontend/vendor/cyberchef/README.md` pour une version hors-ligne).
+   - **Attaques RSA classiques, en Python pur** (aucune dépendance externe,
+     testées contre de vraies clés générées) : **Wiener** (exposant privé `d`
+     petit), **Fermat** (`p` et `q` proches), **module commun** (même `n`,
+     deux `(e, c)` pour le même message), **batch GCD** (plusieurs `n`, un
+     facteur premier partagé), **Håstad/broadcast** (même message, petit `e`,
+     `n` différents via CRT + racine entière), **`e` petit sans padding**.
 5. **Web** : recon (headers/whatweb), fuzzing (ffuf/gobuster/feroxbuster +
    wordlists SecLists), sqlmap, nuclei, hydra (dictionnaire).
    - **🔗 Lier Caido** : un clic lance Caido s'il n'est pas ouvert (lit son
@@ -101,6 +107,21 @@ Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
    ça dépasse l'outil : **📝 solve.py** ouvre le script pwntools déjà pointé
    sur le binaire du challenge dans ton éditeur, **⌨ terminal** ouvre un
    terminal dans le dossier du challenge.
+7. **Reverse** : checksec, strings, désassemblage (objdump), liste des
+   fonctions, ROPgadget, one_gadget, motif cyclique (offset de débordement,
+   en Python pur, pas besoin de pwntools côté serveur).
+   - **Chaîne ret2win assistée** : trouve l'adresse d'un symbole cible (ex:
+     `win`) via `nm` et génère un `solve.py` pwntools complet dans `loot/`.
+   - **Chaîne ret2libc assistée** : repère `pop rdi ; ret` / `ret`
+     (alignement pile) dans le binaire ou la libc, trouve `system()` et
+     `"/bin/sh"` dans la libc du challenge (déposée dans `files/`), et
+     génère la chaîne complète. La libc fournie en CTF est presque toujours
+     compilée en PIE : utilise d'abord **📡 Calculer la base libc depuis la
+     fuite** (ex: via `puts(puts@got)`) pour obtenir la vraie base avant de
+     générer la chaîne — sinon elle pointera dans le vide.
+8. Chaque action non triviale menée depuis l'outil sur un challenge (rev,
+   stego, forensics, osint...) est journalisée automatiquement dans
+   `journal.md`, affiché dans le Dashboard — utile en y revenant plus tard.
 
 ## Sécurité / portée
 
@@ -115,11 +136,15 @@ Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
 
 ## Roadmap
 
+- [x] pwn/rev : génération assistée de ROP chain (**ret2win** et **ret2libc**
+      complets, testés contre de vrais binaires compilés avec ASLR et vraie
+      libc système — voir ci-dessus) ;
+- [x] historique des actions par challenge (**journal.md** rempli
+      automatiquement par un middleware, affiché dans le Dashboard) ;
 - [ ] rev : pont Ghidra/radare2 scripté (auto-décompilation + recherche de
       patterns connus) ;
 - [ ] osint : recherche d'image inversée, extraction GPS EXIF → carte ;
-- [ ] pwn : génération assistée de ROP chain (ROPgadget + pwntools) ;
-- [ ] historique des actions par challenge (journal dans `notes.md`) ;
+- [ ] pwn : assistant format-string (offset %n$p, lecture/écriture arbitraire) ;
 - [ ] mode "équipe" (plusieurs postes partageant un même CTF_DIR).
 
 ## Licence

@@ -188,6 +188,59 @@
   </div>
 
   <div class="card">
+    <h2>Attaques RSA classiques (sans dépendance externe)</h2>
+    <p class="muted">Les cas qui reviennent sans arrêt dans les challenges "pas juste faciles". Les grands nombres se collent en décimal ou en <code>0x...</code>.</p>
+
+    <h3>Wiener (exposant privé d petit)</h3>
+    <div class="button-row">
+      <input type="text" id="rsa2-wiener-n" placeholder="n">
+      <input type="text" id="rsa2-wiener-e" placeholder="e">
+      <button data-rsa2="wiener">🔓 Tenter Wiener</button>
+    </div>
+
+    <h3>Fermat (p et q proches)</h3>
+    <div class="button-row">
+      <input type="text" id="rsa2-fermat-n" placeholder="n">
+      <input type="number" id="rsa2-fermat-steps" placeholder="max_steps (défaut 2000000)">
+      <button data-rsa2="fermat">🔓 Tenter Fermat</button>
+    </div>
+
+    <h3>Module commun (même n, deux (e, c) pour le même message)</h3>
+    <div class="button-row">
+      <input type="text" id="rsa2-cm-n" placeholder="n">
+      <input type="text" id="rsa2-cm-e1" placeholder="e1">
+      <input type="text" id="rsa2-cm-c1" placeholder="c1">
+      <input type="text" id="rsa2-cm-e2" placeholder="e2">
+      <input type="text" id="rsa2-cm-c2" placeholder="c2">
+      <button data-rsa2="common-modulus">🔓 Module commun</button>
+    </div>
+
+    <h3>Batch GCD (plusieurs n, un facteur premier partagé)</h3>
+    <div class="button-row">
+      <textarea id="rsa2-batch-ns" rows="2" placeholder="un n par ligne"></textarea>
+      <button data-rsa2="batch-gcd">🔓 Chercher un facteur commun</button>
+    </div>
+
+    <h3>Håstad / broadcast (même message, petit e, n différents)</h3>
+    <div class="button-row">
+      <textarea id="rsa2-hastad-ns" rows="2" placeholder="un n par ligne (au moins e)"></textarea>
+      <textarea id="rsa2-hastad-cs" rows="2" placeholder="un c par ligne, même ordre"></textarea>
+      <input type="number" id="rsa2-hastad-e" placeholder="e (ex: 3)" value="3">
+      <button data-rsa2="hastad">🔓 Tenter Håstad</button>
+    </div>
+
+    <h3>e petit sans padding (racine entière directe)</h3>
+    <div class="button-row">
+      <input type="text" id="rsa2-se-n" placeholder="n">
+      <input type="number" id="rsa2-se-e" placeholder="e (ex: 3)" value="3">
+      <input type="text" id="rsa2-se-c" placeholder="c">
+      <button data-rsa2="small-e">🔓 Racine entière</button>
+    </div>
+
+    <pre id="rsa2-output" class="output"></pre>
+  </div>
+
+  <div class="card">
     <h2>CyberChef (intégré)</h2>
     <p class="muted">Pour une version 100% hors-ligne, télécharge un build CyberChef et dépose-le dans <code>frontend/vendor/cyberchef/</code> (voir README).</p>
     <iframe id="cyberchef-frame" class="cyberchef" src="vendor/cyberchef/index.html" loading="lazy"></iframe>
@@ -398,6 +451,24 @@
       <button id="btn-ropchain-ret2win">🏁 Générer la chaîne ret2win</button>
     </div>
     <pre id="ropchain-output" class="output"></pre>
+  </div>
+
+  <div class="card">
+    <h2>Chaîne ret2libc assistée</h2>
+    <p class="muted">Pour quand il n'y a pas de fonction <code>win</code> : pop rdi ; ret -> "/bin/sh" -> ret (alignement) -> system(). Dépose le fichier de la libc du challenge dans <code>files/</code> d'abord. Si la libc est PIE (quasi toujours) il faut d'abord une adresse fuitée (ex: via <code>puts(puts@got)</code>) pour calculer la base réelle.</p>
+    <div class="button-row">
+      <input type="text" id="r2l-leak-addr" placeholder="adresse fuitée (0x...)">
+      <input type="text" id="r2l-leak-symbol" placeholder="symbole fuité (ex: puts)" value="puts">
+      <input type="text" id="r2l-libc-relpath" placeholder="libc.so.6 (chemin dans files/)" value="libc.so.6">
+      <button id="btn-libc-base">📡 Calculer la base libc depuis la fuite</button>
+    </div>
+    <div class="button-row">
+      <input type="number" id="r2l-offset" placeholder="offset (octets avant RIP)" value="40">
+      <input type="text" id="r2l-base" placeholder="base libc (0x... ou 0 si libc non-PIE)" value="0">
+      <label><input type="checkbox" id="r2l-binary-pop-rdi" checked> pop rdi dans le binaire (sinon cherché dans la libc)</label>
+      <button id="btn-ropchain-ret2libc">🏁 Générer la chaîne ret2libc</button>
+    </div>
+    <pre id="ropchain-ret2libc-output" class="output"></pre>
   </div>
 
   <div class="card">

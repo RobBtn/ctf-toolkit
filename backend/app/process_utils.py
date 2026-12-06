@@ -67,6 +67,25 @@ def run_cmd(cmd: list[str], cwd: str | None = None, timeout: int = 60,
         return CmdResult(cmd=cmd, returncode=None, ok=False, error=str(e))
 
 
+def run_cmd_full(cmd: list[str], timeout: int = 30) -> CmdResult:
+    """Comme run_cmd mais SANS tronquer la sortie -- réservé à un usage
+    interne qui doit parcourir tout le résultat (ex: chercher une chaîne
+    dans le dump `strings` complet d'une grosse libc), jamais renvoyé tel
+    quel au navigateur."""
+    binary = cmd[0]
+    if not tool_available(binary):
+        return CmdResult(cmd=cmd, returncode=None, ok=False,
+                          error=f"outil absent: {binary}", tool_missing=binary)
+    try:
+        proc = subprocess.run(cmd, timeout=timeout, capture_output=True, text=True, errors="replace")
+        return CmdResult(cmd=cmd, returncode=proc.returncode, stdout=proc.stdout or "",
+                          stderr=proc.stderr or "", ok=proc.returncode == 0)
+    except subprocess.TimeoutExpired:
+        return CmdResult(cmd=cmd, returncode=None, ok=False, error=f"timeout après {timeout}s")
+    except Exception as e:  # noqa: BLE001
+        return CmdResult(cmd=cmd, returncode=None, ok=False, error=str(e))
+
+
 async def run_cmd_async(cmd: list[str], cwd: str | None = None,
                          timeout: int = 60) -> CmdResult:
     """Variante asyncio (pour ne pas bloquer le serveur FastAPI)."""

@@ -321,6 +321,51 @@ $("#btn-rsa").addEventListener("click", async () => {
   catch (e) { $("#rsa-output").textContent = "Erreur: " + e.message; }
 });
 
+function linesToArray(id) {
+  return $(id).value.split("\n").map(s => s.trim()).filter(Boolean);
+}
+
+document.querySelectorAll("[data-rsa2]").forEach(btn => btn.addEventListener("click", async () => {
+  const kind = btn.dataset.rsa2;
+  const out = $("#rsa2-output");
+  out.textContent = "…";
+  try {
+    let r;
+    switch (kind) {
+      case "wiener":
+        r = await API.post("/api/crypto/rsa/wiener", { n: $("#rsa2-wiener-n").value, e: $("#rsa2-wiener-e").value });
+        break;
+      case "fermat":
+        r = await API.post("/api/crypto/rsa/fermat", {
+          n: $("#rsa2-fermat-n").value,
+          max_steps: parseInt($("#rsa2-fermat-steps").value, 10) || 2_000_000,
+        });
+        break;
+      case "common-modulus":
+        r = await API.post("/api/crypto/rsa/common-modulus", {
+          n: $("#rsa2-cm-n").value, e1: $("#rsa2-cm-e1").value, c1: $("#rsa2-cm-c1").value,
+          e2: $("#rsa2-cm-e2").value, c2: $("#rsa2-cm-c2").value,
+        });
+        break;
+      case "batch-gcd":
+        r = await API.post("/api/crypto/rsa/batch-gcd", { ns: linesToArray("#rsa2-batch-ns") });
+        break;
+      case "hastad":
+        r = await API.post("/api/crypto/rsa/hastad", {
+          ns: linesToArray("#rsa2-hastad-ns"), cs: linesToArray("#rsa2-hastad-cs"),
+          e: parseInt($("#rsa2-hastad-e").value, 10) || 3,
+        });
+        break;
+      case "small-e":
+        r = await API.post("/api/crypto/rsa/small-e", {
+          n: $("#rsa2-se-n").value, e: parseInt($("#rsa2-se-e").value, 10) || 3, c: $("#rsa2-se-c").value,
+        });
+        break;
+    }
+    out.textContent = JSON.stringify(r, null, 2);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+}));
+
 // ── WEB ──────────────────────────────────────────────────────────────
 function setWebOut(v) { $("#web-output").textContent = typeof v === "string" ? v : JSON.stringify(v, null, 2); }
 
@@ -610,6 +655,42 @@ $("#btn-ropchain-ret2win").addEventListener("click", async () => {
       { relpath }
     );
     out.textContent = `Adresse cible : ${r.win_address}\nEnregistré dans ${r.saved_to}\n\n${r.snippet}`;
+    await refreshChallenge();
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+$("#btn-libc-base").addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const out = $("#ropchain-ret2libc-output");
+  out.textContent = "…";
+  try {
+    const r = await API.post(
+      `/api/rev/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/libc-base-from-leak`,
+      { leaked_addr: $("#r2l-leak-addr").value, symbol: $("#r2l-leak-symbol").value, libc_relpath: $("#r2l-libc-relpath").value }
+    );
+    if (r.base) $("#r2l-base").value = r.base;
+    out.textContent = JSON.stringify(r, null, 2);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+$("#btn-ropchain-ret2libc").addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const relpath = $("#rev-file").value;
+  if (!relpath) { alert("Choisis le binaire du challenge dans le champ de fichier ci-dessus."); return; }
+  const out = $("#ropchain-ret2libc-output");
+  out.textContent = "…";
+  try {
+    const r = await API.post(
+      `/api/rev/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/ropchain-ret2libc`,
+      {
+        offset: parseInt($("#r2l-offset").value, 10) || 0,
+        libc_relpath: $("#r2l-libc-relpath").value,
+        libc_base: $("#r2l-base").value || "0",
+        binary_has_pop_rdi: $("#r2l-binary-pop-rdi").checked,
+      },
+      { relpath }
+    );
+    out.textContent = `pop_rdi=${r.pop_rdi} system=${r.system} binsh=${r.binsh} ret_align=${r.ret_align}\nEnregistré dans ${r.saved_to}\n\n${r.snippet}`;
     await refreshChallenge();
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 });

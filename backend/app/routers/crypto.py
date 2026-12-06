@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from .. import challenges_core as core
 from .. import crypto_tools
+from .. import rsa_tools
 from ..config import find_rockyou
 from ..process_utils import run_cmd, tool_available
 
@@ -110,6 +111,93 @@ def crack(body: CrackBody):
                      "--potfile-disable", "-o", "/dev/stdout"], timeout=120)
         return {"tool": "hashcat", "stdout": r.stdout}
     raise HTTPException(409, "ni john ni hashcat disponibles")
+
+
+# ── Attaques RSA classiques ──────────────────────────────────────────
+def _parse_int(s: str) -> int:
+    s = s.strip()
+    return int(s, 16) if s.lower().startswith("0x") else int(s)
+
+
+def _stringify_big_ints(d: dict) -> dict:
+    """JS perd en précision sur les grands entiers en JSON -> on renvoie
+    les champs numériques potentiellement énormes en chaîne."""
+    out = {}
+    for k, v in d.items():
+        out[k] = str(v) if isinstance(v, int) else v
+    return out
+
+
+class RsaWienerBody(BaseModel):
+    n: str
+    e: str
+
+
+@router.post("/rsa/wiener")
+def rsa_wiener(body: RsaWienerBody):
+    return _stringify_big_ints(rsa_tools.wiener_attack(_parse_int(body.e), _parse_int(body.n)))
+
+
+class RsaFermatBody(BaseModel):
+    n: str
+    max_steps: int = 2_000_000
+
+
+@router.post("/rsa/fermat")
+def rsa_fermat(body: RsaFermatBody):
+    return _stringify_big_ints(rsa_tools.fermat_factor(_parse_int(body.n), body.max_steps))
+
+
+class RsaCommonModulusBody(BaseModel):
+    n: str
+    e1: str
+    c1: str
+    e2: str
+    c2: str
+
+
+@router.post("/rsa/common-modulus")
+def rsa_common_modulus(body: RsaCommonModulusBody):
+    r = rsa_tools.common_modulus_attack(
+        _parse_int(body.n), _parse_int(body.e1), _parse_int(body.c1),
+        _parse_int(body.e2), _parse_int(body.c2),
+    )
+    return _stringify_big_ints(r)
+
+
+class RsaBatchGcdBody(BaseModel):
+    ns: list[str]
+
+
+@router.post("/rsa/batch-gcd")
+def rsa_batch_gcd(body: RsaBatchGcdBody):
+    r = rsa_tools.batch_gcd([_parse_int(n) for n in body.ns])
+    r["pairs_sharing_a_factor"] = [_stringify_big_ints(p) for p in r["pairs_sharing_a_factor"]]
+    return r
+
+
+class RsaHastadBody(BaseModel):
+    ns: list[str]
+    cs: list[str]
+    e: int
+
+
+@router.post("/rsa/hastad")
+def rsa_hastad(body: RsaHastadBody):
+    r = rsa_tools.hastad_broadcast([_parse_int(n) for n in body.ns], [_parse_int(c) for c in body.cs], body.e)
+    return _stringify_big_ints(r)
+
+
+class RsaSmallEBody(BaseModel):
+    n: str
+    e: int
+    c: str
+
+
+@router.post("/rsa/small-e")
+def rsa_small_e(body: RsaSmallEBody):
+    r = rsa_tools.small_e_no_padding(_parse_int(body.n), body.e, _parse_int(body.c))
+    return _stringify_big_ints(r)
 
 
 @router.post("/rsactftool")
