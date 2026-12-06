@@ -22,6 +22,35 @@ def decode_attempts(body: TextBody):
     return crypto_tools.multi_decode_attempts(body.text)
 
 
+class HashTextBody(BaseModel):
+    text: str
+    encoding: str = "utf-8"  # pour hasher des octets précis, pas que du texte
+
+
+@router.post("/hash")
+def hash_text(body: HashTextBody):
+    """Calcule le hash d'une valeur (pas l'inverse -- /hashid identifie,
+    /crack casse). Utile partout où un paramètre doit porter un hash de sa
+    propre valeur pour être accepté (ex: root-me web-serveur ch52 : chaque
+    lien a `?url=X&h=MD5(X)`, changer X suffit si on recalcule h soi-même --
+    sans ce calculateur il fallait sortir de l'appli pour un simple md5)."""
+    import binascii
+    import hashlib
+    data = body.text.encode(body.encoding, errors="replace")
+    out = {
+        "md5": hashlib.md5(data).hexdigest(),
+        "sha1": hashlib.sha1(data).hexdigest(),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "sha512": hashlib.sha512(data).hexdigest(),
+        "crc32": format(binascii.crc32(data) & 0xFFFFFFFF, "08x"),
+    }
+    try:
+        out["md4"] = hashlib.new("md4", data).hexdigest()
+    except ValueError:
+        pass  # md4 absent de ce build d'OpenSSL -- rare, pas bloquant
+    return out
+
+
 @router.post("/xor-bruteforce")
 def xor_bruteforce(body: TextBody):
     """XOR mono-octet brute-force sur un texte hex ou base64 (détection auto)."""

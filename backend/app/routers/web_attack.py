@@ -60,6 +60,12 @@ def recon(body: UrlBody):
         out["whatweb"] = run_cmd(["whatweb", "-a", "3", body.url], timeout=30).stdout
     if body.via_caido:
         out["via_caido"] = caido_integration.get_caido_proxy_url()
+    found = web_tools.find_flag_hints(out["headers"])
+    if found["flags"] or found["hints"]:
+        out["verdict"] = (f"Flag trouvé : {found['flags'][0]}" if found["flags"]
+                           else "Indice trouvé : " + " / ".join(found["hints"]))
+        out["flag_candidates"] = found["flags"]
+        out["hints"] = found["hints"]
     return out
 
 
@@ -172,6 +178,7 @@ async def scan(body: UrlBody):
             })
 
     sink_hints = _extract_sink_hints(resp.text, body.url)
+    found = web_tools.find_flag_hints(resp.text)
 
     return {
         "status": resp.status_code,
@@ -181,6 +188,8 @@ async def scan(body: UrlBody):
         "forms_count": len(parser.forms),
         "query_params_count": len(query_params),
         "candidates": candidates,
+        "flag_candidates": found["flags"],
+        "hints": found["hints"],
         "sink_hints": sink_hints,
         "sink_hints_note": (
             "Liens/boutons qui sentent la génération de document ou une vue admin -- c'est très "
@@ -198,6 +207,10 @@ class CustomRequestBody(BaseModel):
     cookie: str | None = None
     headers: dict | None = None  # ex: {"X-Forwarded-For": "127.0.0.1", "User-Agent": "admin"}
     via_caido: bool = False
+    save_as: str | None = None  # nom de fichier -- sauvegarde la réponse BRUTE (PDF, zip, image...)
+    ctf: str | None = None      # dans loot/ du challenge actif, pour l'analyser ensuite
+    cat: str | None = None      # avec les outils forensics/rev déjà là (strings, binwalk...)
+    chall: str | None = None
 
 
 @router.post("/request")
@@ -213,14 +226,40 @@ async def custom_request(body: CustomRequestBody):
         )
     if err or resp is None:
         raise HTTPException(400, f"requête échouée : {err}")
-    flags = re.findall(r"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,160}\}", resp.text)
+    found = web_tools.find_flag_hints(resp.text)
     body_preview = resp.text[:3000]
+    if found["flags"]:
+        verdict = f"Flag trouvé : {found['flags'][0]}"
+    elif found["hints"]:
+        verdict = "Indice trouvé dans la page : " + " / ".join(found["hints"])
+    else:
+        verdict = (f"Pas de flag ni d'indice détecté automatiquement (statut {resp.status_code}) -- "
+                   "regarde body_preview/response_headers (texte qui a changé, en-tête inhabituel...).")
+
+    saved_path = None
+    if body.save_as and body.ctf and body.cat and body.chall:
+        # Beaucoup de challenges renvoient un fichier (PDF généré, zip, image)
+        # et pas du HTML -- sans ça, body_preview montre juste du binaire
+        # illisible et il n'y a aucun moyen d'ouvrir le résultat dans
+        # strings/binwalk/pdftotext (vérifié en pratique : root-me
+        # web-serveur "What Side", le générateur d'attestation PDF).
+        name = Path(body.save_as).name
+        if name:
+            try:
+                dest_dir = core.challenge_dir(body.ctf, body.cat, body.chall) / "loot"
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                dest = dest_dir / name
+                dest.write_bytes(resp.content)
+                saved_path = f"loot/{name}"
+                verdict += f" -- réponse sauvegardée dans {saved_path} (analysable depuis Forensics/Reverse)."
+            except ValueError:
+                pass  # ctf/cat/chall invalide -- on ignore la sauvegarde, pas bloquant
+
     return {
-        "verdict": f"Flag trouvé : {flags[0]}" if flags else
-                   f"Pas de flag en clair dans la réponse (statut {resp.status_code}) -- "
-                   "regarde body_preview/response_headers pour un indice (texte qui a changé, "
-                   "en-tête inhabituel...).",
-        "flag_candidates": flags,
+        "verdict": verdict,
+        "saved_path": saved_path,
+        "flag_candidates": found["flags"],
+        "hints": found["hints"],
         "status": resp.status_code,
         "elapsed": round(elapsed, 3),
         "response_headers": dict(resp.headers),
@@ -973,11 +1012,14 @@ async def xss_chain_read(body: XssChainBody):
         extracted = last_resp.text
 
     extracted = extracted or ""
-    flags = re.findall(r"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,160}\}", extracted)
+    found = web_tools.find_flag_hints(extracted)
+    flags = found["flags"]
     xhr_match = re.search(r"STATUS:(-?\d+)\|LEN:(\d+)\|DATA:(.*)", extracted, re.S)
 
     if flags:
         verdict = f"Flag trouvé : {flags[0]}"
+    elif found["hints"]:
+        verdict = "Indice trouvé dans le contenu lu : " + " / ".join(found["hints"])
     elif xhr_match:
         status, length, data_read = xhr_match.groups()
         if status == "0" and int(length) > 0:
@@ -993,6 +1035,7 @@ async def xss_chain_read(body: XssChainBody):
         "payload_used": payload,
         "steps": results,
         "flag_candidates": flags,
+        "hints": found["hints"],
         "file_content": xhr_match.group(3) if xhr_match else None,
         "extracted_text": extracted[:5000],
     }

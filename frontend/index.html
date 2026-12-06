@@ -398,6 +398,10 @@
           <span class="tile-title">Analyse de fréquence</span>
           <span class="tile-sub">pour repérer un chiffrement par substitution</span>
         </button>
+        <button id="btn-hash-calc" class="tile">
+          <span class="tile-title">Calculer un hash (texte → hash)</span>
+          <span class="tile-sub">le sens inverse de "Identifier" : tu as une valeur, tu veux md5/sha1/sha256/sha512/crc32 -- pour fabriquer un paramètre signé (ex: ?url=X&amp;h=md5(X) genre open redirect)</span>
+        </button>
       </div>
     </div>
     <pre id="crypto-output" class="output"></pre>
@@ -528,6 +532,9 @@
         <select id="hdr-method"><option value="GET">GET</option><option value="POST">POST</option></select>
         <input type="text" id="hdr-data" placeholder="corps POST (optionnel)" style="flex:1">
         <button id="btn-send-headers" class="tile primary" style="flex:0 0 auto">Envoyer</button>
+      </div>
+      <div class="button-row">
+        <input type="text" id="hdr-save-as" placeholder="nom de fichier pour sauvegarder la réponse brute (optionnel, ex: out.pdf) -- utile si la réponse est un PDF/zip/image, pas du HTML lisible" style="flex:1">
       </div>
       <pre id="headers-output" class="output"></pre>
     </details>

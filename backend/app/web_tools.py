@@ -12,6 +12,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import string
 import time
 from dataclasses import dataclass, field
@@ -294,6 +295,38 @@ NOSQLI_PAYLOADS = [
     "' || '1'=='1",
     "admin' || '1'=='1",
 ]
+
+
+FLAG_RE = re.compile(r"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,160}\}")
+# Beaucoup de challenges root-me "web-serveur" ne donnent pas un flag au
+# format classique category{...} mais une phrase en clair ("the validation
+# password is: X", "le mot de passe est X") à recopier sur le site -- un
+# testeur qui ne cherche QUE le format category{...} dit "pas de flag" à tort
+# alors que la réponse est juste là dans la page (vérifié en pratique :
+# root-me web-serveur ch68 répondait "pas de flag" malgré "the validation
+# password is: Ip_$po0Fing" visible dans body_preview).
+_HINT_RE = re.compile(
+    r"(mot de passe|password|r[ée]ponse|answer|secret|flag|code de validation)"
+    r"\s*(?:de validation)?\s*(?:is|:|est)?\s*[:\-]?\s*([^\s][^\n]{2,80})",
+    re.I,
+)
+
+
+def find_flag_hints(text: str) -> dict:
+    """Flags au format classique + phrases "le mot de passe est X" etc,
+    tags HTML neutralisés avant la recherche de ces dernières pour ne pas
+    rater une valeur coupée par un <strong> ou un retour à la ligne."""
+    flags = FLAG_RE.findall(text)
+    # les marqueurs de commentaire (<!-- -->) sont retirés À PART, en gardant
+    # le contenu : un commentaire n'a souvent aucun ">" dedans, donc le
+    # strip-tags générique juste après avalerait tout le commentaire (et le
+    # mot de passe avec) comme si c'était une seule balise géante -- bug
+    # vérifié en pratique (root-me web-serveur ch1 : mot de passe perdu).
+    clean = re.sub(r"<!--|-->", " ", text)
+    clean = re.sub(r"<[^>]+>", " ", clean)
+    clean = re.sub(r"[ \t]+", " ", clean)
+    hints = [m.group(0).strip() for m in _HINT_RE.finditer(clean)]
+    return {"flags": flags, "hints": hints[:5]}
 
 
 def jwt_decode(token: str) -> dict:

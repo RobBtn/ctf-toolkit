@@ -9,6 +9,15 @@ const state = {
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
+// Échappe tout texte qui vient de la cible attaquée (titre de page, en-têtes,
+// noms de champ/paramètre, liens...) avant de l'insérer en innerHTML -- ce
+// contenu n'est PAS fiable : on analyse des sites potentiellement
+// adversariaux (parfois des challenges XSS eux-mêmes), donc l'insérer tel
+// quel ouvrirait une DOM-XSS dans l'outil lui-même.
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
 function fileUrl(subdir, relpath) {
   if (!state.ctf || !state.cat || !state.chall) return "#";
   return `/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/file/${subdir}/${relpath}`;
@@ -738,6 +747,10 @@ $("#btn-hashid").addEventListener("click", async () => {
   try { setCryptoOut(await API.post("/api/crypto/hashid", { text: cryptoText() })); }
   catch (e) { setCryptoOut("Erreur: " + e.message); }
 });
+$("#btn-hash-calc").addEventListener("click", async () => {
+  try { setCryptoOut(await API.post("/api/crypto/hash", { text: cryptoText() })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
 $("#btn-crack").addEventListener("click", async () => {
   try { setCryptoOut(await API.post("/api/crypto/crack", { hash_value: cryptoText() })); }
   catch (e) { setCryptoOut("Erreur: " + e.message); }
@@ -903,11 +916,17 @@ $("#btn-web-scan").addEventListener("click", async () => {
     webCandidates = r.candidates || [];
     webSinkHints = r.sink_hints || [];
     const bits = [];
-    if (r.title) bits.push(`titre : "${r.title}"`);
+    if (r.title) bits.push(`titre : "${escapeHtml(r.title)}"`);
     bits.push(`statut ${r.status}`);
-    if (r.server) bits.push(`serveur : ${r.server}`);
+    if (r.server) bits.push(`serveur : ${escapeHtml(r.server)}`);
     bits.push(`${r.forms_count} formulaire(s)`, `${r.query_params_count} paramètre(s) d'URL`);
-    summary.textContent = bits.join(" · ");
+    let html = bits.join(" · ");
+    if ((r.flag_candidates || []).length) {
+      html = `<div class="step-flag"><span class="num" style="background:var(--ok)">✓</span><span class="txt">Flag trouvé dans la page : ${escapeHtml(r.flag_candidates[0])}</span></div>` + html;
+    } else if ((r.hints || []).length) {
+      html = `<div class="step-flag"><span class="num" style="background:var(--ok)">✓</span><span class="txt">Indice trouvé dans la page : ${escapeHtml(r.hints.join(" / "))}</span></div>` + html;
+    }
+    summary.innerHTML = html;
     renderWebCandidates();
     renderSinkHints();
     revealWebExtraTools();
@@ -919,7 +938,7 @@ function renderSinkHints() {
   const el = $("#web-sink-hints");
   if (!webSinkHints.length) { el.innerHTML = ""; return; }
   el.innerHTML = "Pages qui sentent l'export/admin (clic = ajouter en URL à vérifier) : " +
-    webSinkHints.map(h => `<button type="button" class="btn-link sink-hint-add" data-url="${h.url}">${h.text || h.url}</button>`).join(" · ");
+    webSinkHints.map(h => `<button type="button" class="btn-link sink-hint-add" data-url="${escapeHtml(h.url)}">${escapeHtml(h.text || h.url)}</button>`).join(" · ");
   el.querySelectorAll(".sink-hint-add").forEach(b => b.addEventListener("click", () => {
     const ta = $("#xss-echo-urls");
     const lines = ta.value.split("\n").map(l => l.trim()).filter(Boolean);
@@ -968,6 +987,8 @@ $("#btn-send-headers").addEventListener("click", async () => {
     const r = await API.post("/api/web/request", {
       url, method: $("#hdr-method").value, data: $("#hdr-data").value || null,
       headers, via_caido: viaCaido(),
+      save_as: $("#hdr-save-as").value.trim() || null,
+      ctf: state.ctf || null, cat: state.cat || null, chall: state.chall || null,
     });
     out.textContent = formatResult(r);
   } catch (e) { out.textContent = "Erreur: " + e.message; }
@@ -1024,8 +1045,8 @@ function renderWebCandidates() {
   none.style.display = "none";
   grid.innerHTML = webCandidates.map((c, i) => `
     <button type="button" class="tile web-pick-point" data-i="${i}">
-      <span class="tile-title">${c.name}</span>
-      <span class="tile-sub">${c.description}</span>
+      <span class="tile-title">${escapeHtml(c.name)}</span>
+      <span class="tile-sub">${escapeHtml(c.description)}</span>
     </button>`).join("");
   grid.querySelectorAll(".web-pick-point").forEach(b => b.addEventListener("click", () => selectWebCandidate(webCandidates[parseInt(b.dataset.i, 10)])));
 }
