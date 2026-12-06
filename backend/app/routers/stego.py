@@ -56,7 +56,7 @@ def identify(ctf: str, cat: str, chall: str, relpath: str):
         report["binwalk_signatures"] = sigs
 
     r = run_cmd(["strings", "-n", "8", str(src)], timeout=20)
-    report["strings_head"] = "\n".join(r.stdout.splitlines()[:200])
+    report["strings_head"] = "\n".join(r.stdout.splitlines()[:40])
 
     # drapeau probable dans les strings
     import re
@@ -76,7 +76,24 @@ def identify(ctf: str, cat: str, chall: str, relpath: str):
                  "showspectrumpic=s=1200x600", str(spec)], timeout=30)
         report["spectrogram"] = f"scans/{spec.name}" if spec.exists() else None
 
-    return report
+    # Dit explicitement si quelque chose d'exploitable est apparu -- sinon
+    # évite de laisser l'utilisateur deviner tout seul parmi des pistes qui
+    # ne mèneront nulle part (ex: strings sur un flux compressé n'est que
+    # du bruit la plupart du temps, ce n'est pas une "piste" à creuser).
+    has_lead = bool(report.get("flag_candidates")) or bool(report.get("qr")) \
+        or len(report.get("binwalk_signatures", [])) > 1 \
+        or bool((report.get("zsteg_quick") or "").strip())
+    verdict = (
+        "Piste trouvée -- regarde flag_candidates / qr / binwalk_signatures / zsteg_quick ci-dessous."
+        if has_lead else
+        "Rien d'évident ici : pas de flag en clair, pas de fichier imbriqué, pas de QR "
+        "(et les lignes de strings_head ci-dessous sont probablement du bruit -- normal sur "
+        "un flux compressé, ce n'est pas une piste à creuser). Essaie les actions ci-dessous "
+        "selon le type de fichier. Si ça ne donne toujours rien, c'est sans doute une technique "
+        "sur mesure (ex: calcul sur les valeurs des pixels) : ouvre Terminal ou solve.py "
+        "(boutons en haut de page) pour écrire un script dessus."
+    )
+    return {"verdict": verdict, **report}
 
 
 class CarveOffsetBody(BaseModel):
