@@ -73,9 +73,16 @@ Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
    (john/hashcat + rockyou), RsaCtfTool, CyberChef intégré (optionnel, voir
    `frontend/vendor/cyberchef/README.md` pour une version hors-ligne).
 5. **Web** : recon (headers/whatweb), fuzzing (ffuf/gobuster/feroxbuster +
-   wordlists SecLists), sqlmap, nuclei, hydra (dictionnaire), et un pont
-   optionnel vers **Caido** (si lancé en local, port 8080) pour que les
-   requêtes apparaissent dans son historique.
+   wordlists SecLists), sqlmap, nuclei, hydra (dictionnaire).
+   - **🔗 Lier Caido** : un clic lance Caido s'il n'est pas ouvert (lit son
+     adresse d'écoute directement dans sa base de config locale, donc
+     toujours exacte). Caido a besoin qu'un projet soit ouvert dans sa
+     fenêtre pour démarrer son proxy — étape manuelle unique, le bouton le
+     signale si c'est encore à faire. Une fois lié, coche **« faire passer
+     les requêtes par Caido »** : recon (curl), fuzzing (ffuf/gobuster/
+     feroxbuster), sqlmap, nuclei, et tous les testeurs d'injection
+     (SQLi aveugle, XSS, SSTI, LFI, CMDi) passent alors par son proxy et
+     apparaissent dans son HTTP History, exactement comme avec Burp.
    - **Injection SQL aveugle** (boolean-based et time-based) avec extraction
      automatique par **recherche dichotomique** (longueur de réponse,
      marqueur texte, code HTTP ou délai comme oracle ; moteurs MySQL,

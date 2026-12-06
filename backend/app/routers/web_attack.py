@@ -9,6 +9,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from .. import caido_integration
 from .. import challenges_core as core
 from .. import web_tools
 from ..config import WORDLISTS_DIR, find_rockyou
@@ -35,15 +36,22 @@ def wordlists():
 
 class UrlBody(BaseModel):
     url: str
+    via_caido: bool = False
 
 
 @router.post("/recon")
 def recon(body: UrlBody):
     """curl -I + whatweb/nikto si dispo : stack détectée, en-têtes, cookies."""
     out = {}
-    out["headers"] = run_cmd(["curl", "-sS", "-i", "-m", "15", body.url], timeout=20).stdout
+    cmd = ["curl", "-sS", "-i", "-m", "15"]
+    if body.via_caido:
+        cmd += ["--proxy", caido_integration.get_caido_proxy_url(), "-k"]
+    cmd.append(body.url)
+    out["headers"] = run_cmd(cmd, timeout=20).stdout
     if tool_available("whatweb"):
         out["whatweb"] = run_cmd(["whatweb", "-a", "3", body.url], timeout=30).stdout
+    if body.via_caido:
+        out["via_caido"] = caido_integration.get_caido_proxy_url()
     return out
 
 
@@ -55,6 +63,7 @@ class FuzzBody(BaseModel):
     ctf: str | None = None
     cat: str | None = None
     chall: str | None = None
+    via_caido: bool = False
 
 
 @router.post("/fuzz")
@@ -65,6 +74,7 @@ def fuzz(body: FuzzBody):
         d = core.challenge_dir(body.ctf, body.cat, body.chall) / "scans"
         d.mkdir(parents=True, exist_ok=True)
         scans_out = d / f"{body.tool}_fuzz.json"
+    proxy = caido_integration.get_caido_proxy_url() if body.via_caido else None
 
     if body.tool == "ffuf":
         cmd = ["ffuf", "-u", body.url, "-w", wl, "-mc", "200,204,301,302,307,401,403"]
@@ -72,22 +82,29 @@ def fuzz(body: FuzzBody):
             cmd += ["-e", "," + body.extensions.replace(",", ",.")]
         if scans_out:
             cmd += ["-o", str(scans_out), "-of", "json"]
+        if proxy:
+            cmd += ["-x", proxy, "-k"]
         r = run_cmd(cmd, timeout=180)
     elif body.tool == "gobuster":
         base_url = body.url.split("FUZZ")[0]
         cmd = ["gobuster", "dir", "-u", base_url, "-w", wl, "-q"]
         if body.extensions:
             cmd += ["-x", body.extensions]
+        if proxy:
+            cmd += ["--proxy", proxy, "-k"]
         r = run_cmd(cmd, timeout=180)
     elif body.tool == "feroxbuster":
         base_url = body.url.split("FUZZ")[0]
         cmd = ["feroxbuster", "-u", base_url, "-w", wl, "--silent"]
         if body.extensions:
             cmd += ["-x", body.extensions]
+        if proxy:
+            cmd += ["--proxy", proxy, "-k", "--insecure"]
         r = run_cmd(cmd, timeout=180)
     else:
         raise HTTPException(400, "tool doit être ffuf, gobuster ou feroxbuster")
-    return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr, "scans_file": str(scans_out) if scans_out else None}
+    return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr, "scans_file": str(scans_out) if scans_out else None,
+            "via_caido": proxy}
 
 
 class SqlmapBody(BaseModel):
@@ -96,6 +113,7 @@ class SqlmapBody(BaseModel):
     cookie: str | None = None
     extra_args: list[str] = []
     dump: bool = False
+    via_caido: bool = False
 
 
 @router.post("/sqlmap")
@@ -109,6 +127,8 @@ def sqlmap(body: SqlmapBody):
         cmd += ["--cookie", body.cookie]
     if body.dump:
         cmd += ["--dump"]
+    if body.via_caido:
+        cmd += [f"--proxy={caido_integration.get_caido_proxy_url()}"]
     cmd += body.extra_args
     r = run_cmd(cmd, timeout=300)
     return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr}
@@ -118,7 +138,10 @@ def sqlmap(body: SqlmapBody):
 def nuclei(body: UrlBody):
     if not tool_available("nuclei"):
         raise HTTPException(409, "nuclei non installé")
-    r = run_cmd(["nuclei", "-u", body.url, "-silent"], timeout=180)
+    cmd = ["nuclei", "-u", body.url, "-silent"]
+    if body.via_caido:
+        cmd += ["-proxy", caido_integration.get_caido_proxy_url()]
+    r = run_cmd(cmd, timeout=180)
     return {"ok": r.ok, "stdout": r.stdout}
 
 
@@ -157,6 +180,7 @@ class SqliCalibrateBody(BaseModel):
     headers: dict | None = None
     true_payload: str
     false_payload: str
+    via_caido: bool = False
 
 
 @router.post("/sqli/calibrate")
@@ -168,7 +192,7 @@ async def sqli_calibrate(body: SqliCalibrateBody):
     url_f = body.url_template.replace("{PAYLOAD}", body.false_payload)
     data_t = body.data_template.replace("{PAYLOAD}", body.true_payload) if body.data_template else None
     data_f = body.data_template.replace("{PAYLOAD}", body.false_payload) if body.data_template else None
-    async with httpx.AsyncClient(follow_redirects=True) as client:
+    async with web_tools.make_client(body.via_caido) as client:
         resp_t, elapsed_t, err_t = await web_tools.send_request(client, url_t, body.method, data_t, body.headers, body.cookie)
         resp_f, elapsed_f, err_f = await web_tools.send_request(client, url_f, body.method, data_f, body.headers, body.cookie)
     if err_t or err_f:
@@ -213,6 +237,7 @@ class SqliExtractBody(BaseModel):
     false_len: int | None = None
     true_status: int | None = None
     time_threshold: float = 3.0
+    via_caido: bool = False
 
 
 @router.post("/sqli/blind-extract")
@@ -231,7 +256,7 @@ async def sqli_blind_extract(body: SqliExtractBody):
         wrapper=body.wrapper, base_value=body.base_value, query=body.query,
         max_length=body.max_length, time_based_delay=body.time_based_delay,
         time_based=body.time_based, request_timeout=body.request_timeout,
-        time_budget_seconds=body.time_budget_seconds,
+        time_budget_seconds=body.time_budget_seconds, via_caido=body.via_caido,
     )
     return progress.__dict__
 
@@ -251,12 +276,13 @@ class ProbeBody(BaseModel):
     data_template: str | None = None
     cookie: str | None = None
     headers: dict | None = None
+    via_caido: bool = False
 
 
 @router.post("/xss/test")
 async def xss_test(body: ProbeBody):
     results = []
-    async with httpx.AsyncClient(follow_redirects=True) as client:
+    async with web_tools.make_client(body.via_caido) as client:
         for payload in web_tools.XSS_PAYLOADS:
             url = body.url_template.replace("{PAYLOAD}", payload)
             data = body.data_template.replace("{PAYLOAD}", payload) if body.data_template else None
@@ -269,7 +295,7 @@ async def xss_test(body: ProbeBody):
 @router.post("/ssti/test")
 async def ssti_test(body: ProbeBody):
     results = []
-    async with httpx.AsyncClient(follow_redirects=True) as client:
+    async with web_tools.make_client(body.via_caido) as client:
         for engine, payload in web_tools.SSTI_POLYGLOTS.items():
             url = body.url_template.replace("{PAYLOAD}", payload)
             data = body.data_template.replace("{PAYLOAD}", payload) if body.data_template else None
@@ -282,7 +308,7 @@ async def ssti_test(body: ProbeBody):
 @router.post("/lfi/test")
 async def lfi_test(body: ProbeBody):
     results = []
-    async with httpx.AsyncClient(follow_redirects=True) as client:
+    async with web_tools.make_client(body.via_caido) as client:
         for payload in web_tools.LFI_PAYLOADS:
             url = body.url_template.replace("{PAYLOAD}", payload)
             data = body.data_template.replace("{PAYLOAD}", payload) if body.data_template else None
@@ -299,7 +325,7 @@ class CmdiBody(ProbeBody):
 @router.post("/cmdi/test")
 async def cmdi_test(body: CmdiBody):
     results = []
-    async with httpx.AsyncClient(follow_redirects=True) as client:
+    async with web_tools.make_client(body.via_caido) as client:
         # ligne de base (sans injection) pour comparer les temps
         base_url = body.url_template.replace("{PAYLOAD}", "")
         _, baseline, _ = await web_tools.send_request(client, base_url, body.method,
@@ -360,51 +386,63 @@ def jwt_crack(body: JwtCrackBody):
         raise HTTPException(400, str(e))
 
 
-# ── Pont Caido (optionnel) ──────────────────────────────────────────────
-CAIDO_DEFAULT = "http://localhost:8080"
-
-
+# ── Pont Caido ───────────────────────────────────────────────────────────
+# Intégration par PROXY HTTP(S) : c'est ainsi que Caido est conçu pour
+# recevoir du trafic d'un outil externe (comme Burp). On lit son adresse
+# d'écoute réelle dans sa base de config locale (toujours exacte, même si
+# changée dans ses paramètres), et on y fait passer les requêtes.
 @router.get("/caido/status")
-async def caido_status(base_url: str = CAIDO_DEFAULT):
-    try:
-        async with httpx.AsyncClient(timeout=3) as client:
-            r = await client.get(base_url)
-            return {"reachable": True, "status_code": r.status_code}
-    except Exception as e:
-        return {"reachable": False, "error": str(e),
-                "hint": "Lance Caido en local (port 8080 par défaut) pour activer le pont."}
+async def caido_status():
+    address = caido_integration.get_caido_address()
+    reachable = await caido_integration.wait_reachable(timeout_seconds=0.1, interval=0.1)
+    return {
+        "reachable": reachable,
+        "address": address,
+        "running_process": caido_integration.is_running(),
+        "hint": None if reachable else (
+            "Caido tourne mais aucun projet n'est ouvert : ouvre/crée un projet dans sa "
+            "fenêtre pour que son proxy démarre." if caido_integration.is_running()
+            else "Caido n'est pas lancé — clique « Lier Caido » pour l'ouvrir."
+        ),
+    }
+
+
+@router.post("/caido/launch")
+async def caido_launch():
+    """Lance Caido s'il n'est pas déjà ouvert, puis attend que son proxy
+    réponde (jusqu'à ~20s). S'il reste injoignable, c'est très probablement
+    qu'aucun projet n'est encore ouvert dans sa fenêtre (étape manuelle,
+    une seule fois) — le message le signale clairement plutôt que d'échouer
+    silencieusement."""
+    already_running = caido_integration.is_running()
+    launched = caido_integration.launch() if not already_running else True
+    if not launched:
+        raise HTTPException(409, "impossible de lancer Caido (binaire introuvable ?)")
+    reachable = await caido_integration.wait_reachable(timeout_seconds=20, interval=1.5)
+    return {
+        "launched": not already_running,
+        "already_running": already_running,
+        "reachable": reachable,
+        "address": caido_integration.get_caido_address(),
+        "hint": None if reachable else
+                "La fenêtre Caido est ouverte : choisis ou crée un projet dedans pour "
+                "démarrer son proxy, puis clique à nouveau sur « Lier Caido ».",
+    }
 
 
 class CaidoSendBody(BaseModel):
     url: str
     method: str = "GET"
-    base_url: str = CAIDO_DEFAULT
 
 
 @router.post("/caido/send")
 async def caido_send(body: CaidoSendBody):
-    """Envoie une requête via l'API GraphQL de Caido pour qu'elle apparaisse
-    dans son HTTP History (si Caido tourne en local avec l'API activée).
-    En repli : effectue simplement la requête nous-mêmes et renvoie le
-    résultat, pour ne jamais bloquer l'utilisateur si Caido n'est pas lancé.
-    """
-    query = """
-    mutation CreateRequest($input: CreateHttpRequestInput!) {
-      createHttpRequest(input: $input) { id }
-    }
-    """
-    try:
-        async with httpx.AsyncClient(timeout=5) as client:
-            resp = await client.post(f"{body.base_url}/graphql", json={
-                "query": query,
-                "variables": {"input": {"url": body.url, "method": body.method}},
-            })
-            if resp.status_code < 400:
-                return {"via": "caido", "result": resp.json()}
-    except Exception:
-        pass
-    # repli : requête directe
-    async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
-        r = await client.request(body.method, body.url)
-        return {"via": "direct", "status_code": r.status_code,
-                "headers": dict(r.headers), "body_preview": r.text[:2000]}
+    """Envoie une requête à travers le proxy Caido pour qu'elle apparaisse
+    dans son HTTP History."""
+    async with web_tools.make_client(via_caido=True) as client:
+        resp, elapsed, err = await web_tools.send_request(client, body.url, body.method)
+    if err:
+        raise HTTPException(502, f"échec via le proxy Caido ({caido_integration.get_caido_proxy_url()}): {err}")
+    return {"via": "caido", "proxy": caido_integration.get_caido_proxy_url(),
+            "status_code": resp.status_code, "elapsed": elapsed,
+            "headers": dict(resp.headers), "body_preview": resp.text[:2000]}

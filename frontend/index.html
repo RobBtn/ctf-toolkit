@@ -194,8 +194,14 @@
     <input type="text" id="web-url" placeholder="http://cible:PORT/chemin?param=1" style="width:100%">
     <div class="button-row">
       <button id="btn-web-recon">🔎 Recon (headers + whatweb)</button>
-      <button id="btn-caido-status">🧷 Statut Caido</button>
-      <button id="btn-caido-send">📨 Envoyer via Caido</button>
+      <button id="btn-link-caido">🔗 Lier Caido</button>
+      <span id="caido-status" class="status">non vérifié</span>
+      <label style="display:inline-flex;align-items:center;gap:4px;margin:0">
+        <input type="checkbox" id="via-caido"> faire passer les requêtes par Caido
+      </label>
+    </div>
+    <div class="button-row">
+      <button id="btn-caido-send">📨 Envoyer l'URL ci-dessus via Caido</button>
     </div>
 
     <h3>Fuzzing de répertoires</h3>

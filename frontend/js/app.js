@@ -329,8 +329,33 @@ async function loadWordlists() {
     || `<option value="">(aucune trouvée — installe seclists)</option>`;
 }
 
+function viaCaido() { return $("#via-caido").checked; }
+
+async function refreshCaidoStatus() {
+  const el = $("#caido-status");
+  try {
+    const s = await API.get("/api/web/caido/status");
+    el.className = "status " + (s.reachable ? "connected" : "error");
+    el.textContent = s.reachable ? `lié (${s.address})` : (s.hint || "non joignable");
+    return s;
+  } catch (e) {
+    el.className = "status error";
+    el.textContent = "erreur";
+  }
+}
+$("#btn-link-caido").addEventListener("click", async () => {
+  const el = $("#caido-status");
+  el.className = "status"; el.textContent = "lancement…";
+  try {
+    const r = await API.post("/api/web/caido/launch");
+    el.className = "status " + (r.reachable ? "connected" : "error");
+    el.textContent = r.reachable ? `lié (${r.address})` : (r.hint || "pas encore joignable");
+    if (r.reachable) $("#via-caido").checked = true;
+  } catch (e) { el.className = "status error"; el.textContent = "erreur: " + e.message; }
+});
+
 $("#btn-web-recon").addEventListener("click", async () => {
-  try { setWebOut(await API.post("/api/web/recon", { url: $("#web-url").value })); }
+  try { setWebOut(await API.post("/api/web/recon", { url: $("#web-url").value, via_caido: viaCaido() })); }
   catch (e) { setWebOut("Erreur: " + e.message); }
 });
 $("#btn-fuzz").addEventListener("click", async () => {
@@ -341,6 +366,7 @@ $("#btn-fuzz").addEventListener("click", async () => {
       extensions: $("#fuzz-ext").value || null,
       tool: $("#fuzz-tool").value,
       ctf: state.ctf || null, cat: state.cat || null, chall: state.chall || null,
+      via_caido: viaCaido(),
     }));
   } catch (e) { setWebOut("Erreur: " + e.message); }
 });
@@ -351,11 +377,12 @@ $("#btn-sqlmap").addEventListener("click", async () => {
       data: $("#sqlmap-data").value || null,
       cookie: $("#sqlmap-cookie").value || null,
       dump: $("#sqlmap-dump").checked,
+      via_caido: viaCaido(),
     }));
   } catch (e) { setWebOut("Erreur: " + e.message); }
 });
 $("#btn-nuclei").addEventListener("click", async () => {
-  try { setWebOut(await API.post("/api/web/nuclei", { url: $("#web-url").value })); }
+  try { setWebOut(await API.post("/api/web/nuclei", { url: $("#web-url").value, via_caido: viaCaido() })); }
   catch (e) { setWebOut("Erreur: " + e.message); }
 });
 $("#btn-hydra").addEventListener("click", async () => {
@@ -365,10 +392,6 @@ $("#btn-hydra").addEventListener("click", async () => {
       user: $("#hydra-user").value || null,
     }));
   } catch (e) { setWebOut("Erreur: " + e.message); }
-});
-$("#btn-caido-status").addEventListener("click", async () => {
-  try { setWebOut(await API.get("/api/web/caido/status")); }
-  catch (e) { setWebOut("Erreur: " + e.message); }
 });
 $("#btn-caido-send").addEventListener("click", async () => {
   try { setWebOut(await API.post("/api/web/caido/send", { url: $("#web-url").value })); }
@@ -382,6 +405,7 @@ function sqliCommon() {
     method: $("#sqli-method").value,
     data_template: $("#sqli-data").value || null,
     cookie: $("#sqli-cookie").value || null,
+    via_caido: viaCaido(),
   };
 }
 
@@ -432,6 +456,7 @@ function injectionCommon() {
     method: $("#sqli-method").value,
     data_template: $("#sqli-data").value || null,
     cookie: $("#sqli-cookie").value || null,
+    via_caido: viaCaido(),
   };
 }
 $("#btn-xss-test").addEventListener("click", async () => {
@@ -621,4 +646,5 @@ $("#btn-grep-flags").addEventListener("click", async () => {
   await loadCtfs();
   await loadToolsStatus();
   await loadWordlists();
+  await refreshCaidoStatus();
 })();

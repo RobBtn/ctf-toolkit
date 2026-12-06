@@ -69,6 +69,19 @@ class Oracle:
     time_threshold: float = 3.0
 
 
+def make_client(via_caido: bool = False, timeout: float = 15) -> httpx.AsyncClient:
+    """Client httpx nu, ou routé à travers le proxy Caido si demandé (c'est
+    ainsi que toute requête faite par le toolkit atterrit dans l'historique
+    de Caido, exactement comme un navigateur configuré avec son proxy)."""
+    if not via_caido:
+        return httpx.AsyncClient(follow_redirects=True, timeout=timeout)
+    from . import caido_integration
+    proxy = caido_integration.get_caido_proxy_url()
+    ca_cert = caido_integration.get_caido_ca_cert_path()
+    return httpx.AsyncClient(follow_redirects=True, timeout=timeout, proxy=proxy,
+                              verify=ca_cert or False)
+
+
 async def send_request(client: httpx.AsyncClient, url: str, method: str = "GET",
                         data: str | None = None, headers: dict | None = None,
                         cookie: str | None = None, timeout: float = 15) -> tuple[httpx.Response | None, float, str | None]:
@@ -127,7 +140,7 @@ async def blind_extract(
     headers: dict | None, cookie: str,
     oracle: Oracle, engine: str, wrapper: str, base_value: str,
     query: str, max_length: int, time_based_delay: float, time_based: bool,
-    request_timeout: float, time_budget_seconds: float,
+    request_timeout: float, time_budget_seconds: float, via_caido: bool = False,
 ) -> ExtractProgress:
     """Extraction par dichotomie : d'abord la longueur de `query`, puis
     chaque caractère par recherche binaire sur le code ASCII (log2(95) ~ 7
@@ -155,7 +168,7 @@ async def blind_extract(
             payload = build_payload(wrapper, base_value, cond)
         url = url_template.replace("{PAYLOAD}", payload)
         data = data_template.replace("{PAYLOAD}", payload) if data_template else None
-        async with httpx.AsyncClient(follow_redirects=True) as client:
+        async with make_client(via_caido, timeout=request_timeout) as client:
             resp, elapsed, err = await send_request(client, url, method, data, headers, cookie, request_timeout)
         progress.requests_sent += 1
         if err and oracle.mode != "time":

@@ -90,4 +90,6 @@ EXTERNAL_TOOLS: dict[str, str] = {
     "one_gadget": "one_gadget", "nc": "openbsd-netcat",
     # archives
     "unzip": "unzip", "7z": "p7zip", "unrar": "unrar",
+    # web (Caido)
+    "caido": "caido-desktop",
 }
