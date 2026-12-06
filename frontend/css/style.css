@@ -127,6 +127,37 @@ label input, label select { display: block; width: 100%; margin-top: 5px; }
 .button-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
 .button-row input[type=text] { flex: 1; min-width: 160px; }
 
+/* ── Gros boutons avec explication intégrée, étapes numérotées ───────── */
+.step-block { margin: 22px 0; }
+.step-block:first-child { margin-top: 4px; }
+.step-flag {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+}
+.step-flag .num {
+  width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 700;
+  font-size: 13px; flex: 0 0 auto;
+}
+.step-flag .txt { font-size: 15px; font-weight: 700; color: var(--text); }
+
+.tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 10px 0; }
+.tile-grid.cols-2 { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+button.tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+  text-align: left; padding: 16px 18px; min-height: 70px; width: 100%;
+  background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius);
+  font-family: var(--font-ui); white-space: normal;
+}
+button.tile:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+button.tile .tile-title { font-size: 14.5px; font-weight: 700; color: var(--text); }
+button.tile .tile-sub { font-size: 12px; font-weight: 400; color: var(--muted); line-height: 1.4; }
+button.tile.primary { background: var(--accent); border-color: var(--accent); }
+button.tile.primary .tile-title, button.tile.primary .tile-sub { color: #fff; }
+button.tile.primary .tile-sub { color: rgba(255,255,255,.85); }
+button.tile.primary:hover { background: #e01843; }
+button.tile.big { padding: 22px; min-height: 90px; }
+button.tile.big .tile-title { font-size: 17px; }
+
 .output {
   background: #0a0c10; border: 1px solid var(--border); border-radius: var(--radius-sm);
   padding: 12px 14px; max-height: 420px; overflow: auto; white-space: pre-wrap;

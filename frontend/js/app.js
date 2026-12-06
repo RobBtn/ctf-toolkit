@@ -659,22 +659,20 @@ $("#btn-web-scan").addEventListener("click", async () => {
 });
 
 function renderWebCandidates() {
-  const ul = $("#web-candidates");
+  const grid = $("#web-candidates");
   const none = $("#web-no-candidates");
   if (!webCandidates.length) {
-    ul.innerHTML = "";
+    grid.innerHTML = "";
     none.style.display = "block";
     return;
   }
   none.style.display = "none";
-  ul.innerHTML = webCandidates.map((c, i) => `
-    <li class="downloads-item">
-      <label style="cursor:default">
-        <span class="downloads-name">${c.description}</span>
-        <button type="button" class="btn-link web-pick-point" data-i="${i}">Choisir ce point</button>
-      </label>
-    </li>`).join("");
-  ul.querySelectorAll(".web-pick-point").forEach(b => b.addEventListener("click", () => selectWebCandidate(webCandidates[parseInt(b.dataset.i, 10)])));
+  grid.innerHTML = webCandidates.map((c, i) => `
+    <button type="button" class="tile web-pick-point" data-i="${i}">
+      <span class="tile-title">${c.name}</span>
+      <span class="tile-sub">${c.description}</span>
+    </button>`).join("");
+  grid.querySelectorAll(".web-pick-point").forEach(b => b.addEventListener("click", () => selectWebCandidate(webCandidates[parseInt(b.dataset.i, 10)])));
 }
 
 function selectWebCandidate(c) {

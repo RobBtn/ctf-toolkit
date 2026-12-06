@@ -103,34 +103,67 @@
 </section>
 
 <section id="view-stego" class="view">
-  <div class="card guide">
-    <h2>Par où commencer</h2>
-    <ol>
-      <li>Choisis le fichier dans la liste déroulante ci-dessous, puis clique <b>Identifier</b> : ça lance d'un coup file/exiftool/binwalk/strings/QR et liste les débuts de flag trouvés tout seuls dans le texte.</li>
-      <li>Si "Identifier" signale plusieurs signatures (ex: deux images collées), utilise la carte <b>Découper un fichier concaténé</b> plus bas : un clic pré-remplit l'offset, plus besoin de calculer à la main.</li>
-      <li>Si tu as deux images qui se ressemblent (découpées, ou avant/après), utilise <b>Comparer deux fichiers</b> : la différence est automatiquement recadrée et affichée en négatif, le message caché apparaît souvent directement en clair.</li>
-      <li>Pistes classiques si rien ne saute aux yeux : <b>Plans de bits LSB</b> (message caché dans les bits de poids faible), <b>Split canaux</b> (R/G/B séparés), <b>steghide/stegseek</b> (si le fichier semble normal mais trop "lourd").</li>
-    </ol>
-  </div>
-
   <div class="card">
     <h2>Stéganographie</h2>
-    <label>Fichier (dans files/) <select id="stego-file"></select></label>
-    <div class="button-row">
-      <button data-stego="identify">Identifier (tout-en-un)</button>
-      <button data-stego="binwalk-extract">binwalk -e</button>
-      <button data-stego="zsteg">zsteg</button>
-      <button data-stego="bitplanes">Plans de bits LSB</button>
-      <button data-stego="channels">Split canaux</button>
-      <button data-stego="audio-channels">Split stéréo audio</button>
-      <button data-stego="spectrogram">Spectrogramme</button>
-      <button data-stego="lsb-quick">LSB rapide (aperçu brut)</button>
+
+    <div class="step-block">
+      <div class="step-flag"><span class="num">1</span><span class="txt">Choisis le fichier</span></div>
+      <select id="stego-file" style="width:100%"></select>
     </div>
-    <div class="button-row">
-      <input type="text" id="steghide-pass" placeholder="passphrase steghide (vide = essai sans)">
-      <button data-stego="steghide-extract">steghide extract</button>
-      <button data-stego="stegseek">stegseek (bruteforce rockyou)</button>
+
+    <div class="step-block">
+      <div class="step-flag"><span class="num">2</span><span class="txt">Lance ça en premier</span></div>
+      <div class="tile-grid cols-2">
+        <button data-stego="identify" class="tile primary big">
+          <span class="tile-title">Identifier</span>
+          <span class="tile-sub">file + exiftool + binwalk + strings + QR en un clic -- repère aussi tout seul les débuts de flag en clair</span>
+        </button>
+      </div>
     </div>
+
+    <div class="step-block">
+      <div class="step-flag"><span class="num">3</span><span class="txt">Selon ce que tu as trouvé</span></div>
+      <div class="tile-grid">
+        <button data-stego="binwalk-extract" class="tile">
+          <span class="tile-title">binwalk -e</span>
+          <span class="tile-sub">extraire les fichiers imbriqués repérés par Identifier</span>
+        </button>
+        <button data-stego="bitplanes" class="tile">
+          <span class="tile-title">Plans de bits LSB</span>
+          <span class="tile-sub">révèle un message caché dans les bits de poids faible d'une image</span>
+        </button>
+        <button data-stego="channels" class="tile">
+          <span class="tile-title">Split canaux</span>
+          <span class="tile-sub">isole R / G / B -- utile si un message n'apparaît que sur un seul canal</span>
+        </button>
+        <button data-stego="zsteg" class="tile">
+          <span class="tile-title">zsteg</span>
+          <span class="tile-sub">détecteur LSB automatique pour PNG/BMP</span>
+        </button>
+        <button data-stego="audio-channels" class="tile">
+          <span class="tile-title">Split stéréo audio</span>
+          <span class="tile-sub">sépare et inverse les voies gauche/droite d'un WAV</span>
+        </button>
+        <button data-stego="spectrogram" class="tile">
+          <span class="tile-title">Spectrogramme</span>
+          <span class="tile-sub">un message est parfois dessiné dans les fréquences d'un audio</span>
+        </button>
+        <button data-stego="lsb-quick" class="tile">
+          <span class="tile-title">LSB rapide</span>
+          <span class="tile-sub">aperçu brut des bits de poids faible, sans réglage</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="step-block">
+      <div class="step-flag"><span class="num">4</span><span class="txt">Si le fichier semble "trop lourd" ou protégé par mot de passe</span></div>
+      <div class="button-row">
+        <input type="text" id="steghide-pass" placeholder="passphrase steghide (vide = essai sans)">
+        <button data-stego="steghide-extract">steghide extract</button>
+        <button data-stego="stegseek">stegseek (bruteforce rockyou)</button>
+      </div>
+    </div>
+
     <pre id="stego-output" class="output"></pre>
     <div id="stego-gallery" class="gallery"></div>
   </div>
@@ -143,7 +176,12 @@
       <input type="number" id="carve-start" placeholder="offset de début">
       <input type="number" id="carve-end" placeholder="offset de fin (vide = jusqu'à la fin)">
       <input type="text" id="carve-name" placeholder="nom du fichier découpé (ex: part2.png)">
-      <button id="btn-carve">Découper (enregistré dans loot/)</button>
+    </div>
+    <div class="tile-grid cols-2">
+      <button id="btn-carve" class="tile primary">
+        <span class="tile-title">Découper</span>
+        <span class="tile-sub">enregistré dans loot/</span>
+      </button>
     </div>
     <pre id="carve-output" class="output"></pre>
   </div>
@@ -154,7 +192,12 @@
     <div class="button-row">
       <select id="diff-a"></select>
       <select id="diff-b"></select>
-      <button id="btn-diff">Comparer</button>
+    </div>
+    <div class="tile-grid cols-2">
+      <button id="btn-diff" class="tile primary">
+        <span class="tile-title">Comparer</span>
+        <span class="tile-sub">amplifie et recadre automatiquement sur la zone qui diffère</span>
+      </button>
     </div>
     <pre id="diff-output" class="output"></pre>
     <div id="diff-gallery" class="gallery"></div>
@@ -187,65 +230,116 @@
 </section>
 
 <section id="view-forensics" class="view">
-  <div class="card guide">
-    <h2>Par où commencer</h2>
-    <ol>
-      <li>Fichier image disque/USB ou un blob de données sans extension claire : <b>binwalk</b> pour voir ce qu'il contient, puis <b>foremost</b>/<b>scalpel</b> pour recarver les fichiers imbriqués.</li>
-      <li>Fichier <code>.pcap</code> : <b>stats pcap</b> d'abord (vue d'ensemble des protocoles), puis <b>extraire objets HTTP</b> pour récupérer les fichiers échangés (souvent où se cache le flag).</li>
-      <li>Dump mémoire (<code>.raw</code>, <code>.mem</code>, <code>.vmem</code>) : <b>volatility</b>. Commence par <code>windows.info</code> (déjà pré-rempli) pour identifier l'OS, puis essaie <code>windows.pslist</code>, <code>windows.cmdline</code>, <code>windows.filescan</code> selon ce que l'énoncé suggère.</li>
-    </ol>
-  </div>
-
   <div class="card">
     <h2>Forensics</h2>
-    <label>Fichier (dans files/) <select id="forensics-file"></select></label>
-    <div class="button-row">
-      <button data-forensics="binwalk">binwalk</button>
-      <button data-forensics="carve-foremost">foremost (carving)</button>
-      <button data-forensics="carve-scalpel">scalpel (carving)</button>
-      <button data-forensics="pcap-stats">stats pcap (tshark)</button>
-      <button data-forensics="extract-http">extraire objets HTTP (pcap)</button>
+
+    <div class="step-block">
+      <div class="step-flag"><span class="num">1</span><span class="txt">Choisis le fichier</span></div>
+      <select id="forensics-file" style="width:100%"></select>
     </div>
-    <div class="button-row">
-      <input type="text" id="vol-plugin" value="windows.info" placeholder="plugin volatility (ex: windows.pslist)">
-      <button data-forensics="volatility">volatility</button>
+
+    <div class="step-block">
+      <div class="step-flag"><span class="num">2</span><span class="txt">Selon le type de fichier</span></div>
+      <div class="tile-grid">
+        <button data-forensics="binwalk" class="tile primary">
+          <span class="tile-title">binwalk</span>
+          <span class="tile-sub">image disque/USB ou blob sans extension claire : voir ce qu'il contient</span>
+        </button>
+        <button data-forensics="carve-foremost" class="tile">
+          <span class="tile-title">foremost (carving)</span>
+          <span class="tile-sub">recarver les fichiers imbriqués une fois le contenu repéré</span>
+        </button>
+        <button data-forensics="carve-scalpel" class="tile">
+          <span class="tile-title">scalpel (carving)</span>
+          <span class="tile-sub">alternative à foremost, parfois plus précise</span>
+        </button>
+        <button data-forensics="pcap-stats" class="tile">
+          <span class="tile-title">Stats pcap</span>
+          <span class="tile-sub">fichier .pcap : vue d'ensemble des protocoles, à lancer en premier</span>
+        </button>
+        <button data-forensics="extract-http" class="tile">
+          <span class="tile-title">Extraire objets HTTP</span>
+          <span class="tile-sub">depuis un .pcap : récupère les fichiers échangés, souvent là qu'est le flag</span>
+        </button>
+      </div>
     </div>
+
+    <div class="step-block">
+      <div class="step-flag"><span class="num">3</span><span class="txt">Dump mémoire (.raw / .mem / .vmem)</span></div>
+      <div class="button-row">
+        <input type="text" id="vol-plugin" value="windows.info" placeholder="plugin volatility (ex: windows.pslist)">
+      </div>
+      <div class="tile-grid cols-2">
+        <button data-forensics="volatility" class="tile">
+          <span class="tile-title">volatility</span>
+          <span class="tile-sub">commence par windows.info (déjà rempli) pour identifier l'OS, puis essaie windows.pslist / windows.cmdline / windows.filescan</span>
+        </button>
+      </div>
+    </div>
+
     <pre id="forensics-output" class="output"></pre>
   </div>
 </section>
 
 <section id="view-crypto" class="view">
-  <div class="card guide">
-    <h2>Par où commencer</h2>
-    <ol>
-      <li>Un texte/une suite de caractères bizarre sans contexte : colle-le dans la <b>boîte à outils crypto</b> et clique <b>Essayer tous les décodages</b> (base64/hex/rot13/césar/binaire en un coup).</li>
-      <li>Hash isolé (ex: <code>5f4dcc3b5aa765d61d8327deb882cf99</code>) : <b>Identifier le hash</b> pour savoir quel algorithme, puis <b>Casser</b> (dictionnaire rockyou).</li>
-      <li>Du RSA (<code>n</code>, <code>e</code>, <code>c</code> fournis) : essaie d'abord <b>RsaCtfTool</b> (automatique, couvre beaucoup de cas), et si ça ne suffit pas, choisis l'attaque RSA classique qui colle à l'énoncé (clé privée visiblement petite → Wiener, deux nombres premiers qui se ressemblent → Fermat, etc.) dans la carte juste en dessous.</li>
-      <li>XOR avec clé répétée : <b>Deviner longueur clé XOR</b> d'abord, puis <b>XOR mono-octet bruteforce</b> si la clé ne fait qu'un octet.</li>
-    </ol>
-  </div>
-
   <div class="card">
     <h2>Boîte à outils crypto</h2>
-    <textarea id="crypto-input" rows="4" placeholder="Colle ici : texte, hex, base64, hash..."></textarea>
-    <div class="button-row">
-      <button id="btn-decode-attempts">Essayer tous les décodages</button>
-      <button id="btn-xor-brute">XOR mono-octet bruteforce</button>
-      <button id="btn-xor-keylen">Deviner longueur clé XOR (hex)</button>
-      <button id="btn-freq">Analyse de fréquence</button>
-      <button id="btn-hashid">Identifier le hash</button>
-      <button id="btn-crack">Casser (john/hashcat + rockyou)</button>
+    <div class="step-block">
+      <div class="step-flag"><span class="num">1</span><span class="txt">Colle le texte / hex / base64 / hash</span></div>
+      <textarea id="crypto-input" rows="4" placeholder="Colle ici : texte, hex, base64, hash..."></textarea>
+    </div>
+
+    <div class="step-block">
+      <div class="step-flag"><span class="num">2</span><span class="txt">Lance ça en premier</span></div>
+      <div class="tile-grid cols-2">
+        <button id="btn-decode-attempts" class="tile primary big">
+          <span class="tile-title">Essayer tous les décodages</span>
+          <span class="tile-sub">base64 / hex / rot13 / césar / binaire en un seul clic -- pour un texte bizarre sans contexte</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="step-block">
+      <div class="step-flag"><span class="num">3</span><span class="txt">Selon l'indice</span></div>
+      <div class="tile-grid">
+        <button id="btn-hashid" class="tile">
+          <span class="tile-title">Identifier le hash</span>
+          <span class="tile-sub">pour un hash isolé (ex: 5f4dcc3b...) : quel algorithme est-ce ?</span>
+        </button>
+        <button id="btn-crack" class="tile">
+          <span class="tile-title">Casser le hash</span>
+          <span class="tile-sub">john/hashcat + dictionnaire rockyou</span>
+        </button>
+        <button id="btn-xor-keylen" class="tile">
+          <span class="tile-title">Deviner longueur clé XOR</span>
+          <span class="tile-sub">XOR avec clé répétée -- lance ça avant le bruteforce</span>
+        </button>
+        <button id="btn-xor-brute" class="tile">
+          <span class="tile-title">XOR mono-octet bruteforce</span>
+          <span class="tile-sub">si la clé ne fait qu'un seul octet</span>
+        </button>
+        <button id="btn-freq" class="tile">
+          <span class="tile-title">Analyse de fréquence</span>
+          <span class="tile-sub">pour repérer un chiffrement par substitution</span>
+        </button>
+      </div>
     </div>
     <pre id="crypto-output" class="output"></pre>
   </div>
 
   <div class="card">
     <h2>RSA rapide (RsaCtfTool)</h2>
+    <p class="muted">Tu as <code>n</code>, <code>e</code>, <code>c</code> ? Essaie ça en premier -- automatique, couvre beaucoup de cas. Pas suffisant ? La carte "Attaques RSA classiques" juste en dessous couvre les cas précis (clé privée petite, p et q proches...).</p>
     <div class="button-row">
       <input type="text" id="rsa-n" placeholder="n">
       <input type="text" id="rsa-e" placeholder="e (défaut 65537)">
       <input type="text" id="rsa-c" placeholder="c (chiffré, optionnel)">
-      <button id="btn-rsa">Lancer RsaCtfTool</button>
+    </div>
+    <div class="tile-grid cols-2">
+      <button id="btn-rsa" class="tile primary">
+        <span class="tile-title">Lancer RsaCtfTool</span>
+        <span class="tile-sub">tente automatiquement les attaques connues</span>
+      </button>
     </div>
     <pre id="rsa-output" class="output"></pre>
   </div>
@@ -315,19 +409,26 @@
     <h2>Web</h2>
     <p class="muted">Donne l'URL, l'outil regarde la page et te propose les points à tester -- pas besoin de connaître tous les outils ci-dessous pour commencer.</p>
 
-    <label class="step-label">1. URL du challenge</label>
-    <div class="button-row">
-      <input type="text" id="web-url" placeholder="http://cible:PORT/chemin?param=1" style="flex:1">
-      <label style="display:inline-flex;align-items:center;gap:4px;margin:0">
-        <input type="checkbox" id="via-caido"> via Caido
-      </label>
-      <button id="btn-web-scan" class="btn-primary">Analyser la page</button>
+    <div class="step-block">
+      <div class="step-flag"><span class="num">1</span><span class="txt">URL du challenge</span></div>
+      <div class="button-row">
+        <input type="text" id="web-url" placeholder="http://cible:PORT/chemin?param=1" style="flex:1">
+        <label style="display:inline-flex;align-items:center;gap:4px;margin:0">
+          <input type="checkbox" id="via-caido"> via Caido
+        </label>
+      </div>
+      <div class="tile-grid cols-2">
+        <button id="btn-web-scan" class="tile primary big">
+          <span class="tile-title">Analyser la page</span>
+          <span class="tile-sub">repère tout seul les paramètres et formulaires à tester</span>
+        </button>
+      </div>
     </div>
 
-    <div id="web-step2" style="display:none">
-      <div id="web-scan-summary" class="muted" style="margin:10px 0"></div>
-      <label class="step-label">2. Choisis un point à tester</label>
-      <ul id="web-candidates" class="downloads-list"></ul>
+    <div id="web-step2" class="step-block" style="display:none">
+      <div class="step-flag"><span class="num">2</span><span class="txt">Choisis un point à tester</span></div>
+      <div id="web-scan-summary" class="muted" style="margin:0 0 10px"></div>
+      <div id="web-candidates" class="tile-grid"></div>
       <p class="muted" id="web-no-candidates" style="display:none">
         Aucun paramètre ni formulaire détecté automatiquement sur cette page -- ouvre
         <b>Outils avancés</b> ci-dessous : <b>Recon</b> pour la techno utilisée, <b>Fuzzing</b>
@@ -335,11 +436,17 @@
       </p>
     </div>
 
-    <div id="web-step3" style="display:none">
-      <label class="step-label">3. Point choisi : <span id="web-selected-point"></span></label>
-      <div class="button-row">
-        <button id="btn-probe-point" class="btn-primary">Tester les injections courantes sur ce point</button>
-        <button id="btn-reveal-sqli">Configurer l'extraction SQL avancée</button>
+    <div id="web-step3" class="step-block" style="display:none">
+      <div class="step-flag"><span class="num">3</span><span class="txt">Point choisi : <span id="web-selected-point"></span></span></div>
+      <div class="tile-grid cols-2">
+        <button id="btn-probe-point" class="tile primary big">
+          <span class="tile-title">Tester les injections courantes</span>
+          <span class="tile-sub">XSS + SSTI + LFI d'un coup sur ce point</span>
+        </button>
+        <button id="btn-reveal-sqli" class="tile">
+          <span class="tile-title">Configurer l'extraction SQL avancée</span>
+          <span class="tile-sub">pré-remplit et ouvre la carte dédiée</span>
+        </button>
       </div>
       <pre id="web-probe-output" class="output"></pre>
     </div>
@@ -482,153 +589,230 @@
 </section>
 
 <section id="view-pwn" class="view">
-  <div class="card guide">
-    <h2>Par où commencer</h2>
-    <ol>
-      <li>Renseigne l'host/port donné par l'énoncé puis <b>Connecter</b> : ce qui revient s'affiche dans le terminal ci-dessous en direct.</li>
-      <li>Pour isoler une partie précise de la réponse (ex: un nombre, un token), mets une regex dans <b>Extraire une partie de la dernière réponse</b> (ex: <code>flag\{[^}]+\}</code> pour un flag, <code>\d+</code> pour un nombre).</li>
-      <li>Envoie des données avec le champ en bas du terminal (texte, hex ou base64 selon le menu déroulant).</li>
-      <li>Dès que l'automatisation ne suffit plus (il faut une boucle, du calcul, du pwntools avancé) : <b>solve.py</b> en haut de page ouvre le script déjà pointé sur le binaire dans ton éditeur, et <b>Terminal</b> ouvre un terminal dans le dossier du challenge pour continuer à la main.</li>
-    </ol>
-  </div>
-
   <div class="card">
     <h2>Pwn / Prog — connexion socket</h2>
-    <div class="button-row">
-      <input type="text" id="pwn-host" placeholder="host" value="127.0.0.1">
-      <input type="number" id="pwn-port" placeholder="port" value="1337">
-      <button id="btn-pwn-connect">Connecter</button>
-      <button id="btn-pwn-close">Fermer</button>
-      <span id="pwn-status" class="status">déconnecté</span>
-    </div>
 
-    <div class="pwn-io">
-      <div class="pwn-terminal" id="pwn-terminal"></div>
-      <div class="pwn-send-row">
-        <select id="pwn-encoding"><option value="utf8">texte</option><option value="hex">hex</option><option value="base64">base64</option></select>
-        <input type="text" id="pwn-send-data" placeholder="données à envoyer">
-        <label><input type="checkbox" id="pwn-newline" checked> + \n</label>
-        <button id="btn-pwn-send">Envoyer</button>
+    <div class="step-block">
+      <div class="step-flag"><span class="num">1</span><span class="txt">Connecte-toi au service du challenge</span></div>
+      <div class="button-row">
+        <input type="text" id="pwn-host" placeholder="host" value="127.0.0.1">
+        <input type="number" id="pwn-port" placeholder="port" value="1337">
+        <span id="pwn-status" class="status">déconnecté</span>
+      </div>
+      <div class="tile-grid cols-2">
+        <button id="btn-pwn-connect" class="tile primary">
+          <span class="tile-title">Connecter</span>
+          <span class="tile-sub">ce qui revient s'affiche dans le terminal ci-dessous, en direct</span>
+        </button>
+        <button id="btn-pwn-close" class="tile">
+          <span class="tile-title">Fermer</span>
+          <span class="tile-sub">coupe la connexion en cours</span>
+        </button>
       </div>
     </div>
 
-    <h3>Extraire une partie de la dernière réponse</h3>
-    <div class="button-row">
-      <input type="text" id="pwn-regex" placeholder="regex (ex: flag\\{[^}]+\\})">
-      <button id="btn-pwn-extract">Extraire</button>
+    <div class="step-block">
+      <div class="step-flag"><span class="num">2</span><span class="txt">Dialogue avec le service</span></div>
+      <div class="pwn-io">
+        <div class="pwn-terminal" id="pwn-terminal"></div>
+        <div class="pwn-send-row">
+          <select id="pwn-encoding"><option value="utf8">texte</option><option value="hex">hex</option><option value="base64">base64</option></select>
+          <input type="text" id="pwn-send-data" placeholder="données à envoyer">
+          <label><input type="checkbox" id="pwn-newline" checked> + \n</label>
+          <button id="btn-pwn-send">Envoyer</button>
+        </div>
+      </div>
     </div>
-    <pre id="pwn-extract-output" class="output"></pre>
 
-    <p class="muted">Quand l'outil ne suffit plus : <b>⌨ terminal</b> et <b>solve.py</b> en haut de page ouvrent le dossier du challenge pour continuer à la main avec pwntools.</p>
+    <div class="step-block">
+      <div class="step-flag"><span class="num">3</span><span class="txt">Isoler un élément précis de la réponse (ex: un flag, un nombre)</span></div>
+      <div class="button-row">
+        <input type="text" id="pwn-regex" placeholder="regex (ex: flag\\{[^}]+\\})">
+      </div>
+      <div class="tile-grid cols-2">
+        <button id="btn-pwn-extract" class="tile">
+          <span class="tile-title">Extraire</span>
+          <span class="tile-sub">applique la regex sur la dernière réponse reçue</span>
+        </button>
+      </div>
+      <pre id="pwn-extract-output" class="output"></pre>
+    </div>
+
+    <p class="muted">Dès que l'automatisation ne suffit plus (boucle, calcul, pwntools avancé) : <b>solve.py</b> et <b>Terminal</b> en haut de page ouvrent le dossier du challenge pour continuer à la main.</p>
   </div>
 </section>
 
 <section id="view-rev" class="view">
-  <div class="card guide">
-    <h2>Par où commencer</h2>
-    <ol>
-      <li>Choisis le binaire, clique <b>checksec</b> en premier : ça dit quelles protections sont actives (canary, PIE, NX...) et donc quel type d'exploit est possible.</li>
-      <li><b>strings + flags</b> et <b>fonctions (radare2)</b> pour se repérer vite dans le binaire sans tout désassembler.</li>
-      <li>Pas de canary et un <code>gets()</code>/<code>read()</code> sur un buffer trop petit repéré dans les strings/fonctions : c'est un débordement de pile classique. Utilise <b>Motif cyclique</b> plus bas pour trouver l'offset exact, puis selon ce que le binaire propose : <b>Chaîne ret2win assistée</b> s'il y a une fonction qui affiche direct le flag, sinon <b>Chaîne ret2libc assistée</b> (dépose la libc du challenge dans <code>files/</code> d'abord).</li>
-      <li><b>ROPgadget</b>/<b>one_gadget</b>/<b>Gadgets utiles</b> si tu dois construire une chaîne à la main au-delà de ce que les deux assistants ci-dessus couvrent.</li>
-    </ol>
-  </div>
-
   <div class="card">
     <h2>Reverse engineering</h2>
-    <label>Fichier (dans files/) <select id="rev-file"></select></label>
-    <div class="button-row">
-      <button data-rev="checksec">checksec</button>
-      <button data-rev="strings">strings + flags</button>
-      <button data-rev="functions">fonctions (radare2)</button>
+
+    <div class="step-block">
+      <div class="step-flag"><span class="num">1</span><span class="txt">Choisis le binaire</span></div>
+      <select id="rev-file" style="width:100%"></select>
     </div>
-    <div class="button-row">
-      <input type="text" id="rev-symbol" placeholder="fonction à désassembler" value="main">
-      <button data-rev="disasm">objdump -d (autour de la fonction)</button>
+
+    <div class="step-block">
+      <div class="step-flag"><span class="num">2</span><span class="txt">Lance ça en premier</span></div>
+      <div class="tile-grid">
+        <button data-rev="checksec" class="tile primary">
+          <span class="tile-title">checksec</span>
+          <span class="tile-sub">quelles protections sont actives (canary, PIE, NX...) -- dit quel exploit est possible</span>
+        </button>
+        <button data-rev="strings" class="tile">
+          <span class="tile-title">strings + flags</span>
+          <span class="tile-sub">se repérer vite sans tout désassembler</span>
+        </button>
+        <button data-rev="functions" class="tile">
+          <span class="tile-title">Fonctions (radare2)</span>
+          <span class="tile-sub">liste des fonctions du binaire</span>
+        </button>
+      </div>
     </div>
-    <div class="button-row">
-      <input type="text" id="rev-grep" placeholder="filtrer les gadgets (ex: pop rdi)">
-      <button data-rev="ropgadget">ROPgadget</button>
-      <button data-rev="one-gadget">one_gadget</button>
-      <button data-rev="useful-gadgets">Gadgets utiles (pop reg ; ret, syscall...)</button>
+
+    <div class="step-block">
+      <div class="step-flag"><span class="num">3</span><span class="txt">Regarder une fonction précise</span></div>
+      <div class="button-row">
+        <input type="text" id="rev-symbol" placeholder="fonction à désassembler" value="main">
+      </div>
+      <div class="tile-grid cols-2">
+        <button data-rev="disasm" class="tile">
+          <span class="tile-title">objdump -d</span>
+          <span class="tile-sub">désassemble autour de cette fonction</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="step-block">
+      <div class="step-flag"><span class="num">4</span><span class="txt">Construire une chaîne ROP à la main</span></div>
+      <div class="button-row">
+        <input type="text" id="rev-grep" placeholder="filtrer les gadgets (ex: pop rdi)">
+      </div>
+      <div class="tile-grid">
+        <button data-rev="ropgadget" class="tile">
+          <span class="tile-title">ROPgadget</span>
+          <span class="tile-sub">liste des gadgets disponibles</span>
+        </button>
+        <button data-rev="one-gadget" class="tile">
+          <span class="tile-title">one_gadget</span>
+          <span class="tile-sub">adresses qui donnent un shell en un seul gadget</span>
+        </button>
+        <button data-rev="useful-gadgets" class="tile">
+          <span class="tile-title">Gadgets utiles</span>
+          <span class="tile-sub">pop reg ; ret, syscall...</span>
+        </button>
+      </div>
     </div>
     <pre id="rev-output" class="output"></pre>
   </div>
 
   <div class="card">
+    <h2>Motif cyclique (offset de débordement)</h2>
+    <p class="muted">Pas de canary et un <code>gets()</code>/<code>read()</code> sur un buffer trop petit ? Débordement de pile classique -- commence ici pour trouver l'offset exact avant d'utiliser ret2win/ret2libc ci-dessous. Pas besoin de pwntools, motif De Bruijn généré côté serveur.</p>
+    <div class="button-row">
+      <input type="number" id="cyclic-length" value="200" placeholder="longueur">
+    </div>
+    <div class="tile-grid cols-2">
+      <button id="btn-cyclic-gen" class="tile primary">
+        <span class="tile-title">1. Générer le motif</span>
+        <span class="tile-sub">envoie-le ensuite au binaire</span>
+      </button>
+    </div>
+    <pre id="cyclic-pattern-output" class="output"></pre>
+    <div class="button-row">
+      <input type="text" id="cyclic-value" placeholder="valeur lue (ex: 61616161 ou 4 car. ASCII)">
+    </div>
+    <div class="tile-grid cols-2">
+      <button id="btn-cyclic-find" class="tile primary">
+        <span class="tile-title">2. Trouver l'offset</span>
+        <span class="tile-sub">à partir de la valeur lue (EIP/RSP)</span>
+      </button>
+    </div>
+    <pre id="cyclic-find-output" class="output"></pre>
+  </div>
+
+  <div class="card">
     <h2>Chaîne ret2win assistée</h2>
-    <p class="muted">Trouve l'adresse d'une fonction cible (ex: <code>win</code>) via <code>nm</code> et génère un <code>solve.py</code> prêt dans <code>loot/</code> : <code>b"A"*offset + p64(adresse)</code>. Utilise l'offset trouvé avec le motif cyclique ci-dessous.</p>
+    <p class="muted">Il y a une fonction qui affiche directement le flag (ex: <code>win</code>) ? Trouve son adresse via <code>nm</code> et génère un <code>solve.py</code> prêt dans <code>loot/</code> : <code>b"A"*offset + p64(adresse)</code>. Utilise l'offset trouvé ci-dessus.</p>
     <div class="button-row">
       <input type="number" id="r2w-offset" placeholder="offset (octets avant RIP)" value="40">
       <input type="text" id="r2w-symbol" placeholder="symbole cible" value="win">
       <label><input type="checkbox" id="r2w-pie"> PIE actif</label>
-      <button id="btn-ropchain-ret2win">Générer la chaîne ret2win</button>
+    </div>
+    <div class="tile-grid cols-2">
+      <button id="btn-ropchain-ret2win" class="tile primary">
+        <span class="tile-title">Générer la chaîne ret2win</span>
+      </button>
     </div>
     <pre id="ropchain-output" class="output"></pre>
   </div>
 
   <div class="card">
     <h2>Chaîne ret2libc assistée</h2>
-    <p class="muted">Pour quand il n'y a pas de fonction <code>win</code> : pop rdi ; ret -> "/bin/sh" -> ret (alignement) -> system(). Dépose le fichier de la libc du challenge dans <code>files/</code> d'abord. Si la libc est PIE (quasi toujours) il faut d'abord une adresse fuitée (ex: via <code>puts(puts@got)</code>) pour calculer la base réelle.</p>
+    <p class="muted">Pas de fonction <code>win</code> ? pop rdi ; ret -> "/bin/sh" -> ret (alignement) -> system(). Dépose la libc du challenge dans <code>files/</code> d'abord. Si elle est PIE (quasi toujours), calcule la base réelle à partir d'une adresse fuitée (ex: via <code>puts(puts@got)</code>) avant de générer la chaîne.</p>
     <div class="button-row">
       <input type="text" id="r2l-leak-addr" placeholder="adresse fuitée (0x...)">
       <input type="text" id="r2l-leak-symbol" placeholder="symbole fuité (ex: puts)" value="puts">
       <input type="text" id="r2l-libc-relpath" placeholder="libc.so.6 (chemin dans files/)" value="libc.so.6">
-      <button id="btn-libc-base">Calculer la base libc depuis la fuite</button>
+    </div>
+    <div class="tile-grid cols-2">
+      <button id="btn-libc-base" class="tile">
+        <span class="tile-title">1. Calculer la base libc</span>
+        <span class="tile-sub">à partir de la fuite -- à faire avant de générer la chaîne</span>
+      </button>
     </div>
     <div class="button-row">
       <input type="number" id="r2l-offset" placeholder="offset (octets avant RIP)" value="40">
       <input type="text" id="r2l-base" placeholder="base libc (0x... ou 0 si libc non-PIE)" value="0">
       <label><input type="checkbox" id="r2l-binary-pop-rdi" checked> pop rdi dans le binaire (sinon cherché dans la libc)</label>
-      <button id="btn-ropchain-ret2libc">Générer la chaîne ret2libc</button>
+    </div>
+    <div class="tile-grid cols-2">
+      <button id="btn-ropchain-ret2libc" class="tile primary">
+        <span class="tile-title">2. Générer la chaîne ret2libc</span>
+      </button>
     </div>
     <pre id="ropchain-ret2libc-output" class="output"></pre>
-  </div>
-
-  <div class="card">
-    <h2>Motif cyclique (offset de débordement)</h2>
-    <p class="muted">Pas besoin de pwntools : motif De Bruijn généré côté serveur. Génère le motif, envoie-le au binaire, puis donne la valeur lue (EIP/RSP ou 4-8 octets) pour retrouver l'offset exact.</p>
-    <div class="button-row">
-      <input type="number" id="cyclic-length" value="200" placeholder="longueur">
-      <button id="btn-cyclic-gen">Générer le motif</button>
-    </div>
-    <pre id="cyclic-pattern-output" class="output"></pre>
-    <div class="button-row">
-      <input type="text" id="cyclic-value" placeholder="valeur lue (ex: 61616161 ou 4 car. ASCII)">
-      <button id="btn-cyclic-find">Trouver l'offset</button>
-    </div>
-    <pre id="cyclic-find-output" class="output"></pre>
   </div>
 </section>
 
 <section id="view-osint" class="view">
-  <div class="card guide">
-    <h2>Par où commencer</h2>
-    <ol>
-      <li>Photo avec des métadonnées GPS potentielles : <b>GPS EXIF carte</b>.</li>
-      <li>Image à identifier (lieu, personne, logo) : <b>Liens recherche image inversée</b> ouvre les moteurs de recherche d'image pertinents.</li>
-      <li>Si tu ne sais plus où chercher : <b>Chercher un flag dans tout le challenge</b> ci-dessous scanne tous les fichiers (files/scans/loot) d'un coup avec un motif de flag générique.</li>
-    </ol>
+  <div class="card">
+    <h2>Chercher un flag dans tout le challenge</h2>
+    <p class="muted">Pas d'idée précise ? Commence par ça : scanne tous les fichiers (files/scans/loot) d'un coup avec un motif de flag générique.</p>
+    <div class="button-row">
+      <input type="text" id="osint-pattern" placeholder="regex perso (optionnel, sinon motif flag{...} générique)">
+    </div>
+    <div class="tile-grid cols-2">
+      <button id="btn-grep-flags" class="tile primary big">
+        <span class="tile-title">Scanner files/ + loot/ + scans/</span>
+      </button>
+    </div>
+    <pre id="grep-flags-output" class="output"></pre>
   </div>
 
   <div class="card">
     <h2>OSINT</h2>
-    <label>Fichier (dans files/) <select id="osint-file"></select></label>
-    <div class="button-row">
-      <button data-osint="gps">GPS EXIF carte</button>
-      <button data-osint="reverse-image-links">Liens recherche image inversée</button>
-      <button data-osint="hashes">Hachages (MD5/SHA1/SHA256)</button>
+    <div class="step-block">
+      <div class="step-flag"><span class="num">1</span><span class="txt">Choisis le fichier</span></div>
+      <select id="osint-file" style="width:100%"></select>
+    </div>
+    <div class="step-block">
+      <div class="step-flag"><span class="num">2</span><span class="txt">Selon ce que tu cherches</span></div>
+      <div class="tile-grid">
+        <button data-osint="gps" class="tile">
+          <span class="tile-title">GPS EXIF carte</span>
+          <span class="tile-sub">photo avec des métadonnées de localisation</span>
+        </button>
+        <button data-osint="reverse-image-links" class="tile">
+          <span class="tile-title">Recherche image inversée</span>
+          <span class="tile-sub">ouvre les moteurs de recherche pour identifier un lieu/personne/logo</span>
+        </button>
+        <button data-osint="hashes" class="tile">
+          <span class="tile-title">Hachages</span>
+          <span class="tile-sub">MD5 / SHA1 / SHA256 du fichier</span>
+        </button>
+      </div>
     </div>
     <pre id="osint-output" class="output"></pre>
-  </div>
-
-  <div class="card">
-    <h2>Chercher un flag dans tout le challenge</h2>
-    <div class="button-row">
-      <input type="text" id="osint-pattern" placeholder="regex perso (optionnel, sinon motif flag{...} générique)">
-      <button id="btn-grep-flags">Scanner files/ + loot/ + scans/</button>
-    </div>
-    <pre id="grep-flags-output" class="output"></pre>
   </div>
 </section>
 
