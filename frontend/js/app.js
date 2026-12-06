@@ -827,7 +827,23 @@ $("#btn-web-scan").addEventListener("click", async () => {
     bits.push(`${r.forms_count} formulaire(s)`, `${r.query_params_count} paramètre(s) d'URL`);
     summary.textContent = bits.join(" · ");
     renderWebCandidates();
+    openWebPreview();
   } catch (e) { summary.textContent = "Erreur: " + e.message; }
+});
+
+function openWebPreview() {
+  const url = $("#web-url").value.trim();
+  if (!url) return;
+  $("#web-preview-empty").style.display = "none";
+  const frame = $("#web-preview-frame");
+  frame.style.display = "block";
+  frame.src = url;
+}
+$("#btn-web-open-preview").addEventListener("click", openWebPreview);
+$("#btn-web-open-tab").addEventListener("click", () => {
+  const url = $("#web-url").value.trim();
+  if (!url) { alert("Indique d'abord une URL."); return; }
+  window.open(url, "_blank", "noopener");
 });
 
 function renderWebCandidates() {

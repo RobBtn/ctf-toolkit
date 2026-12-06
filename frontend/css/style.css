@@ -233,6 +233,19 @@ button.tile.big .tile-title { font-size: 17px; }
 
 .cyberchef { width: 100%; height: 600px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
 
+/* Web : la cible s'ouvre à côté des outils (moitié de la page) plutôt que
+   dans un onglet séparé -- on voit la page pendant qu'on construit les
+   payloads, sans alterner entre deux fenêtres. */
+.web-layout { display: flex; gap: 16px; align-items: flex-start; }
+.web-layout .web-main { flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.web-preview-pane { flex: 1 1 50%; min-width: 0; position: sticky; top: 16px; }
+.web-preview-frame { width: 100%; height: 74vh; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
+.web-preview-empty { display: flex; align-items: center; justify-content: center; height: 74vh; border: 1px dashed var(--border); border-radius: var(--radius-sm); color: var(--muted); text-align: center; padding: 20px; }
+@media (max-width: 980px) {
+  .web-layout { flex-direction: column; }
+  .web-preview-pane { position: static; width: 100%; }
+}
+
 code {
   background: var(--bg-input); border-radius: 4px; padding: 1px 6px;
   font-family: var(--font-mono); font-size: 12px;

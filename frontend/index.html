@@ -474,6 +474,8 @@
 </section>
 
 <section id="view-web" class="view">
+<div class="web-layout">
+<div class="web-main">
   <div class="card">
     <h2>Web</h2>
     <p class="muted">Donne l'URL, l'outil regarde la page et te propose les points à tester -- pas besoin de connaître tous les outils ci-dessous pour commencer.</p>
@@ -600,9 +602,16 @@
         <option value="string_double_comment">chaîne " + commentaire</option>
         <option value="string_double">chaîne " AND (cond) AND "1"="1</option>
         <option value="int_or">entier (OR) : base OR (cond)</option>
+        <option value="string_single_or_comment">chaîne ' OR (cond) + commentaire</option>
+        <option value="string_double_or_comment">chaîne " OR (cond) + commentaire</option>
       </select>
       <input type="text" id="sqli-base" placeholder="valeur de base" value="1">
     </div>
+    <p class="muted" style="margin:0 0 10px">
+      <b>AND</b> si la valeur de base est déjà vraie sans l'injection (ex: <code>id=1</code> existant) --
+      <b>OR</b> si elle est fausse par elle-même (ex: un champ de mot de passe sur un formulaire de
+      login : <code>password='x'</code> n'est jamais le vrai mot de passe).
+    </p>
     <div class="button-row">
       <input type="text" id="sqli-query" placeholder="sous-requête à extraire" value="database()" style="flex:2">
       <input type="number" id="sqli-maxlen" placeholder="longueur max" value="64">
@@ -655,6 +664,24 @@
     </div>
     <pre id="jwt-output" class="output"></pre>
   </details>
+</div>
+
+<div class="web-preview-pane">
+  <div class="card">
+    <h2>Cible</h2>
+    <div class="button-row">
+      <button id="btn-web-open-preview" class="tile primary" style="flex:1">Ouvrir ici</button>
+      <button id="btn-web-open-tab">Nouvel onglet ↗</button>
+    </div>
+    <p class="muted" id="web-preview-note" style="margin:10px 0 0">
+      Affiche l'URL ci-contre dans ce cadre. Si la page reste blanche, la cible bloque l'affichage
+      en iframe (en-tête <code>X-Frame-Options</code>/CSP, très courant) -- utilise "Nouvel onglet" à la place.
+    </p>
+    <div id="web-preview-empty" class="web-preview-empty">Entre une URL puis clique « Ouvrir ici ».</div>
+    <iframe id="web-preview-frame" class="web-preview-frame" style="display:none"></iframe>
+  </div>
+</div>
+</div>
 </section>
 
 <section id="view-pwn" class="view">
