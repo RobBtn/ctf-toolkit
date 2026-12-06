@@ -6,7 +6,82 @@
 <title>CTF Toolkit</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="onboarding-active">
+
+<div id="onboarding">
+  <button type="button" id="ob-back" class="ob-back" style="display:none">&larr; retour</button>
+
+  <div class="ob-screen active" id="ob-start">
+    <div class="ob-center">
+      <div class="ob-title">CTF Toolkit</div>
+      <div class="tile-grid cols-2" id="ob-start-tiles">
+        <button type="button" class="tile primary big" id="ob-btn-new">
+          <span class="tile-title">Nouveau challenge</span>
+          <span class="tile-sub">choisir la catégorie, puis le fichier</span>
+        </button>
+        <button type="button" class="tile big" id="ob-btn-resume">
+          <span class="tile-title">Reprendre un challenge</span>
+          <span class="tile-sub">déjà commencé précédemment</span>
+        </button>
+      </div>
+      <div class="tile-grid cols-2" id="ob-continue-tile" style="display:none"></div>
+    </div>
+  </div>
+
+  <div class="ob-screen" id="ob-new-category">
+    <div class="ob-center">
+      <div class="ob-title">Quelle catégorie ?</div>
+      <div class="tile-grid" id="ob-category-tiles"></div>
+    </div>
+  </div>
+
+  <div class="ob-screen" id="ob-new-file">
+    <div class="ob-center ob-wide">
+      <div class="ob-title">Choisis le fichier</div>
+      <div class="downloads-picker">
+        <div class="downloads-header">
+          <span class="muted" id="ob-downloads-dir-label">Téléchargements récents</span>
+          <button type="button" id="ob-btn-refresh-downloads" class="btn-link">Actualiser</button>
+        </div>
+        <ul id="ob-downloads-list" class="downloads-list"></ul>
+      </div>
+      <label class="upload-alt">ou dépose un/des fichier(s) qui ne sont pas dans tes téléchargements
+        <input type="file" id="ob-new-files" multiple>
+      </label>
+      <div class="button-row">
+        <input type="text" id="ob-new-ctf" placeholder="nom du CTF">
+        <input type="text" id="ob-new-chall" placeholder="nom du challenge (pré-rempli depuis le fichier choisi)">
+      </div>
+      <div class="tile-grid cols-2">
+        <button type="button" id="ob-btn-create" class="tile primary big">
+          <span class="tile-title">Créer et continuer</span>
+          <span class="tile-sub">extraction + recon automatiques, puis direction la section</span>
+        </button>
+      </div>
+      <pre id="ob-create-output" class="output"></pre>
+    </div>
+  </div>
+
+  <div class="ob-screen" id="ob-resume-ctf">
+    <div class="ob-center">
+      <div class="ob-title">Quel CTF ?</div>
+      <div class="tile-grid" id="ob-resume-ctf-tiles"></div>
+    </div>
+  </div>
+  <div class="ob-screen" id="ob-resume-cat">
+    <div class="ob-center">
+      <div class="ob-title">Quelle catégorie ?</div>
+      <div class="tile-grid" id="ob-resume-cat-tiles"></div>
+    </div>
+  </div>
+  <div class="ob-screen" id="ob-resume-chall">
+    <div class="ob-center">
+      <div class="ob-title">Quel challenge ?</div>
+      <div class="tile-grid" id="ob-resume-chall-tiles"></div>
+    </div>
+  </div>
+</div>
+
 <header class="topbar">
   <div class="brand">CTF Toolkit</div>
   <div class="challenge-picker">
@@ -33,39 +108,8 @@
 
 <section id="view-dashboard" class="view active">
 
-  <div class="card wizard" id="new-challenge-wizard">
-    <h2>Nouveau challenge</h2>
-    <p class="muted">Choisis une catégorie et un ou plusieurs fichiers, donne un nom, et tout le reste (extraction, recon, notes, solve.py) se fait seul — comme la commande <code>ctf</code> dans le terminal.</p>
-
-    <div class="wizard-step">
-      <div class="step-label">1. Catégorie</div>
-      <div id="cat-chips" class="chip-row"></div>
-    </div>
-
-    <div class="wizard-step">
-      <div class="step-label">2. Fichiers</div>
-      <div class="downloads-picker">
-        <div class="downloads-header">
-          <span class="muted" id="downloads-dir-label">Téléchargements récents</span>
-          <button type="button" id="btn-refresh-downloads" class="btn-link">Actualiser</button>
-        </div>
-        <ul id="downloads-list" class="downloads-list"></ul>
-      </div>
-      <label class="upload-alt">ou dépose un/des fichier(s) qui ne sont pas dans tes téléchargements
-        <input type="file" id="new-files" multiple>
-      </label>
-    </div>
-
-    <div class="wizard-step">
-      <div class="step-label">3. Nom</div>
-      <div class="button-row">
-        <input type="text" id="new-ctf" placeholder="nom du CTF">
-        <input type="text" id="new-chall" placeholder="nom du challenge">
-      </div>
-    </div>
-
-    <button type="button" id="btn-create-challenge" class="btn-primary">Créer et analyser</button>
-    <pre id="new-challenge-result" class="output"></pre>
+  <div class="card">
+    <p class="muted" style="margin:0">Pour démarrer un autre challenge ou en reprendre un, utilise <button type="button" id="btn-reopen-onboarding" class="btn-link">l'écran de démarrage</button>.</p>
   </div>
 
   <div class="grid-2">

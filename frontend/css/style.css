@@ -90,6 +90,29 @@ main { padding: 24px; max-width: 1200px; margin: 0 auto; }
 .view { display: none; }
 .view.active { display: block; }
 
+/* ── Écran de démarrage plein écran (choix catégorie puis fichier) ───── */
+body.onboarding-active > header.topbar,
+body.onboarding-active > nav.tabs,
+body.onboarding-active > main { display: none; }
+
+#onboarding { display: none; }
+body.onboarding-active #onboarding {
+  display: block; position: fixed; inset: 0; background: var(--bg); z-index: 1000;
+  overflow: auto;
+}
+.ob-screen { display: none; min-height: 100vh; padding: 60px 24px; align-items: center; justify-content: center; }
+.ob-screen.active { display: flex; }
+.ob-center { width: 100%; max-width: 920px; }
+.ob-center.ob-wide { max-width: 640px; }
+.ob-title { font-size: 24px; font-weight: 700; text-align: center; margin-bottom: 30px; color: var(--text); }
+.ob-back {
+  position: fixed; top: 20px; left: 20px; background: none; border: 1px solid var(--border);
+  color: var(--muted); padding: 8px 16px; border-radius: var(--radius-sm); z-index: 1001;
+  font-family: var(--font-ui); font-size: 13px;
+}
+.ob-back:hover { color: var(--accent); border-color: var(--accent); background: none; }
+#ob-new-file .downloads-picker { margin-bottom: 14px; }
+
 /* ── Cartes ─────────────────────────────────────────────────────────── */
 .card {
   background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);

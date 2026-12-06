@@ -155,7 +155,7 @@ function requireChallenge() {
   return true;
 }
 
-// ── Nouveau challenge (assistant) ─────────────────────────────────────
+// ── Écran de démarrage plein écran : catégorie -> fichier -> section ──
 const wizard = { category: "", selectedDownloads: new Set() };
 
 function fmtSize(bytes) {
@@ -174,25 +174,92 @@ function baseName(filename) {
   return filename.replace(/\.[^./]+$/, "").replace(/\(\d+\)$/, "");
 }
 
-function renderCatChips(categories) {
-  const el = $("#cat-chips");
-  el.innerHTML = categories.map(c =>
-    `<button type="button" class="chip" data-cat="${c}">${c}</button>`
-  ).join("");
-  el.querySelectorAll(".chip").forEach(chip => chip.addEventListener("click", () => {
-    el.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
-    chip.classList.add("active");
-    wizard.category = chip.dataset.cat;
-  }));
-  if (categories.length) {
-    el.querySelector(".chip").classList.add("active");
-    wizard.category = categories[0];
-  }
+const OB_CATEGORIES = [
+  { key: "stego", label: "Stéganographie" },
+  { key: "forensics", label: "Forensics" },
+  { key: "crypto", label: "Crypto" },
+  { key: "web", label: "Web" },
+  { key: "pwn", label: "Pwn / Prog" },
+  { key: "rev", label: "Reverse" },
+  { key: "osint", label: "OSINT" },
+  { key: "misc", label: "Autre / Misc" },
+];
+const TAB_BY_CATEGORY = { stego: "stego", forensics: "forensics", crypto: "crypto", web: "web", pwn: "pwn", rev: "rev", osint: "osint" };
+
+function switchTab(tabName) {
+  const btn = $(`.tab[data-tab="${tabName}"]`);
+  if (!btn) return;
+  $$(".tab").forEach(b => b.classList.remove("active"));
+  $$(".view").forEach(v => v.classList.remove("active"));
+  btn.classList.add("active");
+  $(`#view-${tabName}`).classList.add("active");
 }
 
-function renderDownloadsList(dir, files) {
-  $("#downloads-dir-label").textContent = `Récents dans ${dir}`;
-  const el = $("#downloads-list");
+// ── Pile d'écrans plein écran (start -> catégorie -> fichier, ou reprise) ──
+const ob = { stack: ["ob-start"] };
+function obShow(id) {
+  $$(".ob-screen").forEach(s => s.classList.remove("active"));
+  $(`#${id}`).classList.add("active");
+  $("#ob-back").style.display = (id === "ob-start") ? "none" : "block";
+}
+function obGo(id) { ob.stack.push(id); obShow(id); }
+function obBack() {
+  if (ob.stack.length > 1) ob.stack.pop();
+  obShow(ob.stack[ob.stack.length - 1]);
+}
+$("#ob-back").addEventListener("click", obBack);
+
+function startOnboarding() {
+  ob.stack = ["ob-start"];
+  document.body.classList.add("onboarding-active");
+  obShow("ob-start");
+}
+function endOnboarding(category) {
+  document.body.classList.remove("onboarding-active");
+  switchTab(TAB_BY_CATEGORY[(category || "").toLowerCase()] || "dashboard");
+}
+$("#btn-reopen-onboarding").addEventListener("click", startOnboarding);
+
+async function offerContinueTile() {
+  const tile = $("#ob-continue-tile");
+  try {
+    const cur = await API.get("/api/ctfs/current");
+    if (cur && cur.ctf && cur.cat && cur.chall) {
+      tile.style.display = "grid";
+      tile.innerHTML = `
+        <button type="button" class="tile big" id="ob-btn-continue">
+          <span class="tile-title">Continuer ${cur.ctf} / ${cur.chall}</span>
+          <span class="tile-sub">${cur.cat} -- dernier challenge ouvert</span>
+        </button>`;
+      $("#ob-btn-continue").addEventListener("click", async () => {
+        state.ctf = cur.ctf; $("#pick-ctf").value = cur.ctf;
+        await loadCats(); state.cat = cur.cat; $("#pick-cat").value = cur.cat;
+        await loadChalls(); state.chall = cur.chall; $("#pick-chall").value = cur.chall;
+        await refreshChallenge();
+        endOnboarding(cur.cat);
+      });
+    } else {
+      tile.style.display = "none";
+    }
+  } catch (e) { tile.style.display = "none"; }
+}
+
+$("#ob-btn-new").addEventListener("click", () => {
+  $("#ob-category-tiles").innerHTML = OB_CATEGORIES.map(c => `
+    <button type="button" class="tile big ob-pick-category" data-key="${c.key}">
+      <span class="tile-title">${c.label}</span>
+    </button>`).join("");
+  $$(".ob-pick-category").forEach(b => b.addEventListener("click", async () => {
+    wizard.category = b.dataset.key;
+    await loadObDownloads();
+    obGo("ob-new-file");
+  }));
+  obGo("ob-new-category");
+});
+
+function renderObDownloadsList(dir, files) {
+  $("#ob-downloads-dir-label").textContent = `Récents dans ${dir}`;
+  const el = $("#ob-downloads-list");
   if (!files.length) { el.innerHTML = `<li class="muted">(aucun fichier trouvé)</li>`; return; }
   el.innerHTML = files.map(f => `
     <li class="downloads-item">
@@ -205,32 +272,30 @@ function renderDownloadsList(dir, files) {
   el.querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener("change", () => {
     if (cb.checked) {
       wizard.selectedDownloads.add(cb.value);
-      if (!$("#new-chall").value.trim()) $("#new-chall").value = baseName(cb.value);
+      if (!$("#ob-new-chall").value.trim()) $("#ob-new-chall").value = baseName(cb.value);
     } else {
       wizard.selectedDownloads.delete(cb.value);
     }
   }));
 }
-
-async function loadWizard() {
+async function loadObDownloads() {
+  wizard.selectedDownloads.clear();
   const [sugg, downloads] = await Promise.all([
     API.get("/api/ctfs/suggestions"),
     API.get("/api/ctfs/downloads/recent?limit=30"),
   ]);
-  renderCatChips(sugg.categories);
-  if (sugg.last_ctf) $("#new-ctf").value = sugg.last_ctf;
-  renderDownloadsList(downloads.dir, downloads.files);
+  if (sugg.last_ctf) $("#ob-new-ctf").value = sugg.last_ctf;
+  renderObDownloadsList(downloads.dir, downloads.files);
 }
+$("#ob-btn-refresh-downloads").addEventListener("click", loadObDownloads);
 
-$("#btn-refresh-downloads").addEventListener("click", loadWizard);
-
-$("#btn-create-challenge").addEventListener("click", async () => {
-  const ctf = $("#new-ctf").value.trim();
+$("#ob-btn-create").addEventListener("click", async () => {
+  const ctf = $("#ob-new-ctf").value.trim();
   const cat = wizard.category;
-  const chall = $("#new-chall").value.trim();
-  if (!ctf || !cat || !chall) { alert("Choisis une catégorie et donne un nom de CTF + challenge."); return; }
-  const manualFiles = $("#new-files").files;
-  const out = $("#new-challenge-result");
+  const chall = $("#ob-new-chall").value.trim();
+  if (!ctf || !cat || !chall) { alert("Donne un nom de CTF et de challenge."); return; }
+  const manualFiles = $("#ob-new-files").files;
+  const out = $("#ob-create-output");
   out.textContent = "Création + analyse en cours…";
   try {
     let r;
@@ -248,13 +313,44 @@ $("#btn-create-challenge").addEventListener("click", async () => {
     }
     out.textContent = formatResult(r);
     wizard.selectedDownloads.clear();
-    $("#new-files").value = "";
+    $("#ob-new-files").value = "";
     await loadCtfs();
     $("#pick-ctf").value = ctf; state.ctf = ctf;
     await loadCats(); $("#pick-cat").value = cat; state.cat = cat;
     await loadChalls(); $("#pick-chall").value = chall; state.chall = chall;
     await refreshChallenge();
+    endOnboarding(cat);
   } catch (err) { out.textContent = "Erreur: " + err.message; }
+});
+
+// ── Reprendre un challenge existant (3 écrans plein écran : CTF -> catégorie -> challenge) ──
+const obResume = { ctf: "", cat: "" };
+
+$("#ob-btn-resume").addEventListener("click", async () => {
+  const ctfs = await API.get("/api/ctfs");
+  $("#ob-resume-ctf-tiles").innerHTML = ctfs.length
+    ? ctfs.map(c => `<button type="button" class="tile big ob-pick-ctf" data-v="${c}"><span class="tile-title">${c}</span></button>`).join("")
+    : `<p class="muted">Aucun challenge existant pour l'instant.</p>`;
+  $$(".ob-pick-ctf").forEach(b => b.addEventListener("click", async () => {
+    obResume.ctf = b.dataset.v;
+    const cats = await API.get(`/api/ctfs/${enc(obResume.ctf)}`);
+    $("#ob-resume-cat-tiles").innerHTML = cats.map(c => `<button type="button" class="tile big ob-pick-rcat" data-v="${c}"><span class="tile-title">${c}</span></button>`).join("");
+    $$(".ob-pick-rcat").forEach(cb => cb.addEventListener("click", async () => {
+      obResume.cat = cb.dataset.v;
+      const challs = await API.get(`/api/ctfs/${enc(obResume.ctf)}/${enc(obResume.cat)}`);
+      $("#ob-resume-chall-tiles").innerHTML = challs.map(ch => `<button type="button" class="tile big ob-pick-rchall" data-v="${ch}"><span class="tile-title">${ch}</span></button>`).join("");
+      $$(".ob-pick-rchall").forEach(chb => chb.addEventListener("click", async () => {
+        state.ctf = obResume.ctf; $("#pick-ctf").value = obResume.ctf;
+        await loadCats(); state.cat = obResume.cat; $("#pick-cat").value = obResume.cat;
+        await loadChalls(); state.chall = chb.dataset.v; $("#pick-chall").value = chb.dataset.v;
+        await refreshChallenge();
+        endOnboarding(obResume.cat);
+      }));
+      obGo("ob-resume-chall");
+    }));
+    obGo("ob-resume-cat");
+  }));
+  obGo("ob-resume-ctf");
 });
 
 // ── Notes / flag ─────────────────────────────────────────────────────
@@ -1018,12 +1114,14 @@ $("#btn-grep-flags").addEventListener("click", async () => {
 
 // ── Init ─────────────────────────────────────────────────────────────
 (async function init() {
+  startOnboarding();
   await loadCtfs();
   await loadToolsStatus();
   await loadWordlists();
   await refreshCaidoStatus();
-  await loadWizard();
-  // reprend le challenge actif (ex: après avoir relancé ctfweb)
+  // garde les menus déroulants du bandeau synchronisés avec le dernier
+  // challenge actif (ex: après avoir relancé ctfweb), sans sortir de
+  // l'écran de démarrage -- c'est la tuile "Continuer" qui fait entrer
   try {
     const cur = await API.get("/api/ctfs/current");
     if (cur && cur.ctf && cur.cat && cur.chall) {
@@ -1035,4 +1133,5 @@ $("#btn-grep-flags").addEventListener("click", async () => {
       await refreshChallenge();
     }
   } catch (e) { /* pas de challenge actif, pas grave */ }
+  await offerContinueTile();
 })();
