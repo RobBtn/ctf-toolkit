@@ -7,10 +7,128 @@ de couleur, split stéréo + inversion.
 """
 from __future__ import annotations
 
+import struct
 import wave
+import zlib
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageEnhance, ImageOps
+
+_PNG_SIG = b"\x89PNG\r\n\x1a\n"
+_BYTES_PER_PIXEL = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}  # colortype -> octets/pixel (8 bits/canal)
+
+
+def fix_png_dimensions(src: Path, out_path: Path) -> dict:
+    """Technique classique (popularisée par Ange Albertini/corkami) : la
+    hauteur (ou largeur) déclarée dans l'IHDR d'un PNG est volontairement
+    plus petite que les données réellement présentes dans les IDAT, ce qui
+    coupe l'image affichée avant la fin -- une zone (souvent le flag) reste
+    invisible dans n'importe quelle visionneuse tant que l'en-tête n'est
+    pas corrigé. Détecte l'écart en comparant la taille décompressée réelle
+    des IDAT à la taille attendue pour les dimensions déclarées, corrige la
+    hauteur dans l'IHDR, recalcule le CRC32 du chunk, et enregistre le PNG
+    réparé. Entièrement automatique : à utiliser en premier sur tout PNG
+    suspect avant de chercher plus loin."""
+    data = bytearray(src.read_bytes())
+    if data[:8] != _PNG_SIG:
+        raise ValueError("pas un PNG valide (signature manquante)")
+
+    pos = 8
+    ihdr_offset = None
+    idat = bytearray()
+    while pos < len(data):
+        if pos + 8 > len(data):
+            break
+        length = struct.unpack(">I", data[pos:pos + 4])[0]
+        ctype = bytes(data[pos + 4:pos + 8])
+        cdata = data[pos + 8:pos + 8 + length]
+        if ctype == b"IHDR":
+            ihdr_offset = pos
+        elif ctype == b"IDAT":
+            idat += cdata
+        pos += 8 + length + 4
+        if ctype == b"IEND":
+            break
+    if ihdr_offset is None:
+        raise ValueError("chunk IHDR introuvable")
+
+    ihdr_data_start = ihdr_offset + 8
+    width, height, bitdepth, colortype = struct.unpack(">IIBB", data[ihdr_data_start:ihdr_data_start + 10])
+    bpp = _BYTES_PER_PIXEL.get(colortype)
+    if bpp is None or bitdepth != 8:
+        raise ValueError(f"bitdepth={bitdepth}/colortype={colortype} non géré (seul 8 bits/canal est supporté)")
+
+    try:
+        raw = zlib.decompress(bytes(idat))
+    except zlib.error as e:
+        raise ValueError(f"décompression IDAT impossible : {e}") from e
+
+    line_len = 1 + width * bpp  # +1 : octet de filtre PNG en tête de chaque ligne
+    declared_total = line_len * height
+    actual_height = len(raw) // line_len
+    remainder = len(raw) % line_len
+
+    if actual_height == height and remainder == 0:
+        return {
+            "mismatch": False,
+            "declared": {"width": width, "height": height},
+            "verdict": "La hauteur déclarée correspond aux données réelles -- pas ce genre de trafiquage ici.",
+        }
+
+    struct.pack_into(">I", data, ihdr_data_start + 4, actual_height)
+    chunk_type_and_data = bytes(data[ihdr_offset + 4:ihdr_offset + 8 + 13])
+    new_crc = zlib.crc32(chunk_type_and_data) & 0xFFFFFFFF
+    crc_offset = ihdr_offset + 8 + 13
+    struct.pack_into(">I", data, crc_offset, new_crc)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(data)
+
+    revealed_rows = actual_height - height
+    return {
+        "mismatch": True,
+        "declared": {"width": width, "height": height},
+        "actual": {"width": width, "height": actual_height},
+        "revealed_rows": revealed_rows,
+        "remainder_bytes": remainder,
+        "verdict": (f"Hauteur corrigée : {height} -> {actual_height} px ({revealed_rows} lignes "
+                    f"étaient cachées). PNG réparé enregistré, zone révélée extraite à part."),
+    }
+
+
+def ocr_preprocess(src: Path, out_path: Path) -> None:
+    """Isole les pixels verts vifs (texte superposé classique sur fond de
+    "pluie numérique" façon Matrix, très courant pour cacher un flag dans
+    une zone révélée) en noir sur blanc -- améliore nettement la lecture
+    OCR par rapport à l'image couleur brute, même si un fond très chargé
+    peut encore gêner la lecture automatique sur certains caractères."""
+    img = Image.open(src).convert("RGB")
+    w, h = img.size
+    px = img.load()
+    out = Image.new("L", (w, h), 255)
+    out_px = out.load()
+    for y in range(h):
+        for x in range(w):
+            r, g, b = px[x, y]
+            if g > 110 and g - r > 25 and g - b > 25:
+                out_px[x, y] = 0
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out.save(out_path)
+
+
+def crop_bottom_strip(src: Path, out_path: Path, rows: int, margin: int = 15) -> tuple[int, int]:
+    """Découpe les `rows` dernières lignes de l'image (+ une marge au-dessus
+    pour le contexte), agrandie x3 -- pour repérer à l'oeil ou à l'OCR un
+    texte qui vient d'être révélé par fix_png_dimensions sans avoir à
+    charger l'image entière (souvent plusieurs mégapixels)."""
+    img = Image.open(src)
+    w, h = img.size
+    top = max(0, h - rows - margin)
+    crop = img.crop((0, top, w, h))
+    crop = crop.resize((crop.width * 3, crop.height * 3), Image.LANCZOS)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    crop.save(out_path)
+    return crop.size
 
 
 def generate_bitplanes(src: Path, out_dir: Path) -> list[str]:
@@ -178,6 +296,83 @@ def wav_channel_tricks(src: Path, out_dir: Path) -> list[str]:
     write_mono([clamp(b - a) for a, b in zip(left, right)], f"{src.stem}_R-L.wav")
     write_mono([clamp(a + b) // 1 for a, b in zip(left, right)], f"{src.stem}_L+R.wav")
     return saved
+
+
+def wav_lsb_extract(src: Path, max_bits: int = 200_000) -> bytes:
+    """LSB audio : même principe que lsb_extract_raw sur une image, mais
+    sur les échantillons PCM d'un WAV -- technique très courante en stego
+    audio (message caché dans le bit de poids faible de chaque sample),
+    distincte du split de voies (wav_channel_tricks). Nécessite un WAV PCM
+    non compressé (8/16/24/32 bits)."""
+    with wave.open(str(src), "rb") as w:
+        sw = w.getsampwidth()
+        nframes = w.getnframes()
+        raw = w.readframes(nframes)
+    if sw not in (1, 2, 3, 4):
+        raise ValueError(f"largeur d'échantillon non gérée : {sw} octets")
+    bits = []
+    # le LSB d'un échantillon est son premier octet en little-endian (WAV),
+    # quelle que soit sa largeur -- pas besoin de décoder la valeur entière
+    for i in range(0, len(raw) - sw + 1, sw):
+        bits.append(raw[i] & 1)
+        if len(bits) >= max_bits:
+            break
+    b = bytearray()
+    for i in range(0, len(bits) - 7, 8):
+        byte = 0
+        for j in range(8):
+            byte = (byte << 1) | bits[i + j]
+        b.append(byte)
+    return bytes(b)
+
+
+def list_png_chunks(src: Path) -> list[dict]:
+    """Liste tous les chunks d'un PNG, y compris les chunks non standards ou
+    privés (en-tête en minuscule) -- exiftool ne remonte que les métadonnées
+    qu'il connaît (tEXt/iTXt usuels) et peut passer à côté d'un chunk
+    personnalisé où un flag a été glissé tel quel. Décompresse zTXt/iTXt
+    compressés, et tente un décodage texte de chaque chunk non-image pour
+    repérer un flag en clair directement sans avoir à hexdump à la main."""
+    data = src.read_bytes()
+    if data[:8] != _PNG_SIG:
+        raise ValueError("pas un PNG valide (signature manquante)")
+    pos = 8
+    chunks = []
+    while pos + 8 <= len(data):
+        length = struct.unpack(">I", data[pos:pos + 4])[0]
+        ctype = data[pos + 4:pos + 8]
+        cdata = data[pos + 8:pos + 8 + length]
+        name = ctype.decode("latin1")
+        is_standard = name in ("IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA",
+                                "cHRM", "sRGB", "iCCP", "pHYs", "tIME", "tEXt",
+                                "zTXt", "iTXt", "sBIT", "hIST", "sPLT")
+        entry = {"type": name, "offset": pos, "length": length, "standard": is_standard}
+        text = None
+        try:
+            if name == "tEXt":
+                keyword, _, text_bytes = cdata.partition(b"\x00")
+                text = f"{keyword.decode('latin1')}: {text_bytes.decode('latin1')}"
+            elif name == "zTXt":
+                keyword, _, rest = cdata.partition(b"\x00")
+                text = f"{keyword.decode('latin1')}: {zlib.decompress(rest[1:]).decode('latin1', 'replace')}"
+            elif name == "iTXt":
+                keyword, _, rest = cdata.partition(b"\x00")
+                text = f"{keyword.decode('latin1')}: {rest.decode('latin1', 'replace')}"
+            elif not is_standard:
+                # chunk inconnu -- tente un texte brut, sinon un hexdump court
+                try:
+                    text = cdata.decode("ascii")
+                except UnicodeDecodeError:
+                    text = cdata[:64].hex()
+        except Exception:
+            pass
+        if text:
+            entry["text"] = text[:500]
+        chunks.append(entry)
+        pos += 8 + length + 4
+        if name == "IEND":
+            break
+    return chunks
 
 
 def lsb_extract_raw(src: Path, max_bits: int = 200_000) -> bytes:

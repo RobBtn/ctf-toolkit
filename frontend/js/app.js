@@ -475,6 +475,12 @@ $$("[data-stego]").forEach(btn => btn.addEventListener("click", async () => {
         r = await API.post(`${base}/spectrogram`, null, { relpath });
         showGallery(gallery, [r.file], "img");
         break;
+      case "fix-png-dimensions":
+        r = await API.post(`${base}/fix-png-dimensions`, null, { relpath });
+        showGallery(gallery, [r.fixed_png, r.revealed_crop].filter(Boolean), "img");
+        break;
+      case "png-chunks": r = await API.post(`${base}/png-chunks`, null, { relpath }); break;
+      case "wav-lsb-extract": r = await API.post(`${base}/wav-lsb-extract`, null, { relpath }); break;
     }
     out.textContent = formatResult(r);
     await refreshChallenge(); // de nouveaux fichiers peuvent être apparus dans scans/loot
@@ -534,6 +540,21 @@ $("#btn-carve").addEventListener("click", async () => {
     );
     out.textContent = formatResult(r);
     await refreshChallenge();
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+$("#btn-crack-archive").addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const relpath = selectedStegoFile();
+  if (!relpath) { alert("Choisis un fichier (zip/rar/7z) dans la section Stéganographie ci-dessus."); return; }
+  const out = $("#stego-output");
+  out.textContent = "…";
+  try {
+    const r = await API.post(
+      `/api/crypto/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/crack-archive`,
+      null, { relpath }
+    );
+    out.textContent = formatResult(r);
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 

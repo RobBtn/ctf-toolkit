@@ -113,6 +113,56 @@ def crack(body: CrackBody):
     raise HTTPException(409, "ni john ni hashcat disponibles")
 
 
+@router.post("/{ctf}/{cat}/{chall}/crack-archive")
+def crack_archive(ctf: str, cat: str, chall: str, relpath: str, subdir: str = "files", wordlist: str | None = None):
+    """Casse le mot de passe d'une archive protégée (zip/rar/7z) avec john
+    -- très courant en stego/forensics quand binwalk/foremost en extrait une
+    sans le mot de passe. Détecte le format par extension, génère le hash
+    john avec *2john, puis bruteforce sur rockyou (ou la wordlist fournie)."""
+    try:
+        src = core.resolve_in_challenge(ctf, cat, chall, subdir, relpath)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not src.exists():
+        raise HTTPException(404, "fichier introuvable")
+    if not tool_available("john"):
+        raise HTTPException(409, "john non installé")
+    wl = wordlist or find_rockyou()
+    if not wl:
+        raise HTTPException(409, "aucune wordlist trouvée (rockyou.txt absent)")
+
+    ext = src.suffix.lower()
+    helper = {".zip": "zip2john", ".rar": "rar2john", ".7z": "7z2john"}.get(ext)
+    if helper is None:
+        raise HTTPException(400, f"extension {ext} non reconnue (zip/rar/7z attendus)")
+    if not tool_available(helper):
+        raise HTTPException(409, f"{helper} non installé")
+
+    import tempfile
+    hash_r = run_cmd([helper, str(src)], timeout=30)
+    if not hash_r.stdout.strip():
+        # distingue "pas de hash parce que pas protégée" de "l'outil a planté"
+        # (ex: dépendance Perl manquante) -- sans ça le second cas ressemble
+        # à tort au premier et égare complètement sur la vraie cause.
+        if hash_r.stderr.strip():
+            raise HTTPException(409, f"{helper} a échoué : {hash_r.stderr.strip()[:300]}")
+        raise HTTPException(400, f"{helper} n'a produit aucun hash -- l'archive n'est peut-être "
+                                  "pas protégée par mot de passe, ou le format n'est pas standard")
+    with tempfile.NamedTemporaryFile("w", suffix=".hash", delete=False) as f:
+        f.write(hash_r.stdout)
+        hash_file = f.name
+    run_cmd(["john", f"--wordlist={wl}", hash_file], timeout=180)
+    r = run_cmd(["john", "--show", hash_file], timeout=15)
+    found = bool(r.stdout.strip()) and ":" in r.stdout
+    password = r.stdout.split(":", 2)[1] if found else None
+    return {
+        "verdict": (f"Mot de passe trouvé : {password}" if found else
+                    "Mot de passe non trouvé dans cette wordlist -- essaie une autre liste, "
+                    "ou si le mot de passe est court, une attaque par force brute pure."),
+        "tool": helper, "password": password, "stdout": r.stdout,
+    }
+
+
 # ── Attaques RSA classiques ──────────────────────────────────────────
 def _parse_int(s: str) -> int:
     s = s.strip()

@@ -96,6 +96,67 @@ def identify(ctf: str, cat: str, chall: str, relpath: str):
     return {"verdict": verdict, **report}
 
 
+@router.post("/{ctf}/{cat}/{chall}/fix-png-dimensions")
+def fix_png_dimensions(ctf: str, cat: str, chall: str, relpath: str):
+    """Un clic = tout le principe (détection de l'écart hauteur déclarée vs
+    données réelles, correction de l'IHDR + CRC, extraction de la zone
+    révélée, OCR dessus pour lire un flag en clair directement) -- la
+    technique classique de PNG à hauteur tronquée (corkami/Ange Albertini)
+    popularisée dans beaucoup de challenges stego."""
+    src = _resolve(ctf, cat, chall, relpath)
+    if not src.exists():
+        raise HTTPException(404, "fichier introuvable")
+    if src.suffix.lower() != ".png":
+        raise HTTPException(400, "cette technique concerne les PNG (en-tête IHDR) -- pas ce type de fichier")
+
+    loot = core.challenge_dir(ctf, cat, chall) / "loot"
+    fixed_path = loot / f"{src.stem}_fixed.png"
+    try:
+        result = stego_tools.fix_png_dimensions(src, fixed_path)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+    if not result["mismatch"]:
+        return result
+
+    import re
+    crop_path = loot / f"{src.stem}_revealed.png"
+    stego_tools.crop_bottom_strip(fixed_path, crop_path, result["revealed_rows"])
+    result["fixed_png"] = f"loot/{fixed_path.name}"
+    result["revealed_crop"] = f"loot/{crop_path.name}"
+
+    ocr_text = ""
+    flags: list[str] = []
+    if tool_available("tesseract"):
+        mask_path = loot / f"{src.stem}_revealed_mask.png"
+        stego_tools.ocr_preprocess(crop_path, mask_path)
+        # texte sur fond "pluie numérique" coloré : le masque vert isolé lit
+        # souvent mieux qu'un OCR brut, mais on tente les deux et on garde
+        # celui où un flag ressort, sinon celui qui a lu le plus de texte.
+        attempts = []
+        for p in (mask_path, crop_path):
+            r = run_cmd(["tesseract", str(p), "stdout"], timeout=20)
+            attempts.append(r.stdout.strip())
+        for text in attempts:
+            found = re.findall(r"[A-Za-z0-9_]{2,15}\{[^{}\n]{2,120}\}", text)
+            if found:
+                ocr_text, flags = text, found
+                break
+        if not flags:
+            ocr_text = max(attempts, key=len)
+        result["ocr_mask"] = f"loot/{mask_path.name}"
+    result["ocr_text"] = ocr_text
+    result["flag_candidates"] = list(dict.fromkeys(flags))
+
+    if flags:
+        result["verdict"] += f" OCR a lu un flag probable : {flags[0]}"
+    else:
+        result["verdict"] += (" L'OCR n'a rien reconnu comme un flag de façon fiable (fond "
+                               "d'image chargé) -- regarde directement revealed_crop, l'image "
+                               "contient très probablement le flag en clair.")
+    return result
+
+
 class CarveOffsetBody(BaseModel):
     subdir: str = "files"
     start: int
@@ -302,3 +363,57 @@ def lsb_quick(ctf: str, cat: str, chall: str, relpath: str):
         raise HTTPException(400, f"image illisible: {e}")
     printable = "".join(chr(b) if 32 <= b < 127 else "." for b in raw[:4000])
     return {"preview_ascii": printable, "hex_head": raw[:64].hex()}
+
+
+@router.post("/{ctf}/{cat}/{chall}/wav-lsb-extract")
+def wav_lsb_extract(ctf: str, cat: str, chall: str, relpath: str):
+    """Pendant audio du LSB rapide (image) : extrait le bit de poids faible
+    de chaque échantillon PCM d'un WAV -- technique classique de stego
+    audio, distincte du split de voies (audio-channels)."""
+    src = _resolve(ctf, cat, chall, relpath)
+    scans = core.challenge_dir(ctf, cat, chall) / "scans"
+    scans.mkdir(exist_ok=True)
+    wav_src = src
+    if src.suffix.lower() != ".wav":
+        wav_src = scans / f"{src.stem}_pcm16.wav"
+        r = run_cmd(["ffmpeg", "-nostdin", "-y", "-i", str(src), "-sample_fmt", "s16", str(wav_src)], timeout=60)
+        if not r.ok:
+            raise HTTPException(400, f"conversion ffmpeg échouée: {r.stderr[:500]}")
+    try:
+        raw = stego_tools.wav_lsb_extract(wav_src)
+    except Exception as e:
+        raise HTTPException(400, f"wav illisible: {e}")
+    import re
+    flags = re.findall(rb"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,120}\}", raw)
+    printable = "".join(chr(b) if 32 <= b < 127 else "." for b in raw[:4000])
+    verdict = (f"Flag trouvé : {flags[0].decode('latin1')}" if flags else
+               "Pas de flag en clair dans les premiers bits LSB -- regarde preview_ascii/hex_head "
+               "à l'œil (le message peut être encodé autrement que du texte brut : base64, image "
+               "cachée, etc.), ou ce n'est simplement pas la bonne technique sur ce fichier.")
+    return {"verdict": verdict, "flag_candidates": [f.decode("latin1") for f in flags],
+            "preview_ascii": printable, "hex_head": raw[:64].hex()}
+
+
+@router.post("/{ctf}/{cat}/{chall}/png-chunks")
+def png_chunks(ctf: str, cat: str, chall: str, relpath: str):
+    """Liste tous les chunks du PNG, y compris les chunks non standards
+    (exiftool peut en passer à côté) -- décompresse zTXt/iTXt, et scanne
+    chaque chunk texte/inconnu à la recherche d'un flag en clair."""
+    src = _resolve(ctf, cat, chall, relpath)
+    try:
+        chunks = stego_tools.list_png_chunks(src)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    import re
+    flags = []
+    for c in chunks:
+        if c.get("text"):
+            flags += re.findall(r"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,120}\}", c["text"])
+    flags = list(dict.fromkeys(flags))
+    non_standard = [c["type"] for c in chunks if not c["standard"]]
+    verdict = (f"Flag trouvé dans un chunk : {flags[0]}" if flags else
+               (f"Chunk(s) non standard trouvé(s) : {', '.join(non_standard)} -- regarde leur "
+                "champ 'text' ci-dessous." if non_standard else
+                "Que des chunks PNG standards, rien d'anormal dans la structure elle-même -- "
+                "essaie Réparer dimensions PNG ou les autres pistes image."))
+    return {"verdict": verdict, "flag_candidates": flags, "chunks": chunks}

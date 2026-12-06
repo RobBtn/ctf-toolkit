@@ -172,6 +172,10 @@
           <span class="tile-title">binwalk -e</span>
           <span class="tile-sub">extraire les fichiers imbriqués repérés par Identifier</span>
         </button>
+        <button data-stego="fix-png-dimensions" data-filetype="image" class="tile primary">
+          <span class="tile-title">Réparer dimensions PNG</span>
+          <span class="tile-sub">l'image semble coupée ? corrige la hauteur trafiquée dans l'en-tête et révèle le bas caché</span>
+        </button>
         <button data-stego="bitplanes" data-filetype="image" class="tile">
           <span class="tile-title">Plans de bits LSB</span>
           <span class="tile-sub">révèle un message caché dans les bits de poids faible d'une image</span>
@@ -184,6 +188,10 @@
           <span class="tile-title">zsteg</span>
           <span class="tile-sub">détecteur LSB automatique pour PNG/BMP</span>
         </button>
+        <button data-stego="png-chunks" data-filetype="image" class="tile">
+          <span class="tile-title">Chunks PNG</span>
+          <span class="tile-sub">liste tous les chunks, même non standards -- un flag s'y cache parfois tel quel</span>
+        </button>
         <button data-stego="audio-channels" data-filetype="audio" class="tile">
           <span class="tile-title">Split stéréo audio</span>
           <span class="tile-sub">sépare et inverse les voies gauche/droite d'un WAV</span>
@@ -191,6 +199,10 @@
         <button data-stego="spectrogram" data-filetype="audio" class="tile">
           <span class="tile-title">Spectrogramme</span>
           <span class="tile-sub">un message est parfois dessiné dans les fréquences d'un audio</span>
+        </button>
+        <button data-stego="wav-lsb-extract" data-filetype="audio" class="tile">
+          <span class="tile-title">LSB audio</span>
+          <span class="tile-sub">extrait le bit de poids faible de chaque échantillon d'un WAV</span>
         </button>
         <button data-stego="lsb-quick" data-filetype="image" class="tile">
           <span class="tile-title">LSB rapide</span>
@@ -205,6 +217,7 @@
         <input type="text" id="steghide-pass" placeholder="passphrase steghide (vide = essai sans)">
         <button data-stego="steghide-extract">steghide extract</button>
         <button data-stego="stegseek">stegseek (bruteforce rockyou)</button>
+        <button id="btn-crack-archive">Cracker une archive (zip/rar/7z)</button>
       </div>
     </div>
 
