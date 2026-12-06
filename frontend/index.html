@@ -487,6 +487,7 @@
         <label style="display:inline-flex;align-items:center;gap:4px;margin:0">
           <input type="checkbox" id="via-caido"> via Caido
         </label>
+        <button id="btn-copy-curl-url" type="button" title="Copier en commande curl">Copier en curl</button>
       </div>
       <div class="tile-grid cols-2">
         <button id="btn-web-scan" class="tile primary big">
@@ -517,6 +518,10 @@
         <button id="btn-reveal-sqli" class="tile">
           <span class="tile-title">Configurer l'extraction SQL avancée</span>
           <span class="tile-sub">pré-remplit et ouvre la carte dédiée</span>
+        </button>
+        <button id="btn-copy-curl-point" class="tile">
+          <span class="tile-title">Copier en curl</span>
+          <span class="tile-sub">commande prête à coller, {PAYLOAD} inclus à remplacer</span>
         </button>
       </div>
       <pre id="web-probe-output" class="output"></pre>
@@ -577,6 +582,7 @@
     <div class="button-row">
       <input type="text" id="sqli-data" placeholder="corps POST (optionnel), ex: id={PAYLOAD}&submit=1">
       <input type="text" id="sqli-cookie" placeholder="cookie (optionnel)">
+      <button id="btn-copy-curl-sqli" type="button" title="Copier en commande curl">Copier en curl</button>
     </div>
 
     <h3>1. Calibration</h3>

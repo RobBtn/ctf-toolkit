@@ -15,6 +15,42 @@ function fileUrl(subdir, relpath) {
 }
 function enc(s) { return encodeURIComponent(s); }
 
+// Reproduit une requête en commande curl prête à coller dans un terminal --
+// utile pour rejouer/affiner une requête hors de l'outil (proxy, script,
+// partage avec quelqu'un d'autre). Quoting shell simple mais correct : tout
+// passe en quotes simples, les quotes simples internes s'échappent par
+// '\'' (fermer, échapper une quote littérale, rouvrir).
+function shQuote(s) {
+  return "'" + String(s).replace(/'/g, "'\\''") + "'";
+}
+function buildCurlCommand({ url, method = "GET", data, cookie, headers }) {
+  const parts = ["curl", "-s"];
+  const m = (method || "GET").toUpperCase();
+  if (m !== "GET") parts.push("-X", m);
+  if (cookie) parts.push("-b", shQuote(cookie));
+  if (headers) for (const [k, v] of Object.entries(headers)) parts.push("-H", shQuote(`${k}: ${v}`));
+  if (data) parts.push("--data", shQuote(data));
+  parts.push(shQuote(url));
+  return parts.join(" ");
+}
+async function copyToClipboard(text, btn) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    // contexte non sécurisé ou permission refusée -- repli par sélection manuelle
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch (e2) { alert("Copie impossible, voici la commande :\n\n" + text); }
+    document.body.removeChild(ta);
+  }
+  if (btn) {
+    const original = btn.textContent;
+    btn.textContent = "Copié !";
+    setTimeout(() => { btn.textContent = original; }, 1500);
+  }
+}
+
 // Affiche un résultat d'API de façon lisible (clé: valeur, blocs de texte
 // multi-lignes séparés, listes à puces) au lieu d'un dump JSON brut.
 function formatResult(r) {
@@ -840,6 +876,27 @@ function openWebPreview() {
   frame.src = url;
 }
 $("#btn-web-open-preview").addEventListener("click", openWebPreview);
+$("#btn-copy-curl-url").addEventListener("click", (e) => {
+  const url = $("#web-url").value.trim();
+  if (!url) { alert("Indique d'abord une URL."); return; }
+  copyToClipboard(buildCurlCommand({ url }), e.currentTarget);
+});
+$("#btn-copy-curl-point").addEventListener("click", (e) => {
+  if (!webSelected) { alert("Choisis d'abord un point à tester (étape 2)."); return; }
+  const cmd = buildCurlCommand({
+    url: webSelected.url_template, method: webSelected.method, data: webSelected.data_template,
+  });
+  copyToClipboard(cmd, e.currentTarget);
+});
+$("#btn-copy-curl-sqli").addEventListener("click", (e) => {
+  const url = $("#sqli-url").value.trim();
+  if (!url) { alert("Indique d'abord une URL (ci-dessus)."); return; }
+  const cmd = buildCurlCommand({
+    url, method: $("#sqli-method").value, data: $("#sqli-data").value || null,
+    cookie: $("#sqli-cookie").value || null,
+  });
+  copyToClipboard(cmd, e.currentTarget);
+});
 $("#btn-web-open-tab").addEventListener("click", () => {
   const url = $("#web-url").value.trim();
   if (!url) { alert("Indique d'abord une URL."); return; }
