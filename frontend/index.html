@@ -30,52 +30,64 @@
     </div>
   </div>
 
-  <div class="ob-screen" id="ob-new-single">
+  <div class="ob-screen" id="ob-screen-ctf">
+    <div class="ob-center">
+      <div class="ob-title">Quel CTF ?</div>
+      <div class="tile-grid" id="ob-ctf-tiles"></div>
+      <div id="ob-ctf-new-row" style="display:none; margin-top:14px">
+        <input type="text" id="ob-new-ctf" placeholder="nom du nouveau CTF" autocomplete="off">
+        <div class="tile-grid cols-2" style="margin-top:14px">
+          <button type="button" id="ob-btn-ctf-next" class="tile primary big">
+            <span class="tile-title">Suivant</span>
+            <span class="tile-sub">ou Entrée</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ob-screen" id="ob-new-category">
+    <div class="ob-center">
+      <div class="ob-title">C'est quel type de challenge ?</div>
+      <div class="tile-grid" id="ob-category-tiles"></div>
+    </div>
+  </div>
+
+  <div class="ob-screen" id="ob-new-file">
     <div class="ob-center ob-wide">
-      <div class="ob-title">Nouveau challenge</div>
-      <form id="ob-new-form" class="ob-form" novalidate>
-
-        <div class="ob-fieldset" id="ob-step-ctf">
-          <div class="step-flag"><span class="num">1</span><span class="txt">CTF</span></div>
-          <div class="tile-grid" id="ob-ctf-tiles"></div>
-          <div id="ob-ctf-new-row" style="display:none; margin-top:12px">
-            <input type="text" id="ob-new-ctf" placeholder="nom du nouveau CTF" autocomplete="off">
-            <button type="button" id="ob-btn-ctf-next" class="btn-link" style="margin-top:8px">Suivant (ou Entrée) →</button>
-          </div>
+      <div class="ob-title">Quel fichier ?</div>
+      <p class="muted" style="margin:0 0 10px">Entrée sans rien choisir = pas de fichier associé pour l'instant.</p>
+      <div class="downloads-picker">
+        <div class="downloads-header">
+          <span class="muted" id="ob-downloads-dir-label">Téléchargements récents</span>
+          <button type="button" id="ob-btn-refresh-downloads" class="btn-link">Actualiser</button>
         </div>
-
-        <div class="ob-fieldset" id="ob-step-category" style="display:none">
-          <div class="step-flag"><span class="num">2</span><span class="txt">Catégorie</span></div>
-          <div class="tile-grid" id="ob-category-tiles"></div>
-        </div>
-
-        <div class="ob-fieldset" id="ob-step-file" style="display:none">
-          <div class="step-flag"><span class="num">3</span><span class="txt">Fichier <span class="muted" style="font-weight:400">(optionnel)</span></span></div>
-          <div class="downloads-picker">
-            <div class="downloads-header">
-              <span class="muted" id="ob-downloads-dir-label">Téléchargements récents</span>
-              <button type="button" id="ob-btn-refresh-downloads" class="btn-link">Actualiser</button>
-            </div>
-            <ul id="ob-downloads-list" class="downloads-list"></ul>
-          </div>
-          <label class="upload-alt">ou dépose un/des fichier(s) qui ne sont pas dans tes téléchargements
-            <input type="file" id="ob-new-files" multiple>
-          </label>
-          <button type="button" id="ob-btn-file-next" class="btn-link" style="margin-top:8px">Suivant (ou Entrée) →</button>
-        </div>
-
-        <div class="ob-fieldset" id="ob-step-name" style="display:none">
-          <div class="step-flag"><span class="num">4</span><span class="txt">Nom du challenge</span></div>
-          <input type="text" id="ob-new-chall" placeholder="nom du challenge" autocomplete="off">
-          <p class="muted" id="ob-chall-name-hint" style="margin:6px 0 0"></p>
-        </div>
-
-        <button type="submit" id="ob-btn-create" class="tile primary big" style="display:none">
-          <span class="tile-title">Créer et continuer</span>
-          <span class="tile-sub">extraction + recon automatiques, puis direction la section</span>
+        <ul id="ob-downloads-list" class="downloads-list"></ul>
+      </div>
+      <label class="upload-alt">ou dépose un/des fichier(s) qui ne sont pas dans tes téléchargements
+        <input type="file" id="ob-new-files" multiple>
+      </label>
+      <div class="tile-grid cols-2" style="margin-top:14px">
+        <button type="button" id="ob-btn-file-next" class="tile primary big">
+          <span class="tile-title">Suivant</span>
+          <span class="tile-sub">ou Entrée</span>
         </button>
-        <pre id="ob-create-output" class="output"></pre>
-      </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="ob-screen" id="ob-screen-chall">
+    <div class="ob-center">
+      <div class="ob-title">Nom du challenge ?</div>
+      <p class="muted" id="ob-chall-name-hint" style="margin:0 0 14px"></p>
+      <input type="text" id="ob-new-chall" placeholder="nom du challenge" autocomplete="off">
+      <div class="tile-grid cols-2" style="margin-top:14px">
+        <button type="button" id="ob-btn-create" class="tile primary big">
+          <span class="tile-title">Créer et continuer</span>
+          <span class="tile-sub">extraction + recon automatiques, puis direction la section -- ou Entrée</span>
+        </button>
+      </div>
+      <pre id="ob-create-output" class="output"></pre>
     </div>
   </div>
 

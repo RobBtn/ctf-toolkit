@@ -448,9 +448,9 @@ body.onboarding-active #onboarding {
 .ob-chall-tile-solved { color: var(--ok) !important; }
 .ob-center { max-width: 980px; }
 .ob-center.ob-wide { max-width: 680px; }
-#ob-category-tiles { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-#ob-category-tiles button.tile { min-height: 90px; justify-content: flex-end; }
-#ob-category-tiles .tile-title { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
+#ob-category-tiles, #ob-ctf-tiles { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+#ob-category-tiles button.tile, #ob-ctf-tiles button.tile { min-height: 120px; justify-content: flex-end; }
+#ob-category-tiles .tile-title, #ob-ctf-tiles .tile-title { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
 #ob-category-tiles button.tile.selected,
 #ob-ctf-tiles button.tile.selected {
   background: var(--accent-2); border-color: var(--ink);
@@ -474,24 +474,14 @@ body.onboarding-active #onboarding {
 #ob-ctf-tiles button.tile.tile-add .tile-title { color: var(--accent-2); font-size: 22px; }
 #ob-ctf-tiles button.tile.tile-add:hover { border-color: var(--accent-2); background: var(--accent-2-soft); }
 
-/* ── Formulaire "nouveau challenge" en un seul écran : tout est visible et
-   modifiable dans n'importe quel ordre, Entrée dans un champ texte valide
-   le formulaire comme n'importe quel formulaire web classique -- pas
-   d'étapes forcées qui n'ont de sens que dans un seul sens. ───────────── */
-.ob-form { display: flex; flex-direction: column; gap: 28px; }
-.ob-fieldset input[type=text] { font-size: 15px; padding: 12px 14px; }
-#ob-new-form .step-flag { margin-bottom: 10px; }
 #ob-chall-name-hint:empty { display: none; }
-.ob-fieldset { animation: ob-step-in .3s var(--ease) both; }
-@keyframes ob-step-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .ob-fieldset { animation: none; } }
 .ob-back { backdrop-filter: blur(6px); }
 .downloads-picker { border-radius: var(--radius); }
 #ob-start-tiles { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; }
 #ob-start-tiles button.tile { min-height: 150px; justify-content: flex-end; padding: 24px 26px; }
 #ob-start-tiles .tile-title { font-size: 24px; letter-spacing: -0.03em; }
 #ob-start-tiles .tile-sub { font-size: 13.5px; }
-#ob-category-tiles button.tile, #ob-start-tiles button.tile { justify-content: flex-start; }
+#ob-category-tiles button.tile, #ob-start-tiles button.tile, #ob-ctf-tiles button.tile { justify-content: flex-start; }
 
 /* ── Touches de couleur par catégorie : chaque onglet garde sa propre
    encre d'accent une fois actif, pour qu'on reconnaisse la section d'un

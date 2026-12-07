@@ -316,19 +316,13 @@ async function offerContinueTile() {
   } catch (e) { /* pas de challenge actif */ }
 }
 
-// Assistant "nouveau challenge" sur UNE SEULE page (pas d'écrans séparés
-// qui s'enchaînent de force), mais les étapes s'affichent progressivement
-// une par une à mesure qu'on avance -- CTF, puis catégorie, puis fichier,
-// puis nom -- plutôt que tout montrer en vrac dès le départ. Une étape déjà
-// révélée reste visible et modifiable : on peut toujours remonter corriger
-// un champ précédent sans rien perdre. Le nom du challenge est RÉELLEMENT
-// écrit dans son champ dès qu'un fichier est choisi (pas un défaut
-// silencieux appliqué à la volée), avec un indice qui dit d'où il vient.
-function obRevealStep(id) { $(`#${id}`).style.display = ""; }
-
-// CTF existants proposés en tuiles cliquables (pas de ressaisie à chaque
-// fois) + une tuile "+" distincte (pointillés) pour en taper un nouveau --
-// cliquer un CTF existant sélectionne et avance direct, comme la catégorie.
+// Assistant "nouveau challenge" en 4 écrans bien séparés (CTF -> catégorie
+// -> fichier -> nom), chacun sa propre page -- demandé explicitement, après
+// une version précédente tout-sur-une-page jugée moins claire. Entrée
+// valide chaque étape au clavier. Les CTF existants se choisissent en
+// tuiles cliquables (pas de ressaisie), avec une tuile "+" à part pour en
+// démarrer un nouveau. Le nom du challenge est écrit dans son champ dès
+// qu'un fichier est choisi (pas un défaut silencieux appliqué à la volée).
 function showCtfNewRow(focus) {
   $$("#ob-ctf-tiles .tile").forEach(x => x.classList.remove("selected"));
   $("#ob-ctf-new-row").style.display = "";
@@ -341,28 +335,25 @@ $("#ob-btn-new").addEventListener("click", async () => {
   $("#ob-new-ctf").value = "";
   $("#ob-new-chall").value = "";
   $("#ob-chall-name-hint").textContent = "";
-  ["ob-step-category", "ob-step-file", "ob-step-name", "ob-btn-create"].forEach(id => { $(`#${id}`).style.display = "none"; });
   $("#ob-ctf-new-row").style.display = "none";
   $("#ob-category-tiles").innerHTML = OB_CATEGORIES.map(c => `
-    <button type="button" class="tile ob-pick-category" data-key="${c.key}">
+    <button type="button" class="tile big ob-pick-category" data-key="${c.key}">
       <span class="tile-title">${c.label}</span>
       <span class="tile-sub">${c.sub}</span>
     </button>`).join("");
-  $$(".ob-pick-category").forEach(b => b.addEventListener("click", () => {
+  $$(".ob-pick-category").forEach(b => b.addEventListener("click", async () => {
     wizard.category = b.dataset.key;
-    $$(".ob-pick-category").forEach(x => x.classList.toggle("selected", x === b));
-    obRevealStep("ob-step-file");
+    await loadObDownloads();
+    obGo("ob-new-file");
   }));
 
   let ctfs = [];
   try { ctfs = await API.get("/api/ctfs"); } catch (e) { /* liste vide, tant pis */ }
   $("#ob-ctf-tiles").innerHTML = ctfs.map(c => `
-      <button type="button" class="tile ob-pick-ctf" data-v="${escapeHtml(c)}"><span class="tile-title">${escapeHtml(c)}</span></button>`
-    ).join("") + `<button type="button" class="tile tile-add" id="ob-btn-ctf-add"><span class="tile-title">+ Nouveau CTF</span></button>`;
+      <button type="button" class="tile big ob-pick-ctf" data-v="${escapeHtml(c)}"><span class="tile-title">${escapeHtml(c)}</span></button>`
+    ).join("") + `<button type="button" class="tile big tile-add" id="ob-btn-ctf-add"><span class="tile-title">+ Nouveau CTF</span></button>`;
   $$(".ob-pick-ctf").forEach(b => b.addEventListener("click", () => {
     $("#ob-new-ctf").value = b.dataset.v;
-    $("#ob-ctf-new-row").style.display = "none";
-    $$("#ob-ctf-tiles .tile").forEach(x => x.classList.toggle("selected", x === b));
     obCtfNext();
   }));
   $("#ob-btn-ctf-add").addEventListener("click", () => showCtfNewRow(true));
@@ -372,30 +363,15 @@ $("#ob-btn-new").addEventListener("click", async () => {
     const sugg = await API.get("/api/ctfs/suggestions");
     $("#ob-new-ctf").value = sugg.last_ctf || "";
   } catch (e) { /* champ vide, tant pis */ }
-  await loadObDownloads();
-  obGo("ob-new-single");
+  obGo("ob-screen-ctf");
 });
 
 function obCtfNext() {
   if (!$("#ob-new-ctf").value.trim()) { alert("Donne un nom de CTF."); return; }
-  obRevealStep("ob-step-category");
-  $("#ob-step-category").scrollIntoView({ behavior: "smooth", block: "center" });
+  obGo("ob-new-category");
 }
 $("#ob-btn-ctf-next").addEventListener("click", obCtfNext);
 $("#ob-new-ctf").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); obCtfNext(); } });
-
-function obFileNext() {
-  obRevealStep("ob-step-name");
-  obRevealStep("ob-btn-create");
-  updateDefaultChallName();
-  $("#ob-new-chall").focus();
-  $("#ob-new-chall").select();
-  $("#ob-step-name").scrollIntoView({ behavior: "smooth", block: "center" });
-}
-$("#ob-btn-file-next").addEventListener("click", obFileNext);
-$("#ob-step-file").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); obFileNext(); }
-});
 
 // Dès qu'un nom est choisi, il est écrit en clair dans le champ -- sauf si
 // l'utilisateur a déjà tapé le sien à la main, pour ne pas lui écraser.
@@ -408,7 +384,7 @@ function updateDefaultChallName() {
   $("#ob-chall-name-hint").textContent = picked ? `repris du fichier "${picked}" -- modifiable` : "";
 }
 $("#ob-new-chall").addEventListener("input", () => { wizard.challNameTouched = true; });
-$("#ob-new-chall").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#ob-new-form").requestSubmit(); } });
+$("#ob-new-chall").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#ob-btn-create").click(); } });
 
 function renderObDownloadsList(dir, files) {
   $("#ob-downloads-dir-label").textContent = `Récents dans ${dir}`;
@@ -425,7 +401,6 @@ function renderObDownloadsList(dir, files) {
   el.querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener("change", () => {
     if (cb.checked) wizard.selectedDownloads.add(cb.value);
     else wizard.selectedDownloads.delete(cb.value);
-    updateDefaultChallName();
   }));
 }
 async function loadObDownloads() {
@@ -435,14 +410,25 @@ async function loadObDownloads() {
   renderObDownloadsList(downloads.dir, downloads.files);
 }
 $("#ob-btn-refresh-downloads").addEventListener("click", loadObDownloads);
-$("#ob-new-files").addEventListener("change", updateDefaultChallName);
 
-$("#ob-new-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
+// Entrée sans rien avoir coché/déposé = pas de fichier associé, mais
+// l'étape avance quand même (ce n'est pas bloquant).
+function obFileNext() {
+  updateDefaultChallName();
+  obGo("ob-screen-chall");
+  $("#ob-new-chall").focus();
+  $("#ob-new-chall").select();
+}
+$("#ob-btn-file-next").addEventListener("click", obFileNext);
+$("#ob-new-file").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); obFileNext(); }
+});
+
+$("#ob-btn-create").addEventListener("click", async () => {
   const ctf = $("#ob-new-ctf").value.trim();
   const cat = wizard.category;
   const chall = $("#ob-new-chall").value.trim();
-  if (!ctf) { alert("Donne un nom de CTF."); $("#ob-new-ctf").focus(); return; }
+  if (!ctf) { alert("Donne un nom de CTF."); return; }
   if (!cat) { alert("Choisis une catégorie."); return; }
   if (!chall) { alert("Donne un nom de challenge."); $("#ob-new-chall").focus(); return; }
   const manualFiles = $("#ob-new-files").files;
