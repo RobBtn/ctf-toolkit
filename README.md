@@ -96,7 +96,7 @@ Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
    La palette couleurs permet de jouer avec luminosité/contraste/inversion/
    niveaux de gris/canal en prévisualisation instantanée, puis de sauver le
    résultat dans `loot/`.
-3. **Forensics** : carving (foremost/scalpel), stats pcap (tshark),
+3. **Forensics** : carving (foremost), stats pcap (tshark),
    extraction d'objets HTTP, volatility3.
 4. **Crypto** : décodages multiples (base64/hex/base32/rot13/césar/binaire),
    XOR brute-force, analyse de fréquence, identification + cassage de hash
@@ -108,8 +108,14 @@ Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
      deux `(e, c)` pour le même message), **batch GCD** (plusieurs `n`, un
      facteur premier partagé), **Håstad/broadcast** (même message, petit `e`,
      `n` différents via CRT + racine entière), **`e` petit sans padding**.
-5. **Web** : recon (headers/whatweb), fuzzing (ffuf/gobuster/feroxbuster +
-   wordlists SecLists), sqlmap, nuclei, hydra (dictionnaire).
+5. **Web** : une colonne d'outils à gauche (analyser la page, en-têtes/
+   cookies/auth, injections, XSS stockée, JWT, bot-catcher, recon/fuzzing/
+   sqlmap/hydra/nuclei avancés, attaque automatique) et, à droite, un
+   sélecteur du point visé (URL / paramètre / cookie / en-tête) suivi d'un
+   flux en direct de ce qui part vraiment sur le réseau — aucune étape
+   n'est imposée, clique directement l'outil qu'il te faut. sqlmap/hydra/
+   ffuf/gobuster/feroxbuster/nuclei acceptent en plus un champ d'arguments
+   libres (comme en ligne de commande) pour tout paramètre non pré-rempli.
    - **🔗 Lier Caido** : un clic lance Caido s'il n'est pas ouvert (lit son
      adresse d'écoute directement dans sa base de config locale, donc
      toujours exacte). Caido a besoin qu'un projet soit ouvert dans sa
@@ -149,7 +155,11 @@ Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
      compilée en PIE : utilise d'abord **📡 Calculer la base libc depuis la
      fuite** (ex: via `puts(puts@got)`) pour obtenir la vraie base avant de
      générer la chaîne — sinon elle pointera dans le vide.
-8. Chaque action non triviale menée depuis l'outil sur un challenge (rev,
+8. **OSINT** : recherche de flag dans tous les fichiers du challenge,
+   extraction GPS EXIF → lien carte, liens de recherche d'image inversée
+   (Google Lens/Yandex/TinEye), hachages, résolution DNS complète d'un
+   domaine (A/AAAA/MX/TXT/NS/CNAME/SOA).
+9. Chaque action non triviale menée depuis l'outil sur un challenge (rev,
    stego, forensics, osint...) est journalisée automatiquement dans
    `journal.md`, affiché dans le Dashboard — utile en y revenant plus tard.
 
@@ -171,9 +181,10 @@ Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
       libc système — voir ci-dessus) ;
 - [x] historique des actions par challenge (**journal.md** rempli
       automatiquement par un middleware, affiché dans le Dashboard) ;
+- [x] osint : recherche d'image inversée, extraction GPS EXIF → carte,
+      résolution DNS complète d'un domaine ;
 - [ ] rev : pont Ghidra/radare2 scripté (auto-décompilation + recherche de
       patterns connus) ;
-- [ ] osint : recherche d'image inversée, extraction GPS EXIF → carte ;
 - [ ] pwn : assistant format-string (offset %n$p, lecture/écriture arbitraire) ;
 - [ ] mode "équipe" (plusieurs postes partageant un même CTF_DIR).
 

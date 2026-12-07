@@ -20,6 +20,10 @@ PACMAN_PKGS=(
   ruby
   nmap
   sox soundtouch
+  # Les solve.py générés ont pour shebang #!/usr/bin/env python3 (système,
+  # pas backend/.venv) -- sans ça ils échouent à l'exécution directe sur
+  # une machine neuve malgré l'install ci-dessous dans le venv.
+  python-pwntools python-pycryptodome python-gmpy2 python-sympy python-requests
 )
 
 say "Installation des paquets pacman…"
