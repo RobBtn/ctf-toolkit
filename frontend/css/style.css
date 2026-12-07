@@ -620,6 +620,14 @@ body.onboarding-active #onboarding {
 .audio-advanced[open] summary::before { content: "▾ "; color: var(--accent); }
 .audio-advanced .button-row { margin-top: 12px; }
 .audio-advanced input[type=range] { flex: 1; min-width: 140px; accent-color: var(--accent); }
+
+/* Partout ailleurs (ex: palette couleurs en Stego), les sliders/checkboxes
+   natifs ressortaient en bleu système par défaut -- détonnant au milieu du
+   thème rose/jaune appliqué partout ailleurs. accent-color seul suffit ici
+   (pas de reset complet) : garde le comportement natif (accessible, clavier
+   compris) tout en recolorant. */
+input[type=range] { accent-color: var(--accent); }
+input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .audio-slider-out {
   font-family: var(--font-mono); font-size: 13px; color: var(--accent-2); min-width: 48px; text-align: right;
 }
