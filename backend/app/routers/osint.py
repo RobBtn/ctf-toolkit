@@ -19,6 +19,15 @@ router = APIRouter(prefix="/api/osint", tags=["osint"])
 FLAG_RE = re.compile(r"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,160}\}")
 
 
+def _looks_like_flag(m: str) -> bool:
+    """Le motif générique matche aussi du code/CSS embarqué dans un fichier
+    (ex: style{color:red;background:blue}) -- un point-virgule n'apparaît
+    essentiellement jamais dans un vrai flag, donc ça filtre ce faux positif
+    sans restreindre les préfixes de flag légitimes (même filtre que
+    web_tools._looks_like_flag, dupliqué ici pour la même raison)."""
+    return ";" not in m
+
+
 def _resolve(ctf, cat, chall, relpath):
     try:
         return core.resolve_in_challenge(ctf, cat, chall, "files", relpath)
@@ -113,6 +122,8 @@ def grep_flags(ctf: str, cat: str, chall: str, pattern: str | None = None):
             if not r.ok:
                 continue
             found = custom_re.findall(r.stdout)
+            if not pattern:
+                found = [m for m in found if _looks_like_flag(m)]
             if found:
                 hits.append({"file": str(f.relative_to(d)), "matches": list(dict.fromkeys(found))[:20]})
     return {"hits": hits}
