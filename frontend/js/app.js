@@ -662,10 +662,29 @@ function showGallery(el, paths, kind) {
     const url = fileUrl(subdir, rel);
     const media = kind === "audio"
       ? `<audio controls src="${url}"></audio>`
-      : `<img src="${url}" loading="lazy">`;
+      : `<img src="${url}" loading="lazy" title="Cliquer pour agrandir">`;
     return `<figure>${media}<figcaption>${p.split("/").pop()}</figcaption></figure>`;
   }).join("");
+  if (kind !== "audio") {
+    el.querySelectorAll("img").forEach(img => img.addEventListener("click", () => openLightbox(img.src, img.alt)));
+  }
 }
+
+// ── Visionneuse plein écran (images de galerie : spectrogramme, bitplanes, canaux...) ──
+function openLightbox(url, alt) {
+  $("#lightbox-img").src = url;
+  $("#lightbox-img").alt = alt || "";
+  $("#lightbox-overlay").style.display = "flex";
+}
+function closeLightbox() {
+  $("#lightbox-overlay").style.display = "none";
+  $("#lightbox-img").src = "";
+}
+$("#lightbox-overlay").addEventListener("click", (e) => { if (e.target.id !== "lightbox-img") closeLightbox(); });
+$("#lightbox-close").addEventListener("click", closeLightbox);
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("#lightbox-overlay").style.display !== "none") closeLightbox();
+});
 
 // ── Palette couleurs ─────────────────────────────────────────────────
 function setColorPreviewSrc(relpath) {

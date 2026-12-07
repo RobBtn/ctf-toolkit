@@ -322,8 +322,25 @@ button.tile.big .tile-title { font-size: 19px; font-weight: 800; }
 
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; margin-top: 14px; }
 .gallery img, .gallery audio { width: 100%; border: 2px solid var(--border); border-radius: var(--radius-sm); background: #000; }
+.gallery img { cursor: zoom-in; }
 .gallery figure { margin: 0; }
 .gallery figcaption { font-size: 10.5px; color: var(--muted); text-align: center; word-break: break-all; margin-top: 4px; }
+
+/* Visionneuse plein écran -- clic sur une image de galerie (ex: spectrogramme) pour l'ouvrir en grand, sans quitter l'appli */
+.lightbox-overlay {
+  position: fixed; inset: 0; z-index: 1000; background: rgba(5, 5, 7, 0.92);
+  display: flex; align-items: center; justify-content: center; padding: 40px; cursor: zoom-out;
+}
+.lightbox-img {
+  max-width: 100%; max-height: 100%; object-fit: contain;
+  border: 2px solid var(--border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-hard);
+  cursor: default;
+}
+.lightbox-close {
+  position: fixed; top: 18px; right: 22px; background: var(--bg-card); border: 2px solid var(--border);
+  color: var(--text); font-size: 18px; width: 40px; height: 40px; border-radius: 999px; cursor: pointer;
+}
+.lightbox-close:hover { background: var(--bg-input-hover); }
 
 .color-lab { display: flex; gap: 24px; flex-wrap: wrap; }
 .color-lab img#color-preview { max-width: 360px; max-height: 360px; border: 2px solid var(--border); border-radius: var(--radius-sm); background: #000; }
