@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import tempfile
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -434,24 +435,38 @@ AUDIO_RESHAPE_MODES = {
     "tempo": "vitesse seule -- hauteur conservée",
     "pitch": "hauteur seule -- vitesse conservée",
     "reverse": "lu à l'envers -- un message caché est parfois enregistré à rebours",
+    "bpm": "cale le tempo sur un BPM cible (détecte le BPM d'origine tout seul)",
 }
+
+
+def _ensure_wav_pcm16(src: Path, scans: Path) -> Path:
+    """soundstretch ne lit que du WAV -- convertit via ffmpeg si besoin,
+    comme pour audio-channels/wav-lsb-extract."""
+    if src.suffix.lower() == ".wav":
+        return src
+    wav_src = scans / f"{src.stem}_pcm16.wav"
+    r = run_cmd(["ffmpeg", "-nostdin", "-y", "-i", str(src), "-sample_fmt", "s16", str(wav_src)], timeout=60)
+    if not r.ok or not wav_src.exists():
+        raise HTTPException(400, f"conversion ffmpeg échouée: {r.stderr[:500]}")
+    return wav_src
 
 
 @router.post("/{ctf}/{cat}/{chall}/audio-reshape")
 def audio_reshape(ctf: str, cat: str, chall: str, relpath: str, mode: str, value: float = 0.0, subdir: str = "files"):
-    """Ralentir/accélérer, changer la hauteur, ou inverser le sens de lecture
-    d'un son sans passer par Audacity -- techniques courantes en CTF stego
-    pour rendre intelligible un message caché par un changement de
-    vitesse/hauteur, ou enregistré à l'envers. speed/tempo : facteur (0.5 =
-    deux fois plus lent, 2 = deux fois plus vite) ; pitch : décalage en
-    demi-tons (positif = plus aigu, négatif = plus grave) ; reverse :
-    value ignorée. subdir permet d'enchaîner les filtres (ex: appliquer
-    "inverser" sur un résultat déjà produit dans scans/, pas seulement sur
-    le fichier d'origine dans files/)."""
+    """Ralentir/accélérer, changer la hauteur, caler sur un BPM cible, ou
+    inverser le sens de lecture d'un son sans passer par Audacity --
+    techniques courantes en CTF stego pour rendre intelligible un message
+    caché par un changement de vitesse/hauteur, ou enregistré à l'envers.
+    speed/tempo : facteur (0.5 = deux fois plus lent, 2 = deux fois plus
+    vite) ; pitch : décalage en demi-tons (positif = plus aigu, négatif =
+    plus grave) ; bpm : BPM cible, le BPM d'origine est détecté tout seul ;
+    reverse : value ignorée. speed/tempo/pitch/bpm passent par SoundTouch
+    (soundstretch), de meilleure qualité que sox pour ça -- reverse reste
+    sur sox, qui n'a pas d'équivalent. subdir permet d'enchaîner les
+    filtres (ex: appliquer "inverser" sur un résultat déjà produit dans
+    scans/, pas seulement sur le fichier d'origine dans files/)."""
     if mode not in AUDIO_RESHAPE_MODES:
         raise HTTPException(400, f"mode invalide, utilise: {', '.join(AUDIO_RESHAPE_MODES)}")
-    if not tool_available("sox"):
-        raise HTTPException(400, "sox n'est pas installé -- lance scripts/setup.sh")
     try:
         src = core.resolve_in_challenge(ctf, cat, chall, subdir, relpath)
     except ValueError as e:
@@ -462,31 +477,77 @@ def audio_reshape(ctf: str, cat: str, chall: str, relpath: str, mode: str, value
     scans.mkdir(exist_ok=True)
 
     if mode == "reverse":
-        effect = ["reverse"]
-        tag = "reversed"
+        if not tool_available("sox"):
+            raise HTTPException(400, "sox n'est pas installé -- lance scripts/setup.sh")
+        dest = scans / f"{src.stem}.reversed.wav"
+        r = run_cmd(["sox", "-G", str(src), str(dest), "reverse"], timeout=60)
+        if not r.ok or not dest.exists():
+            raise HTTPException(400, f"échec sox: {r.stderr[:500]}")
+        return {"file": f"scans/{dest.name}", "mode": mode, "value": value}
+
+    if not tool_available("soundstretch"):
+        raise HTTPException(400, "soundstretch n'est pas installé (paquet soundtouch) -- lance scripts/setup.sh")
+    wav_src = _ensure_wav_pcm16(src, scans)
+
+    if mode == "bpm":
+        if not (40 <= value <= 300):
+            raise HTTPException(400, "BPM cible entre 40 et 300")
+        args = [f"-bpm={value:g}"]
+        tag = f"bpm{value:g}"
     elif mode == "pitch":
         if not (-48 <= value <= 48):
             raise HTTPException(400, "hauteur limitée à ±48 demi-tons")
-        effect = ["pitch", str(int(round(value * 100)))]
+        args = [f"-pitch={value:g}"]
         tag = f"pitch{value:+g}st"
     else:
         if not (0.1 <= value <= 4.0):
             raise HTTPException(400, "facteur de vitesse entre 0.1 et 4.0")
-        # "-s" (profil voix) au lieu des réglages génériques de l'algorithme
-        # WSOLA : nettement moins de crachotements/coupures au ralenti sur un
-        # enregistrement parlé, qui est le cas d'usage visé ici.
-        effect = [mode, "-s", str(value)] if mode == "tempo" else [mode, str(value)]
+        percent = (value - 1) * 100
+        # -speech : optimisé parole plutôt que musique -- le cas d'usage visé
+        # ici est un message vocal déformé, pas un morceau ; nettement moins
+        # de crachotements/coupures qu'avec un réglage générique.
+        if mode == "tempo":
+            args = [f"-tempo={percent:g}", "-speech"]
+        else:
+            args = [f"-rate={percent:g}"]
         tag = f"{mode}{value:g}x"
 
     dest = scans / f"{src.stem}.{tag}.wav"
-    # -G (guard) : passe par un fichier intermédiaire pour renormaliser si
-    # l'effet fait dépasser l'amplitude max -- sans ça, tempo/pitch peuvent
-    # saturer (clipping) sur certains passages, perçu comme un son qui
-    # "coupe"/se déforme au lieu d'un simple ralentissement propre.
-    r = run_cmd(["sox", "-G", str(src), str(dest)] + effect, timeout=60)
+    r = run_cmd(["soundstretch", str(wav_src), str(dest)] + args, timeout=60)
     if not r.ok or not dest.exists():
-        raise HTTPException(400, f"échec sox: {r.stderr[:500]}")
-    return {"file": f"scans/{dest.name}", "mode": mode, "value": value}
+        raise HTTPException(400, f"échec soundstretch: {r.stderr[:500] or r.stdout[-500:]}")
+    detected_bpm = None
+    if mode == "bpm":
+        # soundstretch écrit tout sur stderr, pas stdout.
+        m = re.search(r"Detected BPM rate\s+([\d.]+)", r.stderr)
+        if m:
+            detected_bpm = float(m.group(1))
+    return {"file": f"scans/{dest.name}", "mode": mode, "value": value, "detected_bpm": detected_bpm}
+
+
+@router.post("/{ctf}/{cat}/{chall}/audio-bpm-detect")
+def audio_bpm_detect(ctf: str, cat: str, chall: str, relpath: str):
+    """Détecte le BPM d'un fichier audio sans rien modifier (soundstretch
+    -bpm sans cible), pour afficher une valeur de départ avant de choisir
+    un BPM cible."""
+    if not tool_available("soundstretch"):
+        raise HTTPException(400, "soundstretch n'est pas installé (paquet soundtouch) -- lance scripts/setup.sh")
+    src = _resolve(ctf, cat, chall, relpath)
+    if not src.exists():
+        raise HTTPException(404, "fichier introuvable")
+    scans = core.challenge_dir(ctf, cat, chall) / "scans"
+    scans.mkdir(exist_ok=True)
+    wav_src = _ensure_wav_pcm16(src, scans)
+    with tempfile.TemporaryDirectory() as tmp:
+        throwaway = Path(tmp) / "discard.wav"
+        r = run_cmd(["soundstretch", str(wav_src), str(throwaway), "-bpm"], timeout=60)
+    if not r.ok:
+        raise HTTPException(400, f"échec soundstretch: {r.stderr[:500] or r.stdout[-500:]}")
+    m = re.search(r"Detected BPM rate\s+([\d.]+)", r.stderr)
+    if not m:
+        return {"bpm": None, "verdict": "BPM non détectable (pas assez de rythme marqué dans ce fichier)."}
+    bpm = float(m.group(1))
+    return {"bpm": bpm, "verdict": f"BPM détecté : {bpm:g}"}
 
 
 @router.post("/{ctf}/{cat}/{chall}/lsb-quick")

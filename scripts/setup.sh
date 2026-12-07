@@ -19,6 +19,7 @@ PACMAN_PKGS=(
   unzip p7zip unrar
   ruby
   nmap
+  sox soundtouch
 )
 
 say "Installation des paquets pacman…"

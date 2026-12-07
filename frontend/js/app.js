@@ -748,10 +748,12 @@ function loadAudioWorkbenchFile(relpath) {
   renderAudioChain();
   $("#audio-result-panel").style.display = "none";
   $("#audio-reshape-output").textContent = "";
+  $("#audio-bpm-detected").textContent = "BPM non détecté pour l'instant.";
+  $("#audio-bpm-target").value = "";
   audioOrigPlayer.load(relpath ? fileUrl("files", relpath) : null);
 }
 
-const AUDIO_MODE_LABEL = { tempo: v => `Vitesse ×${v}`, pitch: v => `Hauteur ${v > 0 ? "+" : ""}${v}dt`, speed: v => `Bande ×${v}`, reverse: () => "Inverser" };
+const AUDIO_MODE_LABEL = { tempo: v => `Vitesse ×${v}`, pitch: v => `Hauteur ${v > 0 ? "+" : ""}${v}dt`, speed: v => `Bande ×${v}`, reverse: () => "Inverser", bpm: v => `BPM → ${v}` };
 function audioStepLabel(step) { return (AUDIO_MODE_LABEL[step.mode] || (v => step.mode))(step.value); }
 
 function renderAudioChain() {
@@ -823,6 +825,25 @@ $("#audio-reshape-value").addEventListener("input", () => {
 updateAudioRangeForMode();
 $("#btn-audio-reshape").addEventListener("click", () => {
   audioChain.push({ mode: $("#audio-reshape-mode").value, value: parseFloat($("#audio-reshape-value").value) });
+  runAudioChain();
+});
+
+$("#btn-audio-bpm-detect").addEventListener("click", async () => {
+  if (!audioWorkbenchRelpath) { alert("Choisis d'abord un fichier audio."); return; }
+  if (!requireChallenge()) return;
+  const base = `/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`;
+  const label = $("#audio-bpm-detected");
+  label.textContent = "Détection en cours…";
+  try {
+    const r = await API.post(`${base}/audio-bpm-detect`, null, { relpath: audioWorkbenchRelpath });
+    label.textContent = r.verdict;
+    if (r.bpm && !$("#audio-bpm-target").value) $("#audio-bpm-target").value = r.bpm;
+  } catch (e) { label.textContent = "Erreur: " + e.message; }
+});
+$("#btn-audio-bpm-apply").addEventListener("click", () => {
+  const target = parseFloat($("#audio-bpm-target").value);
+  if (!target || target < 40 || target > 300) { alert("Donne un BPM cible entre 40 et 300."); return; }
+  audioChain.push({ mode: "bpm", value: target });
   runAudioChain();
 });
 

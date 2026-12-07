@@ -289,6 +289,20 @@
               </button>
             </div>
 
+            <div class="audio-bpm-box">
+              <div class="step-flag"><span class="num">♫</span><span class="txt">Caler le tempo sur un BPM précis</span></div>
+              <p class="muted" style="margin:0 0 10px">Plus fiable qu'un facteur approximatif pour retrouver un tempo rond (ex: un message ralenti depuis 140 vers 70 BPM) -- le BPM d'origine est détecté automatiquement, pas besoin de le connaître.</p>
+              <div class="button-row audio-bpm-row">
+                <button type="button" id="btn-audio-bpm-detect" class="tile" style="flex:0 0 auto">Détecter le BPM</button>
+                <span id="audio-bpm-detected" class="muted">BPM non détecté pour l'instant.</span>
+              </div>
+              <div class="button-row audio-bpm-row">
+                <label for="audio-bpm-target" class="muted" style="white-space:nowrap">BPM cible</label>
+                <input type="number" id="audio-bpm-target" min="40" max="300" step="1" placeholder="ex: 140">
+                <button type="button" id="btn-audio-bpm-apply" class="tile primary" style="flex:0 0 auto">Ajouter à la chaîne</button>
+              </div>
+            </div>
+
             <div class="audio-chain">
               <div class="audio-chain-header">
                 <span class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em">Chaîne d'effets (dans l'ordre, cliqués ci-dessus ou ajoutés ci-dessous)</span>

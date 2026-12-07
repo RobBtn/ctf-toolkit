@@ -555,6 +555,14 @@ body.onboarding-active #onboarding {
   font-family: var(--font-mono); font-size: 13px; color: var(--accent-2); min-width: 48px; text-align: right;
 }
 
+/* ── Calage sur un BPM cible : détection auto + cible, mis à part des
+   presets un-clic puisque ça demande une valeur (donc moins "un clic"),
+   mais pas noyé dans "réglage précis" puisque c'est le mode le plus fiable
+   pour un tempo rond, pas juste un réglage fin parmi d'autres. ────────── */
+.audio-bpm-box { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px; }
+.audio-bpm-row input[type=number] { width: 90px; flex: 0 0 auto; }
+#audio-bpm-detected { font-size: 12.5px; }
+
 /* ── Chaîne d'effets : combiner plusieurs filtres (ex: inverser PUIS
    ralentir) sans indirection -- chaque clic sur un preset ajoute un maillon,
    chaque maillon se retire d'un clic, la chaîne entière se recalcule
