@@ -1249,6 +1249,16 @@ POST|http://cible/generate.php|text=hello"></textarea>
     </div>
     <pre id="osint-output" class="output"></pre>
   </div>
+
+  <div class="card">
+    <h2>DNS d'un domaine</h2>
+    <p class="muted">A / AAAA / MX / TXT / NS / CNAME / SOA -- un sous-domaine oublié ou un TXT peut cacher un indice (whois n'est pas installé sur cette machine, ceci s'en passe).</p>
+    <div class="button-row">
+      <input type="text" id="osint-domain" placeholder="challenge01.root-me.org">
+      <button id="btn-osint-dns" class="tile primary" style="width:auto">Résoudre</button>
+    </div>
+    <pre id="osint-dns-output" class="output"></pre>
+  </div>
 </section>
 
 </main>

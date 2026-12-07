@@ -75,6 +75,25 @@ def hashes(ctf: str, cat: str, chall: str, relpath: str):
     }
 
 
+@router.post("/dns-lookup")
+def dns_lookup(domain: str):
+    """DNS complet d'un domaine (A/AAAA/MX/TXT/NS/CNAME) -- utile en OSINT :
+    un TXT ou un sous-domaine oublié cache parfois un indice ou le flag
+    directement. whois n'est pas installé ici, dig si."""
+    domain = domain.strip()
+    if not domain or any(c in domain for c in " ;|&$`\n"):
+        raise HTTPException(400, "domaine invalide")
+    if not tool_available("dig"):
+        raise HTTPException(409, "dig non installé")
+    records: dict[str, list[str]] = {}
+    for rtype in ("A", "AAAA", "MX", "TXT", "NS", "CNAME", "SOA"):
+        r = run_cmd(["dig", "+short", rtype, domain], timeout=10)
+        lines = [l for l in r.stdout.splitlines() if l.strip()]
+        if lines:
+            records[rtype] = lines
+    return {"domain": domain, "records": records}
+
+
 @router.post("/{ctf}/{cat}/{chall}/grep-flags")
 def grep_flags(ctf: str, cat: str, chall: str, pattern: str | None = None):
     """Cherche un motif flag (ou le motif fourni) dans tous les fichiers

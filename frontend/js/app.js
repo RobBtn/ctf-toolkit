@@ -2141,6 +2141,17 @@ $$("[data-osint]").forEach(btn => btn.addEventListener("click", async () => {
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 }));
 
+$("#btn-osint-dns")?.addEventListener("click", async () => {
+  const domain = $("#osint-domain").value.trim();
+  if (!domain) { alert("Indique un domaine (ex: challenge01.root-me.org)."); return; }
+  const out = $("#osint-dns-output");
+  out.textContent = "…";
+  try {
+    const r = await API.post("/api/osint/dns-lookup", null, { domain });
+    out.textContent = formatResult(r);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
 $("#btn-grep-flags").addEventListener("click", async () => {
   if (!requireChallenge()) return;
   const out = $("#grep-flags-output");
