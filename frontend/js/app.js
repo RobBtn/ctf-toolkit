@@ -1026,7 +1026,6 @@ $$("[data-forensics]").forEach(btn => btn.addEventListener("click", async () => 
     switch (btn.dataset.forensics) {
       case "binwalk": r = await API.post(`${base}/binwalk`, null, { relpath }); break;
       case "carve-foremost": r = await API.post(`${base}/carve`, null, { relpath, tool: "foremost" }); break;
-      case "carve-scalpel": r = await API.post(`${base}/carve`, null, { relpath, tool: "scalpel" }); break;
       case "pcap-stats": r = await API.post(`${base}/pcap-stats`, null, { relpath }); break;
       case "extract-http": r = await API.post(`${base}/extract-http-objects`, null, { relpath }); break;
       case "volatility": r = await API.post(`${base}/volatility`, null, { relpath, plugin: $("#vol-plugin").value }); break;

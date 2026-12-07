@@ -11,7 +11,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # ── 1. Paquets officiels (pacman) ───────────────────────────────────────
 PACMAN_PKGS=(
   python python-pip base-devel git
-  file exiftool binwalk foremost scalpel steghide zbar ffmpeg exiv2
+  file exiftool binwalk foremost steghide zbar ffmpeg exiv2
   wireshark-cli
   john hashcat openssl
   curl ffuf gobuster nikto hydra wfuzk

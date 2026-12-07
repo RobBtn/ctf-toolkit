@@ -26,17 +26,19 @@ def binwalk(ctf: str, cat: str, chall: str, relpath: str):
 
 @router.post("/{ctf}/{cat}/{chall}/carve")
 def carve(ctf: str, cat: str, chall: str, relpath: str, tool: str = "foremost"):
+    # scalpel n'existe plus ni dans les dépôts officiels ni sur AUR sous ce
+    # nom -- un seul outil de carving (foremost, bien maintenu) plutôt
+    # qu'un bouton qui échouera toujours faute de pouvoir l'installer.
+    if tool != "foremost":
+        raise HTTPException(400, "tool doit être foremost")
     src = _resolve(ctf, cat, chall, relpath)
+    if not tool_available("foremost"):
+        raise HTTPException(409, "foremost non installé -- `sudo pacman -S foremost` (ou relance scripts/setup.sh)")
     loot = core.challenge_dir(ctf, cat, chall) / "loot" / f"{src.stem}_carved"
-    if tool not in ("foremost", "scalpel"):
-        raise HTTPException(400, "tool doit être foremost ou scalpel")
     loot.mkdir(parents=True, exist_ok=True)
-    if tool == "foremost":
-        r = run_cmd(["foremost", "-i", str(src), "-o", str(loot)], timeout=120)
-    else:
-        r = run_cmd(["scalpel", str(src), "-o", str(loot)], timeout=120)
+    r = run_cmd(["foremost", "-i", str(src), "-o", str(loot)], timeout=120)
     found = sorted(p.name for p in loot.rglob("*") if p.is_file())
-    return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr, "found": found, "dir": str(loot)}
+    return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr, "error": r.error, "found": found, "dir": str(loot)}
 
 
 @router.post("/{ctf}/{cat}/{chall}/pcap-stats")
