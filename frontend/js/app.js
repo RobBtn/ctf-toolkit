@@ -550,6 +550,26 @@ function selectedStegoFile() { return $("#stego-file").value; }
 const STEGO_IMAGE_EXT = /\.(png|jpe?g|gif|bmp|webp|tiff?)$/i;
 const STEGO_AUDIO_EXT = /\.(wav|mp3|flac|ogg|m4a)$/i;
 
+// Un challenge renomme souvent le fichier (ex: image.png -> image.txt) pour
+// cacher son vrai type -- l'extension seule ment alors. On lit les premiers
+// octets pour corriger le classement même sans cliquer "Identifier" avant.
+async function sniffMagicType(url) {
+  try {
+    const r = await fetch(url, { headers: { Range: "bytes=0-15" } });
+    const buf = new Uint8Array(await r.arrayBuffer());
+    const hex = [...buf.slice(0, 12)].map(b => b.toString(16).padStart(2, "0")).join("");
+    if (hex.startsWith("89504e47")) return "image";               // PNG
+    if (hex.startsWith("ffd8ff")) return "image";                  // JPEG
+    if (hex.startsWith("474946383761") || hex.startsWith("474946383961")) return "image"; // GIF87a/89a
+    if (hex.startsWith("424d")) return "image";                    // BMP
+    if (hex.startsWith("52494646") && hex.slice(16, 24) === "57415645") return "audio";   // RIFF....WAVE
+    if (hex.startsWith("49443303") || hex.startsWith("fffb") || hex.startsWith("fff3")) return "audio"; // MP3
+    if (hex.startsWith("664c6143")) return "audio";                // FLAC
+    if (hex.startsWith("4f676753")) return "audio";                // OGG
+  } catch { /* pas grave -- on garde le classement par extension */ }
+  return null;
+}
+
 // N'affiche que le groupe d'actions qui s'applique au type du fichier
 // choisi -- une image n'a pas de "split stéréo audio" à proposer, et
 // inversement une interface audio ne montre aucun outil image (diff pixel,
@@ -562,13 +582,10 @@ const STEGO_AUDIO_EXT = /\.(wav|mp3|flac|ogg|m4a)$/i;
 // l'atelier audio se réinitialiserait (résultat affiché effacé, chaînage
 // perdu) alors que le fichier choisi par l'utilisateur n'a pas changé.
 let lastStegoFilePath;
-function updateStegoTiles() {
-  const path = selectedStegoFile();
-  const note = $("#stego-filetype-note");
-  let type = "other";
-  if (STEGO_IMAGE_EXT.test(path)) type = "image";
-  else if (STEGO_AUDIO_EXT.test(path)) type = "audio";
+let stegoSniffedType; // résultat du sniff par octets magiques pour le fichier courant
 
+function applyStegoType(path, type, loadAudio) {
+  const note = $("#stego-filetype-note");
   let hiddenGroups = 0;
   $$("[data-group]").forEach(el => {
     const group = el.dataset.group;
@@ -576,9 +593,6 @@ function updateStegoTiles() {
     el.style.display = show ? "" : "none";
     if (!show) hiddenGroups++;
   });
-
-  const changed = path !== lastStegoFilePath;
-  lastStegoFilePath = path;
 
   const preview = $("#stego-image-preview");
   if (type === "image" && path) {
@@ -591,10 +605,34 @@ function updateStegoTiles() {
     preview.style.display = "none";
   }
 
-  if (!path) { note.textContent = ""; if (changed) loadAudioWorkbenchFile(null); return; }
+  if (!path) { note.textContent = ""; if (loadAudio) loadAudioWorkbenchFile(null); return; }
   if (type === "other") note.textContent = `Fichier texte/binaire : les options image/audio sont masquées (${hiddenGroups} groupe(s)) -- utilise plutôt Identifier, binwalk, steghide/stegseek.`;
   else note.textContent = `Fichier ${type === "image" ? "image" : "audio"} détecté -- interface dédiée à ce type uniquement (${hiddenGroups} groupe(s) sans rapport masqué(s)).`;
-  if (changed) loadAudioWorkbenchFile(type === "audio" ? path : null);
+  if (loadAudio) loadAudioWorkbenchFile(type === "audio" ? path : null);
+}
+
+function updateStegoTiles() {
+  const path = selectedStegoFile();
+  let type = "other";
+  if (STEGO_IMAGE_EXT.test(path)) type = "image";
+  else if (STEGO_AUDIO_EXT.test(path)) type = "audio";
+
+  const changed = path !== lastStegoFilePath;
+  lastStegoFilePath = path;
+  if (changed) stegoSniffedType = undefined;
+  applyStegoType(path, type, changed);
+
+  // L'extension peut mentir (challenge qui renomme image.png en .txt) --
+  // on corrige dès que possible via les octets magiques, sans attendre un
+  // clic sur "Identifier".
+  if (type === "other" && path) {
+    sniffMagicType(fileUrl("files", path)).then(sniffed => {
+      if (sniffed && path === selectedStegoFile()) {
+        stegoSniffedType = sniffed;
+        applyStegoType(path, sniffed, true);
+      }
+    });
+  }
 }
 $("#stego-file").addEventListener("change", updateStegoTiles);
 
