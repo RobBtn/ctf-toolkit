@@ -472,11 +472,18 @@ def audio_reshape(ctf: str, cat: str, chall: str, relpath: str, mode: str, value
     else:
         if not (0.1 <= value <= 4.0):
             raise HTTPException(400, "facteur de vitesse entre 0.1 et 4.0")
-        effect = [mode, str(value)]
+        # "-s" (profil voix) au lieu des réglages génériques de l'algorithme
+        # WSOLA : nettement moins de crachotements/coupures au ralenti sur un
+        # enregistrement parlé, qui est le cas d'usage visé ici.
+        effect = [mode, "-s", str(value)] if mode == "tempo" else [mode, str(value)]
         tag = f"{mode}{value:g}x"
 
     dest = scans / f"{src.stem}.{tag}.wav"
-    r = run_cmd(["sox", str(src), str(dest)] + effect, timeout=60)
+    # -G (guard) : passe par un fichier intermédiaire pour renormaliser si
+    # l'effet fait dépasser l'amplitude max -- sans ça, tempo/pitch peuvent
+    # saturer (clipping) sur certains passages, perçu comme un son qui
+    # "coupe"/se déforme au lieu d'un simple ralentissement propre.
+    r = run_cmd(["sox", "-G", str(src), str(dest)] + effect, timeout=60)
     if not r.ok or not dest.exists():
         raise HTTPException(400, f"échec sox: {r.stderr[:500]}")
     return {"file": f"scans/{dest.name}", "mode": mode, "value": value}

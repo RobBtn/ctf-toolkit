@@ -316,20 +316,23 @@ async function offerContinueTile() {
   } catch (e) { /* pas de challenge actif */ }
 }
 
-// Assistant "nouveau challenge" en UN SEUL écran : CTF, catégorie, fichier
-// et nom sont tous visibles et modifiables dans n'importe quel ordre --
-// pas d'étapes forcées qui n'ont de sens que dans un seul sens. Le champ
-// "nom du challenge" est RÉELLEMENT écrit dès qu'un fichier est choisi
-// (pas juste un défaut silencieux appliqué à la volée), avec un indice
-// visible qui dit d'où vient ce nom -- aucun doute possible avant de
-// valider. Entrée dans n'importe quel champ texte soumet le formulaire,
-// comme un formulaire web classique.
+// Assistant "nouveau challenge" sur UNE SEULE page (pas d'écrans séparés
+// qui s'enchaînent de force), mais les étapes s'affichent progressivement
+// une par une à mesure qu'on avance -- CTF, puis catégorie, puis fichier,
+// puis nom -- plutôt que tout montrer en vrac dès le départ. Une étape déjà
+// révélée reste visible et modifiable : on peut toujours remonter corriger
+// un champ précédent sans rien perdre. Le nom du challenge est RÉELLEMENT
+// écrit dans son champ dès qu'un fichier est choisi (pas un défaut
+// silencieux appliqué à la volée), avec un indice qui dit d'où il vient.
+function obRevealStep(id) { $(`#${id}`).style.display = ""; }
+
 $("#ob-btn-new").addEventListener("click", async () => {
   wizard.category = "";
   wizard.challNameTouched = false;
   $("#ob-new-ctf").value = "";
   $("#ob-new-chall").value = "";
   $("#ob-chall-name-hint").textContent = "";
+  ["ob-step-category", "ob-step-file", "ob-step-name", "ob-btn-create"].forEach(id => { $(`#${id}`).style.display = "none"; });
   $("#ob-category-tiles").innerHTML = OB_CATEGORIES.map(c => `
     <button type="button" class="tile ob-pick-category" data-key="${c.key}">
       <span class="tile-title">${c.label}</span>
@@ -338,6 +341,7 @@ $("#ob-btn-new").addEventListener("click", async () => {
   $$(".ob-pick-category").forEach(b => b.addEventListener("click", () => {
     wizard.category = b.dataset.key;
     $$(".ob-pick-category").forEach(x => x.classList.toggle("selected", x === b));
+    obRevealStep("ob-step-file");
   }));
   try {
     const sugg = await API.get("/api/ctfs/suggestions");
@@ -347,6 +351,27 @@ $("#ob-btn-new").addEventListener("click", async () => {
   obGo("ob-new-single");
   $("#ob-new-ctf").focus();
   $("#ob-new-ctf").select();
+});
+
+function obCtfNext() {
+  if (!$("#ob-new-ctf").value.trim()) { alert("Donne un nom de CTF."); return; }
+  obRevealStep("ob-step-category");
+  $("#ob-step-category").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+$("#ob-btn-ctf-next").addEventListener("click", obCtfNext);
+$("#ob-new-ctf").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); obCtfNext(); } });
+
+function obFileNext() {
+  obRevealStep("ob-step-name");
+  obRevealStep("ob-btn-create");
+  updateDefaultChallName();
+  $("#ob-new-chall").focus();
+  $("#ob-new-chall").select();
+  $("#ob-step-name").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+$("#ob-btn-file-next").addEventListener("click", obFileNext);
+$("#ob-step-file").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); obFileNext(); }
 });
 
 // Dès qu'un nom est choisi, il est écrit en clair dans le champ -- sauf si
@@ -360,6 +385,7 @@ function updateDefaultChallName() {
   $("#ob-chall-name-hint").textContent = picked ? `repris du fichier "${picked}" -- modifiable` : "";
 }
 $("#ob-new-chall").addEventListener("input", () => { wizard.challNameTouched = true; });
+$("#ob-new-chall").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#ob-new-form").requestSubmit(); } });
 
 function renderObDownloadsList(dir, files) {
   $("#ob-downloads-dir-label").textContent = `Récents dans ${dir}`;
@@ -704,40 +730,73 @@ function makeWavePlayer({ canvasId, audioId, playBtnId, curId, durId }) {
 const audioOrigPlayer = makeWavePlayer({ canvasId: "audio-wave-canvas", audioId: "audio-wave-audio", playBtnId: "audio-play-toggle", curId: "audio-wave-cur", durId: "audio-wave-dur" });
 const audioResultPlayer = makeWavePlayer({ canvasId: "audio-result-canvas", audioId: "audio-result-audio", playBtnId: "audio-result-play-toggle", curId: "audio-result-cur", durId: "audio-result-dur" });
 
-let audioWorkbench = { relpath: null, subdir: "files" };
+let audioWorkbenchRelpath = null;
+let audioChain = []; // [{mode, value}] -- toujours recalculée depuis le fichier d'origine
 
 function loadAudioWorkbenchFile(relpath) {
-  audioWorkbench = { relpath, subdir: "files" };
+  audioWorkbenchRelpath = relpath;
+  audioChain = [];
+  renderAudioChain();
   $("#audio-result-panel").style.display = "none";
   $("#audio-reshape-output").textContent = "";
-  $("#audio-orig-label").textContent = "Fichier original";
   audioOrigPlayer.load(relpath ? fileUrl("files", relpath) : null);
 }
 
-const AUDIO_MODE_LABEL = { tempo: "Résultat -- vitesse changée", pitch: "Résultat -- hauteur changée", speed: "Résultat -- vitesse façon bande", reverse: "Résultat -- inversé" };
+const AUDIO_MODE_LABEL = { tempo: v => `Vitesse ×${v}`, pitch: v => `Hauteur ${v > 0 ? "+" : ""}${v}dt`, speed: v => `Bande ×${v}`, reverse: () => "Inverser" };
+function audioStepLabel(step) { return (AUDIO_MODE_LABEL[step.mode] || (v => step.mode))(step.value); }
 
-async function runAudioReshape(mode, value) {
-  if (!audioWorkbench.relpath) { alert("Choisis d'abord un fichier audio."); return; }
+function renderAudioChain() {
+  const el = $("#audio-chain-list");
+  if (!audioChain.length) {
+    el.innerHTML = `<span class="muted">Aucun effet pour l'instant -- clique un filtre ci-dessus pour l'ajouter ici.</span>`;
+    return;
+  }
+  el.innerHTML = audioChain.map((step, i) =>
+    `<span class="chain-chip">${i + 1}. ${escapeHtml(audioStepLabel(step))}<button type="button" class="chain-remove" data-idx="${i}" title="Retirer de la chaîne">✕</button></span>`
+  ).join("");
+  el.querySelectorAll(".chain-remove").forEach(b => b.addEventListener("click", () => {
+    audioChain.splice(parseInt(b.dataset.idx, 10), 1);
+    runAudioChain();
+  }));
+}
+
+// Recalcule TOUJOURS depuis le fichier d'origine en rejouant chaque maillon
+// dans l'ordre (un appel /audio-reshape par maillon, chacun partant du
+// résultat du précédent) -- ajouter ou retirer un effet ne laisse jamais de
+// résultat intermédiaire ambigu, et "combiner" devient juste "cliquer
+// plusieurs filtres à la suite".
+async function runAudioChain() {
+  renderAudioChain();
+  const out = $("#audio-reshape-output");
+  if (!audioWorkbenchRelpath) { alert("Choisis d'abord un fichier audio."); return; }
+  if (!audioChain.length) {
+    $("#audio-result-panel").style.display = "none";
+    out.textContent = "";
+    return;
+  }
   if (!requireChallenge()) return;
   const base = `/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`;
-  const out = $("#audio-reshape-output");
   out.textContent = "…";
+  let relpath = audioWorkbenchRelpath, subdir = "files", r;
   try {
-    const r = await API.post(`${base}/audio-reshape`, null,
-      { relpath: audioWorkbench.relpath, mode, value, subdir: audioWorkbench.subdir });
+    for (const step of audioChain) {
+      r = await API.post(`${base}/audio-reshape`, null, { relpath, mode: step.mode, value: step.value, subdir });
+      relpath = r.file.split("/").slice(1).join("/");
+      subdir = "scans";
+    }
     out.textContent = formatResult(r);
-    const name = r.file.split("/").slice(1).join("/");
     $("#audio-result-panel").style.display = "block";
-    $("#audio-result-label").textContent = AUDIO_MODE_LABEL[mode] || "Résultat";
-    $("#audio-result-use").dataset.relpath = name;
-    await audioResultPlayer.load(fileUrl("scans", name));
+    $("#audio-result-label").textContent = `Résultat -- ${audioChain.map(audioStepLabel).join(" puis ")}`;
+    await audioResultPlayer.load(fileUrl("scans", relpath));
     await refreshChallenge();
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 }
 
 $$(".audio-preset").forEach(btn => btn.addEventListener("click", () => {
-  runAudioReshape(btn.dataset.mode, parseFloat(btn.dataset.value) || 0);
+  audioChain.push({ mode: btn.dataset.mode, value: parseFloat(btn.dataset.value) || 0 });
+  runAudioChain();
 }));
+$("#btn-audio-chain-clear").addEventListener("click", () => { audioChain = []; runAudioChain(); });
 
 function updateAudioRangeForMode() {
   const mode = $("#audio-reshape-mode").value;
@@ -754,16 +813,8 @@ $("#audio-reshape-value").addEventListener("input", () => {
 });
 updateAudioRangeForMode();
 $("#btn-audio-reshape").addEventListener("click", () => {
-  runAudioReshape($("#audio-reshape-mode").value, parseFloat($("#audio-reshape-value").value));
-});
-
-$("#audio-result-use").addEventListener("click", () => {
-  const relpath = $("#audio-result-use").dataset.relpath;
-  if (!relpath) return;
-  audioWorkbench = { relpath, subdir: "scans" };
-  $("#audio-orig-label").textContent = "Fichier de travail (résultat précédent)";
-  audioOrigPlayer.load(fileUrl("scans", relpath));
-  $("#audio-result-panel").style.display = "none";
+  audioChain.push({ mode: $("#audio-reshape-mode").value, value: parseFloat($("#audio-reshape-value").value) });
+  runAudioChain();
 });
 
 function renderBinwalkSignatures(sigs) {

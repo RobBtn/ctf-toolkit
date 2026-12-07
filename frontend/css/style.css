@@ -467,6 +467,9 @@ body.onboarding-active #onboarding {
 .ob-fieldset input[type=text] { font-size: 15px; padding: 12px 14px; }
 #ob-new-form .step-flag { margin-bottom: 10px; }
 #ob-chall-name-hint:empty { display: none; }
+.ob-fieldset { animation: ob-step-in .3s var(--ease) both; }
+@keyframes ob-step-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ob-fieldset { animation: none; } }
 .ob-back { backdrop-filter: blur(6px); }
 .downloads-picker { border-radius: var(--radius); }
 #ob-start-tiles { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; }
@@ -546,3 +549,24 @@ body.onboarding-active #onboarding {
 .audio-slider-out {
   font-family: var(--font-mono); font-size: 13px; color: var(--accent-2); min-width: 48px; text-align: right;
 }
+
+/* ── Chaîne d'effets : combiner plusieurs filtres (ex: inverser PUIS
+   ralentir) sans indirection -- chaque clic sur un preset ajoute un maillon,
+   chaque maillon se retire d'un clic, la chaîne entière se recalcule
+   depuis le fichier d'origine à chaque changement (pas d'accumulation
+   confuse de "sur quoi j'agis en ce moment"). ───────────────────────── */
+.audio-chain { margin-top: 14px; }
+.audio-chain-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.audio-chain-list { display: flex; flex-wrap: wrap; gap: 8px; min-height: 34px; }
+.audio-chain-list .muted { font-size: 12.5px; align-self: center; }
+.chain-chip {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px;
+  background: var(--accent-soft); border: 2px solid var(--accent); border-radius: var(--radius-pill);
+  font-size: 12.5px; font-weight: 600; color: var(--text); font-family: var(--font-ui);
+}
+.chain-chip .chain-remove {
+  width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: var(--ink);
+  border: none; font-size: 11px; line-height: 1; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; flex: 0 0 auto;
+}
+.chain-chip .chain-remove:hover { background: var(--accent-2); }

@@ -35,17 +35,18 @@
       <div class="ob-title">Nouveau challenge</div>
       <form id="ob-new-form" class="ob-form" novalidate>
 
-        <div class="ob-fieldset">
+        <div class="ob-fieldset" id="ob-step-ctf">
           <div class="step-flag"><span class="num">1</span><span class="txt">CTF</span></div>
           <input type="text" id="ob-new-ctf" placeholder="nom du CTF" autocomplete="off">
+          <button type="button" id="ob-btn-ctf-next" class="btn-link" style="margin-top:8px">Suivant (ou Entrée) →</button>
         </div>
 
-        <div class="ob-fieldset">
+        <div class="ob-fieldset" id="ob-step-category" style="display:none">
           <div class="step-flag"><span class="num">2</span><span class="txt">Catégorie</span></div>
           <div class="tile-grid" id="ob-category-tiles"></div>
         </div>
 
-        <div class="ob-fieldset">
+        <div class="ob-fieldset" id="ob-step-file" style="display:none">
           <div class="step-flag"><span class="num">3</span><span class="txt">Fichier <span class="muted" style="font-weight:400">(optionnel)</span></span></div>
           <div class="downloads-picker">
             <div class="downloads-header">
@@ -57,15 +58,16 @@
           <label class="upload-alt">ou dépose un/des fichier(s) qui ne sont pas dans tes téléchargements
             <input type="file" id="ob-new-files" multiple>
           </label>
+          <button type="button" id="ob-btn-file-next" class="btn-link" style="margin-top:8px">Suivant (ou Entrée) →</button>
         </div>
 
-        <div class="ob-fieldset">
+        <div class="ob-fieldset" id="ob-step-name" style="display:none">
           <div class="step-flag"><span class="num">4</span><span class="txt">Nom du challenge</span></div>
           <input type="text" id="ob-new-chall" placeholder="nom du challenge" autocomplete="off">
           <p class="muted" id="ob-chall-name-hint" style="margin:6px 0 0"></p>
         </div>
 
-        <button type="submit" id="ob-btn-create" class="tile primary big">
+        <button type="submit" id="ob-btn-create" class="tile primary big" style="display:none">
           <span class="tile-title">Créer et continuer</span>
           <span class="tile-sub">extraction + recon automatiques, puis direction la section</span>
         </button>
@@ -272,8 +274,16 @@
               </button>
             </div>
 
+            <div class="audio-chain">
+              <div class="audio-chain-header">
+                <span class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em">Chaîne d'effets (dans l'ordre, cliqués ci-dessus ou ajoutés ci-dessous)</span>
+                <button type="button" id="btn-audio-chain-clear" class="btn-link">Vider</button>
+              </div>
+              <div id="audio-chain-list" class="audio-chain-list"></div>
+            </div>
+
             <details class="audio-advanced">
-              <summary>Réglage fin (vitesse ou hauteur précise)</summary>
+              <summary>Ajouter un effet avec une valeur précise</summary>
               <div class="button-row">
                 <select id="audio-reshape-mode">
                   <option value="speed">Vitesse façon bande (change aussi la hauteur)</option>
@@ -282,7 +292,7 @@
                 </select>
                 <input type="range" id="audio-reshape-value" min="0.1" max="4" step="0.1" value="1">
                 <output id="audio-reshape-value-out" class="audio-slider-out">1×</output>
-                <button id="btn-audio-reshape" class="tile primary" style="flex:0 0 auto">Appliquer</button>
+                <button id="btn-audio-reshape" class="tile primary" style="flex:0 0 auto">Ajouter à la chaîne</button>
               </div>
             </details>
 
@@ -294,7 +304,6 @@
               <button type="button" id="audio-result-play-toggle" class="audio-play-btn" title="Lecture / pause">▶</button>
               <div class="audio-wave-time"><span id="audio-result-cur">0:00</span> / <span id="audio-result-dur">0:00</span></div>
               <span class="audio-wave-label" id="audio-result-label">Résultat</span>
-              <button type="button" id="audio-result-use" class="btn-link">Utiliser comme fichier de travail</button>
             </div>
             <canvas id="audio-result-canvas" class="audio-wave-canvas" height="120"></canvas>
             <audio id="audio-result-audio" preload="metadata"></audio>
