@@ -1152,7 +1152,49 @@ $("#btn-caido-send").addEventListener("click", async () => {
   catch (e) { setWebOut("Erreur: " + e.message); }
 });
 
-// ── Assistant pas-à-pas : analyse de page + choix du point à tester ──
+// ── Sélecteur d'outil web : un seul panneau visible à la fois, choisi
+// librement à gauche -- plus d'étapes imposées (headers/JWT/SQLi/XSS
+// stockée/catcher/outils avancés sont utilisables dès le départ, pas
+// seulement après avoir analysé une page). ──────────────────────────
+function showWebTool(name) {
+  $$(".web-tool-btn").forEach(b => b.classList.toggle("active", b.dataset.tool === name));
+  $$(".web-tool-panel").forEach(p => { p.style.display = p.dataset.panel === name ? "" : "none"; });
+  $(`#web-panel-${name}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+$$(".web-tool-btn").forEach(b => b.addEventListener("click", () => showWebTool(b.dataset.tool)));
+
+// ── Où attaquer : raccourci qui ouvre directement le bon outil à gauche,
+// plutôt qu'un vrai pipeline de données entre "lieu" et "outil" -- le but
+// est juste de ne plus avoir à deviner où chercher. ─────────────────────
+$$(".web-target-btn").forEach(b => b.addEventListener("click", () => {
+  $$(".web-target-btn").forEach(x => x.classList.toggle("active", x === b));
+  const loc = b.dataset.targetLoc;
+  if (loc === "url") { $("#web-url").focus(); showWebTool("scan"); }
+  else if (loc === "param") { showWebTool("scan"); }
+  else if (loc === "cookie" || loc === "header") { showWebTool("headers"); $("#hdr-custom").focus(); }
+}));
+
+// ── Flux "en direct" : montre les appels /api/web/* en cours pendant
+// qu'on est sur l'onglet Web -- un indicateur discret plutôt qu'un journal
+// complet, pour voir que quelque chose tourne sans noyer l'écran. ───────
+const webLiveCalls = new Map();
+function renderWebLiveFeed() {
+  const el = $("#web-live-feed");
+  if (!el) return;
+  if (!webLiveCalls.size) { el.innerHTML = `<span class="muted" id="web-live-empty">Rien en cours.</span>`; return; }
+  el.innerHTML = [...webLiveCalls.values()].map(c =>
+    `<span class="web-live-item ${c.phase}">${c.phase === "start" ? "⏳" : c.phase === "error" ? "✕" : "✓"} ${c.method} ${escapeHtml(c.path)}</span>`
+  ).join("");
+}
+API.onActivity = (ev) => {
+  if (!ev.path.startsWith("/api/web/")) return;
+  if (!$("#view-web")?.classList.contains("active")) return;
+  if (ev.phase === "start") { webLiveCalls.set(ev.id, ev); }
+  else { webLiveCalls.delete(ev.id); }
+  renderWebLiveFeed();
+};
+
+// ── Analyse de page + choix du point à tester ───────────────────────
 let webCandidates = [];
 let webSelected = null;
 let webSinkHints = [];
@@ -1181,9 +1223,8 @@ $("#btn-web-scan").addEventListener("click", async () => {
     summary.innerHTML = html;
     renderWebCandidates();
     renderSinkHints();
-    revealWebExtraTools();
     openWebPreview();
-    $("#web-launcher-block").style.display = "block";
+    if (!$("#xss-chain-auto-url").value.trim()) $("#xss-chain-auto-url").value = $("#web-url").value.trim();
     refreshAttackFamilyFields();
   } catch (e) { summary.textContent = "Erreur: " + e.message; }
 });
@@ -1199,18 +1240,6 @@ function renderSinkHints() {
     if (!lines.includes(b.dataset.url)) lines.push(b.dataset.url);
     ta.value = lines.join("\n");
   }));
-}
-
-function revealWebExtraTools() {
-  // tant qu'aucune page n'a été analysée, on ne montre que l'URL + le bouton
-  // "Analyser" -- tout le reste (en-têtes, outils avancés, sqli, jwt, cible)
-  // n'a aucun sens avant d'avoir une cible, donc ça reste caché jusque là.
-  for (const id of ["web-headers-block", "web-advanced-card", "sqli-advanced-card",
-                     "web-other-injections-card", "web-jwt-card", "web-xss-chain-card", "web-catcher-card"]) {
-    $("#" + id).style.display = "";
-  }
-  $("#web-preview-pane").style.display = "";
-  if (!$("#xss-chain-auto-url").value.trim()) $("#xss-chain-auto-url").value = $("#web-url").value.trim();
 }
 
 function buildProxyUrl(rawUrl) { return "/api/web/proxy?url=" + encodeURIComponent(rawUrl); }
@@ -1461,11 +1490,7 @@ $("#btn-ssti-probe-stored").addEventListener("click", async () => {
   catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
-$("#btn-reveal-sqli").addEventListener("click", () => {
-  const card = $("#sqli-advanced-card");
-  card.open = true;
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-});
+$("#btn-reveal-sqli").addEventListener("click", () => showWebTool("injections"));
 
 // ── SQLi aveugle / autres injections / JWT ──────────────────────────
 function sqliCommon() {

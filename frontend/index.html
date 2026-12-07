@@ -615,30 +615,112 @@
 <div class="web-main">
   <div class="card">
     <h2>Web</h2>
-    <p class="muted">Donne l'URL, l'outil regarde la page et te propose les points à tester -- pas besoin de connaître tous les outils ci-dessous pour commencer.</p>
+    <p class="muted">Donne l'URL, puis choisis un outil à gauche -- tout est utilisable tout de suite, dans n'importe quel ordre, rien n'est bloqué derrière une étape obligatoire.</p>
+    <div class="button-row">
+      <input type="text" id="web-url" placeholder="http://cible:PORT/chemin?param=1" style="flex:1">
+      <label style="display:inline-flex;align-items:center;gap:4px;margin:0">
+        <input type="checkbox" id="via-caido"> via Caido
+      </label>
+      <button id="btn-copy-curl-url" type="button" title="Copier en commande curl">Copier en curl</button>
+    </div>
+  </div>
 
-    <div class="step-block">
-      <div class="step-flag"><span class="num">1</span><span class="txt">URL du challenge</span></div>
-      <div class="button-row">
-        <input type="text" id="web-url" placeholder="http://cible:PORT/chemin?param=1" style="flex:1">
-        <label style="display:inline-flex;align-items:center;gap:4px;margin:0">
-          <input type="checkbox" id="via-caido"> via Caido
-        </label>
-        <button id="btn-copy-curl-url" type="button" title="Copier en commande curl">Copier en curl</button>
-      </div>
+  <div class="web-tool-switcher">
+    <div class="web-tool-list" id="web-tool-list">
+      <button type="button" class="web-tool-btn active" data-tool="scan">
+        <span class="wt-icon">🔎</span><span class="wt-label">Analyser & choisir un point</span>
+      </button>
+      <button type="button" class="web-tool-btn" data-tool="headers">
+        <span class="wt-icon">🔑</span><span class="wt-label">En-têtes, cookies, auth</span>
+      </button>
+      <button type="button" class="web-tool-btn" data-tool="injections">
+        <span class="wt-icon">💉</span><span class="wt-label">Injections avancées</span>
+      </button>
+      <button type="button" class="web-tool-btn" data-tool="xsschain">
+        <span class="wt-icon">🧬</span><span class="wt-label">XSS stockée → fichier / SSRF</span>
+      </button>
+      <button type="button" class="web-tool-btn" data-tool="jwt">
+        <span class="wt-icon">🪪</span><span class="wt-label">JWT</span>
+      </button>
+      <button type="button" class="web-tool-btn" data-tool="catcher">
+        <span class="wt-icon">🤖</span><span class="wt-label">Bot admin / catcher</span>
+      </button>
+      <button type="button" class="web-tool-btn" data-tool="advanced">
+        <span class="wt-icon">🛠️</span><span class="wt-label">Recon, fuzzing, sqlmap, hydra, nuclei, Caido</span>
+      </button>
+      <button type="button" class="web-tool-btn primary" data-tool="auto">
+        <span class="wt-icon">⚡</span><span class="wt-label">Attaque automatique</span>
+      </button>
+    </div>
+
+    <div class="web-tool-panels">
+
+    <div class="web-tool-panel active" id="web-panel-scan" data-panel="scan">
       <div class="tile-grid cols-2">
         <button id="btn-web-scan" class="tile primary big">
           <span class="tile-title">Analyser la page</span>
           <span class="tile-sub">repère tout seul les paramètres et formulaires à tester</span>
         </button>
       </div>
+
+      <div id="web-step2" class="step-block" style="display:none">
+        <div class="step-flag"><span class="num">2</span><span class="txt">Choisis un point à tester</span></div>
+        <div id="web-scan-summary" class="muted" style="margin:0 0 10px"></div>
+        <div id="web-candidates" class="tile-grid"></div>
+        <p class="muted" id="web-no-candidates" style="display:none">
+          Aucun paramètre ni formulaire détecté automatiquement sur cette page -- regarde plutôt
+          <b>Recon, fuzzing, sqlmap...</b> à gauche : <b>Recon</b> pour la techno utilisée, <b>Fuzzing</b>
+          pour chercher d'autres pages (souvent un paramètre apparaît ailleurs).
+        </p>
+      </div>
+
+      <div id="web-step3" class="step-block" style="display:none">
+        <div class="step-flag"><span class="num">3</span><span class="txt">Point choisi : <span id="web-selected-point"></span></span></div>
+        <div class="tile-grid cols-2">
+          <button id="btn-probe-point" class="tile primary big">
+            <span class="tile-title">Tester les injections courantes</span>
+            <span class="tile-sub">XSS reflétée + SSTI + LFI d'un coup sur ce point</span>
+          </button>
+          <button id="btn-reveal-sqli" class="tile">
+            <span class="tile-title">Configurer l'extraction SQL avancée</span>
+            <span class="tile-sub">pré-remplit et ouvre le panneau dédié</span>
+          </button>
+          <button id="btn-copy-curl-point" class="tile">
+            <span class="tile-title">Copier en curl</span>
+            <span class="tile-sub">commande prête à coller, {PAYLOAD} inclus à remplacer</span>
+          </button>
+          <button id="btn-probe-cmdi" class="tile">
+            <span class="tile-title">Tester injection de commande</span>
+            <span class="tile-sub">time-based (ping/sleep) -- pas inclus dans le test groupé ci-dessus (~15s, délibérément lent)</span>
+          </button>
+        </div>
+        <pre id="web-probe-output" class="output"></pre>
+
+        <div class="step-block" style="margin-top:18px">
+          <p class="muted" style="margin:0 0 10px">
+            <b>Le test ci-dessus ne voit que la réflexion immédiate.</b> Beaucoup de XSS en CTF sont
+            <b>stockées</b> et ne s'affichent que sur une AUTRE page (profil, panel admin, export PDF...) --
+            si "Tester les injections courantes" dit "aucune réflexion", ça ne veut PAS dire qu'il n'y a pas
+            de faille : lance plutôt le test ci-dessous, qui soumet un marqueur puis revisite plusieurs
+            pages du site (liens trouvés + pages courantes + celles que tu indiques) pour voir s'il ressort.
+          </p>
+          <div id="web-sink-hints" class="muted" style="margin:0 0 8px"></div>
+          <textarea id="xss-echo-urls" rows="2" style="width:100%" placeholder="URLs à vérifier en plus après soumission, une par ligne (optionnel -- ex: panel admin, export...)"></textarea>
+          <div class="button-row">
+            <button id="btn-xss-probe-stored" class="tile primary" style="flex:0 0 auto">Chercher une XSS stockée (revisite plusieurs pages)</button>
+            <button id="btn-ssti-probe-stored" class="tile" style="flex:0 0 auto">Chercher une SSTI stockée (idem, 6 moteurs)</button>
+          </div>
+          <pre id="xss-stored-output" class="output"></pre>
+        </div>
+      </div>
     </div>
 
-    <details class="step-block" id="web-headers-block" style="display:none">
-      <summary style="cursor:pointer">En-têtes personnalisés -- IP spoofée, user-agent, referer, auth...</summary>
+    <div class="web-tool-panel" id="web-panel-headers" data-panel="headers" style="display:none">
       <p class="muted" style="margin:10px 0">
         Beaucoup de challenges basiques ne se jouent que sur un en-tête (ex: "votre IP n'est pas
-        dans le LAN" -> <code>X-Forwarded-For</code>, "mauvais navigateur" -> <code>User-Agent</code>).
+        dans le LAN" -> <code>X-Forwarded-For</code>, "mauvais navigateur" -> <code>User-Agent</code>,
+        ou un en-tête maison renvoyé par le site lui-même comme <code>Header-RootMe-Admin</code>).
+        Les cookies se mettent aussi ici : un cookie n'est qu'un en-tête <code>Cookie: nom=valeur</code>.
       </p>
       <div class="button-row">
         <button id="btn-bypass-sweep" class="tile primary" style="flex:0 0 auto">Essayer tous les contournements courants d'un coup</button>
@@ -659,7 +741,7 @@
         <label><input type="checkbox" id="hdr-auth"> Authorization: Basic (login:motdepasse)</label>
         <input type="text" id="hdr-auth-val" placeholder="admin:password" style="width:160px">
       </div>
-      <textarea id="hdr-custom" rows="2" placeholder="En-têtes en plus, un par ligne : Header-Name: valeur" style="width:100%"></textarea>
+      <textarea id="hdr-custom" rows="2" placeholder="En-têtes/cookies en plus, un par ligne : Header-Name: valeur (ex: Cookie: session=abc ou Header-RootMe-Admin: 1)" style="width:100%"></textarea>
       <div class="button-row">
         <select id="hdr-method"><option value="GET">GET</option><option value="POST">POST</option></select>
         <input type="text" id="hdr-data" placeholder="corps POST (optionnel)" style="flex:1">
@@ -669,64 +751,12 @@
         <input type="text" id="hdr-save-as" placeholder="nom de fichier pour sauvegarder la réponse brute (optionnel, ex: out.pdf) -- utile si la réponse est un PDF/zip/image, pas du HTML lisible" style="flex:1">
       </div>
       <pre id="headers-output" class="output"></pre>
-    </details>
-
-    <div id="web-step2" class="step-block" style="display:none">
-      <div class="step-flag"><span class="num">2</span><span class="txt">Choisis un point à tester</span></div>
-      <div id="web-scan-summary" class="muted" style="margin:0 0 10px"></div>
-      <div id="web-candidates" class="tile-grid"></div>
-      <p class="muted" id="web-no-candidates" style="display:none">
-        Aucun paramètre ni formulaire détecté automatiquement sur cette page -- ouvre
-        <b>Outils avancés</b> ci-dessous : <b>Recon</b> pour la techno utilisée, <b>Fuzzing</b>
-        pour chercher d'autres pages (souvent un paramètre apparaît ailleurs).
-      </p>
     </div>
 
-    <div id="web-step3" class="step-block" style="display:none">
-      <div class="step-flag"><span class="num">3</span><span class="txt">Point choisi : <span id="web-selected-point"></span></span></div>
-      <div class="tile-grid cols-2">
-        <button id="btn-probe-point" class="tile primary big">
-          <span class="tile-title">Tester les injections courantes</span>
-          <span class="tile-sub">XSS reflétée + SSTI + LFI d'un coup sur ce point</span>
-        </button>
-        <button id="btn-reveal-sqli" class="tile">
-          <span class="tile-title">Configurer l'extraction SQL avancée</span>
-          <span class="tile-sub">pré-remplit et ouvre la carte dédiée</span>
-        </button>
-        <button id="btn-copy-curl-point" class="tile">
-          <span class="tile-title">Copier en curl</span>
-          <span class="tile-sub">commande prête à coller, {PAYLOAD} inclus à remplacer</span>
-        </button>
-        <button id="btn-probe-cmdi" class="tile">
-          <span class="tile-title">Tester injection de commande</span>
-          <span class="tile-sub">time-based (ping/sleep) -- pas inclus dans le test groupé ci-dessus (~15s, délibérément lent)</span>
-        </button>
-      </div>
-      <pre id="web-probe-output" class="output"></pre>
-
-      <div class="step-block" style="margin-top:18px">
-        <p class="muted" style="margin:0 0 10px">
-          <b>Le test ci-dessus ne voit que la réflexion immédiate.</b> Beaucoup de XSS en CTF sont
-          <b>stockées</b> et ne s'affichent que sur une AUTRE page (profil, panel admin, export PDF...) --
-          si "Tester les injections courantes" dit "aucune réflexion", ça ne veut PAS dire qu'il n'y a pas
-          de faille : lance plutôt le test ci-dessous, qui soumet un marqueur puis revisite plusieurs
-          pages du site (liens trouvés + pages courantes + celles que tu indiques) pour voir s'il ressort.
-        </p>
-        <div id="web-sink-hints" class="muted" style="margin:0 0 8px"></div>
-        <textarea id="xss-echo-urls" rows="2" style="width:100%" placeholder="URLs à vérifier en plus après soumission, une par ligne (optionnel -- ex: panel admin, export...)"></textarea>
-        <div class="button-row">
-          <button id="btn-xss-probe-stored" class="tile primary" style="flex:0 0 auto">Chercher une XSS stockée (revisite plusieurs pages)</button>
-          <button id="btn-ssti-probe-stored" class="tile" style="flex:0 0 auto">Chercher une SSTI stockée (idem, 6 moteurs)</button>
-        </div>
-        <pre id="xss-stored-output" class="output"></pre>
-      </div>
-    </div>
-
-    <div id="web-launcher-block" class="step-block" style="display:none; margin-top:18px">
-      <div class="step-flag"><span class="num">⚡</span><span class="txt">Lancer une attaque automatique</span></div>
+    <div class="web-tool-panel" id="web-panel-auto" data-panel="auto" style="display:none">
       <p class="muted" style="margin:0 0 10px">
         Choisis une famille : les champs nécessaires s'affichent avec une courte explication de ce
-        qu'ils veulent dire. Préremplis depuis le point choisi à l'étape 2 quand c'est possible.
+        qu'ils veulent dire. Préremplis depuis le point choisi dans "Analyser" quand c'est possible.
       </p>
       <div class="button-row">
         <select id="attack-family-select" style="flex:1"></select>
@@ -737,33 +767,31 @@
       </div>
       <pre id="attack-family-output" class="output"></pre>
     </div>
-  </div>
 
-  <details class="card" id="web-advanced-card" style="display:none">
-    <summary>Outils avancés -- recon, fuzzing, sqlmap, hydra, nuclei, Caido</summary>
-    <div class="button-row" style="margin-top:14px">
-      <button id="btn-link-caido">Lier Caido</button>
-      <span id="caido-status" class="status">non vérifié</span>
-      <button id="btn-caido-send">Envoyer l'URL ci-dessus via Caido</button>
+    <div class="web-tool-panel" id="web-panel-advanced" data-panel="advanced" style="display:none">
+      <div class="button-row">
+        <button id="btn-link-caido">Lier Caido</button>
+        <span id="caido-status" class="status">non vérifié</span>
+        <button id="btn-caido-send">Envoyer l'URL ci-dessus via Caido</button>
+      </div>
+
+      <p class="muted" style="margin:10px 0">
+        Choisis un outil : ses paramètres s'affichent avec une courte explication, pour les remplir
+        vite sans deviner ce que chacun veut dire, aussi librement que dans un terminal -- tous
+        travaillent sur l'URL donnée en haut de page.
+      </p>
+      <div class="button-row">
+        <select id="tool-family-select" style="flex:1"></select>
+      </div>
+      <div id="tool-family-fields" class="family-fields"></div>
+      <div class="button-row">
+        <button id="btn-tool-launch" class="tile primary" style="flex:0 0 auto">Lancer</button>
+      </div>
+      <pre id="tool-family-output" class="output"></pre>
+      <pre id="web-output" class="output"></pre>
     </div>
 
-    <p class="muted" style="margin:10px 0">
-      Choisis un outil : ses paramètres s'affichent avec une courte explication, pour les remplir
-      vite sans deviner ce que chacun veut dire. Tous travaillent sur l'URL de l'étape 1.
-    </p>
-    <div class="button-row">
-      <select id="tool-family-select" style="flex:1"></select>
-    </div>
-    <div id="tool-family-fields" class="family-fields"></div>
-    <div class="button-row">
-      <button id="btn-tool-launch" class="tile primary" style="flex:0 0 auto">Lancer</button>
-    </div>
-    <pre id="tool-family-output" class="output"></pre>
-    <pre id="web-output" class="output"></pre>
-  </details>
-
-  <details class="card" id="sqli-advanced-card" style="display:none">
-    <summary>Injection SQL aveugle -- extraction avancée (boolean / time-based)</summary>
+    <div class="web-tool-panel" id="web-panel-injections" data-panel="injections" style="display:none">
     <p class="muted">
       <code>{PAYLOAD}</code> dans l'URL (et éventuellement les données POST) marque le point d'injection.
       "Configurer l'extraction SQL avancée" à l'étape 3 ci-dessus pré-remplit ces champs depuis le point choisi.
@@ -849,11 +877,9 @@
       <button id="btn-sqli-extract">Extraire (dichotomie)</button>
     </div>
     <pre id="sqli-extract-output" class="output"></pre>
-  </details>
 
-  <details class="card" id="web-other-injections-card" style="display:none">
-    <summary>Autres injections -- manuel (XSS, SSTI, LFI, commande)</summary>
-    <p class="muted" style="margin-top:14px">Réutilise l'URL/données/cookie du bloc SQLi avancé ci-dessus (avec <code>{PAYLOAD}</code>) -- déjà fait automatiquement par "Tester les injections courantes" à l'étape 3.</p>
+    <h3>Autres injections -- manuel (XSS, SSTI, LFI, commande)</h3>
+    <p class="muted" style="margin-top:14px">Réutilise l'URL/données/cookie ci-dessus (avec <code>{PAYLOAD}</code>) -- déjà fait automatiquement par "Tester les injections courantes" dans "Analyser".</p>
     <div class="button-row">
       <button id="btn-xss-test">Tester XSS (réflexion)</button>
       <button id="btn-ssti-test">Tester SSTI (moteur de template)</button>
@@ -864,95 +890,105 @@
       <button id="btn-cmdi-test">Tester injection de commande (time-based)</button>
     </div>
     <pre id="injections-output" class="output"></pre>
-  </details>
-
-  <details class="card" id="web-jwt-card" style="display:none">
-    <summary>JWT</summary>
-    <textarea id="jwt-token" rows="3" placeholder="colle un JWT ici" style="margin-top:14px"></textarea>
-    <div class="button-row">
-      <button id="btn-jwt-decode">Décoder</button>
-      <button id="btn-jwt-forge-none">Forger alg=none (même payload)</button>
-      <button id="btn-jwt-crack">Cracker le secret HS256 (rockyou)</button>
-    </div>
-    <pre id="jwt-output" class="output"></pre>
-  </details>
-
-  <details class="card" id="web-xss-chain-card" style="display:none">
-    <summary>XSS stockée -> lecture de fichier (wkhtmltopdf / export PDF, SSRF)</summary>
-    <p class="muted" style="margin-top:14px">
-      Pour les cas où un champ stocké (profil, nom, signature...) finit sans échappement dans un
-      document généré côté serveur (export PDF, badge, rapport...) par un moteur qui a accès au
-      disque/réseau local -- le payload s'exécute alors côté <b>serveur</b> au moment du rendu, pas
-      dans ton navigateur.
-    </p>
-
-    <div class="step-block">
-      <div class="step-flag"><span class="num">1</span><span class="txt">Automatique -- essaie ça en premier</span></div>
-      <p class="muted" style="margin:0 0 10px">
-        Donne juste l'URL où le champ doit ressortir (export, profil, generate.php...) : l'outil
-        crawle le site tout seul pour trouver le formulaire d'inscription et celui de connexion,
-        crée un compte jetable, place le payload dans le premier champ "profil" trouvé, déclenche
-        la page donnée, et garde les cookies de bout en bout -- aucune étape à écrire à la main.
-      </p>
-      <div class="button-row">
-        <input type="text" id="xss-chain-auto-url" placeholder="URL où le champ stocké ressort (ex: http://cible/generate.php ou juste l'accueil)" style="flex:1">
-      </div>
-      <div class="button-row">
-        <input type="text" id="xss-chain-lfi" placeholder="fichier à lire, ex: /flag.txt ou /etc/passwd" style="flex:1">
-        <span class="muted">ou</span>
-        <input type="text" id="xss-chain-ssrf" placeholder="URL à atteindre depuis le serveur (SSRF), ex: http://127.0.0.1/admin" style="flex:1">
-      </div>
-      <div class="button-row">
-        <button id="btn-xss-chain-auto" class="tile primary" style="flex:0 0 auto">Découvrir et lancer tout seul</button>
-      </div>
     </div>
 
-    <details class="step-block" style="margin-top:14px">
-      <summary style="cursor:pointer">Manuel -- si l'automatique ne trouve pas le bon schéma</summary>
-      <p class="muted" style="margin:10px 0">
-        Décris toi-même la suite de requêtes (les cookies sont gardés d'une étape à l'autre), avec
-        <code>{XSS_PAYLOAD}</code> à la place du champ vulnérable -- il est remplacé par le payload
-        généré automatiquement (généré et encodé pour toi).
+    <div class="web-tool-panel" id="web-panel-xsschain" data-panel="xsschain" style="display:none">
+      <p class="muted">
+        Pour les cas où un champ stocké (profil, nom, signature...) finit sans échappement dans un
+        document généré côté serveur (export PDF, badge, rapport...) par un moteur qui a accès au
+        disque/réseau local -- le payload s'exécute alors côté <b>serveur</b> au moment du rendu, pas
+        dans ton navigateur.
       </p>
-      <textarea id="xss-chain-steps" rows="4" style="width:100%" placeholder="une étape par ligne : METHODE|URL|DONNEES_POST (optionnel)
+
+      <div class="step-block">
+        <div class="step-flag"><span class="num">1</span><span class="txt">Automatique -- essaie ça en premier</span></div>
+        <p class="muted" style="margin:0 0 10px">
+          Donne juste l'URL où le champ doit ressortir (export, profil, generate.php...) : l'outil
+          crawle le site tout seul pour trouver le formulaire d'inscription et celui de connexion,
+          crée un compte jetable, place le payload dans le premier champ "profil" trouvé, déclenche
+          la page donnée, et garde les cookies de bout en bout -- aucune étape à écrire à la main.
+        </p>
+        <div class="button-row">
+          <input type="text" id="xss-chain-auto-url" placeholder="URL où le champ stocké ressort (ex: http://cible/generate.php ou juste l'accueil)" style="flex:1">
+        </div>
+        <div class="button-row">
+          <input type="text" id="xss-chain-lfi" placeholder="fichier à lire, ex: /flag.txt ou /etc/passwd" style="flex:1">
+          <span class="muted">ou</span>
+          <input type="text" id="xss-chain-ssrf" placeholder="URL à atteindre depuis le serveur (SSRF), ex: http://127.0.0.1/admin" style="flex:1">
+        </div>
+        <div class="button-row">
+          <button id="btn-xss-chain-auto" class="tile primary" style="flex:0 0 auto">Découvrir et lancer tout seul</button>
+        </div>
+      </div>
+
+      <details class="step-block" style="margin-top:14px">
+        <summary style="cursor:pointer">Manuel -- si l'automatique ne trouve pas le bon schéma</summary>
+        <p class="muted" style="margin:10px 0">
+          Décris toi-même la suite de requêtes (les cookies sont gardés d'une étape à l'autre), avec
+          <code>{XSS_PAYLOAD}</code> à la place du champ vulnérable -- il est remplacé par le payload
+          généré automatiquement (généré et encodé pour toi).
+        </p>
+        <textarea id="xss-chain-steps" rows="4" style="width:100%" placeholder="une étape par ligne : METHODE|URL|DONNEES_POST (optionnel)
 ex:
 POST|http://cible/signup.php|login=a&firstname={XSS_PAYLOAD}&lastname=x&password=Aa1!
 POST|http://cible/login.php|login=a&password=Aa1!
 POST|http://cible/generate.php|text=hello"></textarea>
-      <div class="button-row">
-        <button id="btn-xss-chain-run" class="tile" style="flex:0 0 auto">Lancer la chaîne manuelle</button>
-      </div>
-    </details>
-    <pre id="xss-chain-output" class="output"></pre>
-  </details>
-
-  <details class="card" id="web-catcher-card" style="display:none">
-    <summary>XSS -> bot admin / exfiltration (cookie volé, SSRF signalé à un bot)</summary>
-    <p class="muted" style="margin-top:14px">
-      Pour les challenges où la faille ne s'affiche nulle part toi-même : tu signales une URL, un
-      <b>bot admin</b> la visite avec son propre cookie de session, et ton payload doit faire
-      "appeler chez soi" cette requête (cookie volé, confirmation qu'un SSRF a marché...). Démarre
-      un petit serveur local qui enregistre tout ce qu'il reçoit, donne son URL comme destination du
-      payload, puis vérifie ce qui est arrivé.
-    </p>
-    <p class="muted">
-      <b>Limite :</b> ça ne marche tel quel que si la cible peut atteindre cette machine (réseau
-      local / même hôte). Pour une cible distante (root-me, CTF en ligne), il faut un tunnel
-      (ngrok, serveo...) pointé vers le port donné ci-dessous, et donner SON url publique au bot --
-      le site ne configure pas ce tunnel à ta place.
-    </p>
-    <div class="button-row">
-      <button id="btn-catcher-start" class="tile primary" style="flex:0 0 auto">Démarrer un catcher</button>
-      <button id="btn-catcher-poll" class="tile" style="flex:0 0 auto">Vérifier les requêtes reçues</button>
-      <button id="btn-catcher-stop" class="tile" style="flex:0 0 auto">Arrêter</button>
+        <div class="button-row">
+          <button id="btn-xss-chain-run" class="tile" style="flex:0 0 auto">Lancer la chaîne manuelle</button>
+        </div>
+      </details>
+      <pre id="xss-chain-output" class="output"></pre>
     </div>
-    <pre id="catcher-output" class="output"></pre>
-  </details>
+
+    <div class="web-tool-panel" id="web-panel-jwt" data-panel="jwt" style="display:none">
+      <textarea id="jwt-token" rows="3" placeholder="colle un JWT ici"></textarea>
+      <div class="button-row">
+        <button id="btn-jwt-decode">Décoder</button>
+        <button id="btn-jwt-forge-none">Forger alg=none (même payload)</button>
+        <button id="btn-jwt-crack">Cracker le secret HS256 (rockyou)</button>
+      </div>
+      <pre id="jwt-output" class="output"></pre>
+    </div>
+
+    <div class="web-tool-panel" id="web-panel-catcher" data-panel="catcher" style="display:none">
+      <p class="muted">
+        Pour les challenges où la faille ne s'affiche nulle part toi-même : tu signales une URL, un
+        <b>bot admin</b> la visite avec son propre cookie de session, et ton payload doit faire
+        "appeler chez soi" cette requête (cookie volé, confirmation qu'un SSRF a marché...). Démarre
+        un petit serveur local qui enregistre tout ce qu'il reçoit, donne son URL comme destination du
+        payload, puis vérifie ce qui est arrivé.
+      </p>
+      <p class="muted">
+        <b>Limite :</b> ça ne marche tel quel que si la cible peut atteindre cette machine (réseau
+        local / même hôte). Pour une cible distante (root-me, CTF en ligne), il faut un tunnel
+        (ngrok, serveo...) pointé vers le port donné ci-dessous, et donner SON url publique au bot --
+        le site ne configure pas ce tunnel à ta place.
+      </p>
+      <div class="button-row">
+        <button id="btn-catcher-start" class="tile primary" style="flex:0 0 auto">Démarrer un catcher</button>
+        <button id="btn-catcher-poll" class="tile" style="flex:0 0 auto">Vérifier les requêtes reçues</button>
+        <button id="btn-catcher-stop" class="tile" style="flex:0 0 auto">Arrêter</button>
+      </div>
+      <pre id="catcher-output" class="output"></pre>
+    </div>
+
+    </div>
+  </div>
 </div>
 
-<div class="web-preview-pane" id="web-preview-pane" style="display:none">
+<div class="web-preview-pane" id="web-preview-pane">
   <div class="card">
     <h2>Cible</h2>
+    <div class="web-target-picker">
+      <span class="muted">Où attaquer ?</span>
+      <button type="button" class="web-target-btn" data-target-loc="url">URL</button>
+      <button type="button" class="web-target-btn" data-target-loc="param">Paramètre / formulaire</button>
+      <button type="button" class="web-target-btn" data-target-loc="cookie">Cookie</button>
+      <button type="button" class="web-target-btn" data-target-loc="header">En-tête HTTP</button>
+    </div>
+    <div class="web-live-feed" id="web-live-feed">
+      <span class="muted" id="web-live-empty">Rien en cours.</span>
+    </div>
     <div class="browser-chrome">
       <button id="btn-browser-back" title="Précédent">←</button>
       <button id="btn-browser-fwd" title="Suivant">→</button>

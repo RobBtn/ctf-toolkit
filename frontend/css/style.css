@@ -377,6 +377,51 @@ button.tile.big .tile-title { font-size: 19px; font-weight: 800; }
   .web-preview-pane { position: static; width: 100%; }
 }
 
+/* ── Sélecteur d'outil web : liste de boutons simples à gauche, un seul
+   panneau ouvert à la fois -- remplace l'empilement de <details> et
+   d'étapes forcées d'avant, tout reste utilisable dans n'importe quel
+   ordre dès le départ. ──────────────────────────────────────────────── */
+.web-tool-switcher { display: flex; gap: 14px; align-items: flex-start; }
+.web-tool-list { flex: 0 0 240px; display: flex; flex-direction: column; gap: 6px; }
+.web-tool-btn {
+  display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px;
+  background: var(--bg-input); border: 2px solid var(--border); border-radius: var(--radius-sm);
+  color: var(--ink); font-family: var(--font-ui); font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.web-tool-btn .wt-icon { font-size: 16px; flex: 0 0 auto; }
+.web-tool-btn .wt-label { line-height: 1.25; }
+.web-tool-btn:hover { border-color: var(--accent-3); }
+.web-tool-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.web-tool-btn.primary.active { background: var(--accent-2-soft); border-color: var(--accent-2); color: var(--accent-2); }
+.web-tool-panels { flex: 1 1 auto; min-width: 0; background: var(--bg-input); border: 2px solid var(--border); border-radius: var(--radius); padding: 16px; }
+.web-tool-panel h3 { margin: 18px 0 10px; }
+.web-tool-panel h3:first-child { margin-top: 0; }
+@media (max-width: 1240px) {
+  .web-tool-switcher { flex-direction: column; }
+  .web-tool-list { flex-direction: row; flex-wrap: wrap; width: 100%; }
+  .web-tool-btn { flex: 1 1 200px; }
+}
+
+/* ── Où attaquer : raccourci vers le bon outil, pas un vrai filtre de
+   données -- juste pour ne plus avoir à deviner où chercher dans la
+   liste de gauche. ──────────────────────────────────────────────────── */
+.web-target-picker { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
+.web-target-btn {
+  padding: 6px 12px; background: var(--bg-input); border: 2px solid var(--border);
+  border-radius: 999px; color: var(--ink); font-family: var(--font-ui); font-size: 12px;
+  font-weight: 700; cursor: pointer;
+}
+.web-target-btn:hover { border-color: var(--accent-3); }
+.web-target-btn.active { background: var(--accent-2-soft); border-color: var(--accent-2); color: var(--accent-2); }
+
+/* ── Flux "en direct" : montre ce qui part sur le réseau pendant qu'un
+   outil web tourne, pour ne plus se demander si quelque chose se passe. */
+.web-live-feed { display: flex; flex-wrap: wrap; gap: 6px; min-height: 26px; margin: 0 0 12px; font-family: var(--font-mono); font-size: 11.5px; }
+.web-live-item { padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-input); }
+.web-live-item.start { border-color: var(--accent-3); color: var(--accent-3); }
+.web-live-item.done { border-color: var(--ok); color: var(--ok); }
+.web-live-item.error { border-color: var(--accent); color: var(--accent); }
+
 code {
   background: var(--bg-input); color: var(--accent-2); border-radius: 3px; padding: 1px 6px;
   font-family: var(--font-mono); font-size: 12px; border: 1px solid var(--border);
