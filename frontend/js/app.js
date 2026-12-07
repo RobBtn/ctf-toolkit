@@ -1200,9 +1200,14 @@ function renderWebLiveFeed() {
 API.onActivity = (ev) => {
   if (!ev.path.startsWith("/api/web/")) return;
   if (!$("#view-web")?.classList.contains("active")) return;
-  if (ev.phase === "start") { webLiveCalls.set(ev.id, ev); }
-  else { webLiveCalls.delete(ev.id); }
+  webLiveCalls.set(ev.id, ev);
   renderWebLiveFeed();
+  // Une requête terminée reste visible un instant (comme une ligne de log)
+  // au lieu de disparaître aussitôt -- sinon une requête rapide (souvent
+  // <100ms) ne se voit jamais, ce qui revient à ne rien afficher du tout.
+  if (ev.phase !== "start") {
+    setTimeout(() => { webLiveCalls.delete(ev.id); renderWebLiveFeed(); }, 4000);
+  }
 };
 
 // ── Analyse de page + choix du point à tester ───────────────────────
