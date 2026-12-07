@@ -205,7 +205,7 @@ def _run_recon(files_dir: Path, scans_dir: Path) -> tuple[str, Path | None]:
     """file + checksec sur chaque fichier -> scans/recon.txt. Renvoie le
     texte du recon et le chemin du binaire ELF principal détecté (ou None)."""
     lines = [f"# Recon ({date.today().isoformat()})", ""]
-    main_bin: Path | None = None
+    elf_candidates: list[tuple[Path, str]] = []  # (fichier, type) dans l'ordre de parcours
     for f in sorted(files_dir.rglob("*")):
         if not f.is_file():
             continue
@@ -218,14 +218,21 @@ def _run_recon(files_dir: Path, scans_dir: Path) -> tuple[str, Path | None]:
                 f.chmod(f.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
             except Exception:
                 pass
-            if main_bin is None:
-                main_bin = f
+            elf_candidates.append((f, file_type))
             if tool_available("checksec"):
                 cs = run_cmd(["checksec", "--no-banner", "--no-warnings", "file", str(f)], timeout=15)
                 lines.append(cs.stdout.strip())
         lines.append("")
     text = "\n".join(lines)
     (scans_dir / "recon.txt").write_text(text)
+    # Le binaire PRINCIPAL est l'exécutable, pas une libc fournie pour
+    # matcher l'offline (`libc.so.6`, `ld-linux...`) -- sinon, sur un
+    # challenge ret2libc classique (binaire + sa libc), le premier fichier
+    # dans l'ordre alphabétique gagnait souvent à tort (ex: "libc.so.6"
+    # avant "vuln") et le solve.py généré pointait sur la mauvaise cible.
+    main_bin = next((f for f, t in elf_candidates if "shared object" not in t), None)
+    if main_bin is None and elf_candidates:
+        main_bin = elf_candidates[0][0]
     return text, main_bin
 
 
