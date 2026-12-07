@@ -248,7 +248,7 @@ function baseName(filename) {
 }
 
 const OB_CATEGORIES = [
-  { key: "stego", label: "Stéganographie", sub: "image, audio ou fichier qui cache quelque chose" },
+  { key: "stego", label: "Stegano", sub: "image, audio ou fichier qui cache quelque chose" },
   { key: "forensics", label: "Forensics", sub: "capture réseau, image disque, dump mémoire" },
   { key: "crypto", label: "Crypto", sub: "texte chiffré, hash, RSA, XOR" },
   { key: "web", label: "Web", sub: "site à attaquer : formulaires, paramètres, cookies" },
@@ -316,7 +316,23 @@ async function offerContinueTile() {
   } catch (e) { /* pas de challenge actif */ }
 }
 
-$("#ob-btn-new").addEventListener("click", () => {
+// Assistant en 4 étapes bien séparées (CTF -> catégorie -> fichier -> nom),
+// chacune validable au clavier par Entrée sur sa valeur par défaut -- la
+// catégorie reste un choix par clic (pas de "dernière catégorie" qui ait
+// un sens évident par défaut), les 3 autres acceptent Entrée.
+$("#ob-btn-new").addEventListener("click", async () => {
+  try {
+    const sugg = await API.get("/api/ctfs/suggestions");
+    $("#ob-new-ctf").value = sugg.last_ctf || "";
+  } catch (e) { $("#ob-new-ctf").value = ""; }
+  obGo("ob-new-ctf");
+  $("#ob-new-ctf").focus();
+  $("#ob-new-ctf").select();
+});
+
+function obNewCtfNext() {
+  wizard.ctf = $("#ob-new-ctf").value.trim();
+  if (!wizard.ctf) { alert("Donne un nom de CTF."); return; }
   $("#ob-category-tiles").innerHTML = OB_CATEGORIES.map(c => `
     <button type="button" class="tile big ob-pick-category" data-key="${c.key}">
       <span class="tile-title">${c.label}</span>
@@ -328,7 +344,9 @@ $("#ob-btn-new").addEventListener("click", () => {
     obGo("ob-new-file");
   }));
   obGo("ob-new-category");
-});
+}
+$("#ob-btn-ctf-next").addEventListener("click", obNewCtfNext);
+$("#ob-new-ctf").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); obNewCtfNext(); } });
 
 function renderObDownloadsList(dir, files) {
   $("#ob-downloads-dir-label").textContent = `Récents dans ${dir}`;
@@ -343,24 +361,36 @@ function renderObDownloadsList(dir, files) {
       </label>
     </li>`).join("");
   el.querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener("change", () => {
-    if (cb.checked) {
-      wizard.selectedDownloads.add(cb.value);
-      if (!$("#ob-new-chall").value.trim()) $("#ob-new-chall").value = baseName(cb.value);
-    } else {
-      wizard.selectedDownloads.delete(cb.value);
-    }
+    if (cb.checked) wizard.selectedDownloads.add(cb.value);
+    else wizard.selectedDownloads.delete(cb.value);
   }));
 }
 async function loadObDownloads() {
   wizard.selectedDownloads.clear();
-  const [sugg, downloads] = await Promise.all([
-    API.get("/api/ctfs/suggestions"),
-    API.get("/api/ctfs/downloads/recent?limit=30"),
-  ]);
-  if (sugg.last_ctf) $("#ob-new-ctf").value = sugg.last_ctf;
+  $("#ob-new-files").value = "";
+  const downloads = await API.get("/api/ctfs/downloads/recent?limit=30");
   renderObDownloadsList(downloads.dir, downloads.files);
 }
 $("#ob-btn-refresh-downloads").addEventListener("click", loadObDownloads);
+
+// Entrée sans rien avoir coché/déposé = pas de fichier associé, mais
+// l'étape avance quand même (ce n'est pas bloquant) -- demandé explicitement.
+function obNewFileNext() {
+  const manualFiles = $("#ob-new-files").files;
+  const defaultName = wizard.selectedDownloads.size
+    ? baseName(Array.from(wizard.selectedDownloads)[0])
+    : (manualFiles.length ? baseName(manualFiles[0].name) : "");
+  $("#ob-new-chall").value = defaultName;
+  obGo("ob-new-chall");
+  $("#ob-new-chall").focus();
+  $("#ob-new-chall").select();
+}
+$("#ob-btn-file-next").addEventListener("click", obNewFileNext);
+$("#ob-new-file").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); obNewFileNext(); }
+});
+
+$("#ob-new-chall").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#ob-btn-create").click(); } });
 
 $("#ob-btn-create").addEventListener("click", async () => {
   const ctf = $("#ob-new-ctf").value.trim();
@@ -638,7 +668,7 @@ function fillDiffSelects() {
 $("#btn-carve").addEventListener("click", async () => {
   if (!requireChallenge()) return;
   const relpath = selectedStegoFile();
-  if (!relpath) { alert("Choisis un fichier dans la section Stéganographie ci-dessus."); return; }
+  if (!relpath) { alert("Choisis un fichier dans la section Stegano ci-dessus."); return; }
   const start = parseInt($("#carve-start").value, 10);
   if (Number.isNaN(start)) { alert("Indique au moins un offset de début."); return; }
   const endRaw = $("#carve-end").value;
@@ -658,7 +688,7 @@ $("#btn-carve").addEventListener("click", async () => {
 $("#btn-crack-archive").addEventListener("click", async () => {
   if (!requireChallenge()) return;
   const relpath = selectedStegoFile();
-  if (!relpath) { alert("Choisis un fichier (zip/rar/7z) dans la section Stéganographie ci-dessus."); return; }
+  if (!relpath) { alert("Choisis un fichier (zip/rar/7z) dans la section Stegano ci-dessus."); return; }
   const out = $("#stego-output");
   out.textContent = "…";
   try {
