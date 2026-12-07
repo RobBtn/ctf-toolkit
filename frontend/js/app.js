@@ -911,12 +911,21 @@ function revealWebExtraTools() {
   if (!$("#xss-chain-auto-url").value.trim()) $("#xss-chain-auto-url").value = $("#web-url").value.trim();
 }
 
+function buildProxyUrl(rawUrl) { return "/api/web/proxy?url=" + encodeURIComponent(rawUrl); }
+function targetFromProxyUrl(maybeProxyUrl) {
+  if (!maybeProxyUrl) return null;
+  try {
+    const u = new URL(maybeProxyUrl, location.origin);
+    return u.searchParams.get("url") || null;
+  } catch (e) { return null; }
+}
+
 function navigateBrowserPreview(url) {
   if (!url) return;
   $("#web-preview-empty").style.display = "none";
   const frame = $("#web-preview-frame");
   frame.style.display = "block";
-  frame.src = url;
+  frame.src = buildProxyUrl(url);
   $("#browser-address").value = url;
 }
 function openWebPreview() { navigateBrowserPreview($("#web-url").value.trim()); }
@@ -933,6 +942,55 @@ $("#btn-browser-back").addEventListener("click", () => {
 });
 $("#btn-browser-fwd").addEventListener("click", () => {
   try { $("#web-preview-frame").contentWindow.history.forward(); } catch (e) { /* cadre bloqué -- rien à faire */ }
+});
+
+// ── Mode sélection : clique un champ/lien DANS la page proxyée pour
+// désigner le point à tester -- la page proxyée signale l'élément cliqué
+// par postMessage (voir web_tools._PROXY_CLICK_SCRIPT), on le transforme en
+// candidat exactement comme ceux que le scan fournit, pour réutiliser toute
+// la chaîne déjà en place (étape 3, lanceur unifié...).
+let pickModeOn = false;
+$("#btn-pick-mode").addEventListener("click", () => {
+  pickModeOn = !pickModeOn;
+  $("#btn-pick-mode").classList.toggle("primary", pickModeOn);
+  $("#pick-mode-status").textContent = pickModeOn ? "activé -- clique un champ ou un lien dans la page" : "";
+  const frame = $("#web-preview-frame");
+  if (frame.contentWindow) frame.contentWindow.postMessage({ type: "ctftk-set-pick-mode", on: pickModeOn }, "*");
+});
+// la page rechargée après navigation perd l'état du mode -- le lui redit au chargement
+$("#web-preview-frame").addEventListener("load", () => {
+  const frame = $("#web-preview-frame");
+  if (pickModeOn && frame.contentWindow) frame.contentWindow.postMessage({ type: "ctftk-set-pick-mode", on: true }, "*");
+});
+window.addEventListener("message", (e) => {
+  if (!e.data || e.data.type !== "ctftk-picked") return;
+  const d = e.data;
+  if (d.kind === "form-field" && d.formAction) {
+    const actionUrl = targetFromProxyUrl(d.formAction) || d.formAction;
+    const method = (d.formMethod || "GET").toUpperCase();
+    const fields = d.formFields || [];
+    const chosenName = d.fieldName;
+    if (method === "GET") {
+      const u = new URL(actionUrl);
+      for (const f of fields) u.searchParams.set(f.name, f.name === chosenName ? "{PAYLOAD}" : f.value);
+      selectWebCandidate({
+        name: chosenName || "champ", description: `champ "${chosenName}" (cliqué dans la page, GET)`,
+        url_template: u.toString(), method: "GET", data_template: null,
+      });
+    } else {
+      const parts = fields.map(f => `${encodeURIComponent(f.name)}=${f.name === chosenName ? "{PAYLOAD}" : encodeURIComponent(f.value)}`);
+      selectWebCandidate({
+        name: chosenName || "champ", description: `champ "${chosenName}" (cliqué dans la page, POST)`,
+        url_template: actionUrl, method: "POST", data_template: parts.join("&"),
+      });
+    }
+  } else if (d.kind === "link" && d.rawHref) {
+    const target = targetFromProxyUrl(d.rawHref) || d.rawHref;
+    selectWebCandidate({
+      name: "lien", description: `lien cliqué : ${d.text || target}`,
+      url_template: target, method: "GET", data_template: null,
+    });
+  }
 });
 $("#btn-bypass-sweep").addEventListener("click", async () => {
   const url = $("#web-url").value.trim();
@@ -1016,7 +1074,7 @@ $("#btn-copy-curl-sqli").addEventListener("click", (e) => {
   copyToClipboard(cmd, e.currentTarget);
 });
 $("#btn-web-open-tab").addEventListener("click", () => {
-  const url = $("#web-url").value.trim();
+  const url = $("#browser-address").value.trim() || $("#web-url").value.trim();
   if (!url) { alert("Indique d'abord une URL."); return; }
   window.open(url, "_blank", "noopener");
 });

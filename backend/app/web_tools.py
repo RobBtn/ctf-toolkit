@@ -16,6 +16,7 @@ import re
 import secrets
 import string
 import time
+import urllib.parse
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -615,3 +616,182 @@ async def idor_sweep(
     else:
         verdict = "Tous les ID testés renvoient une réponse de même longueur -- soit aucun n'est accessible, soit la page ne change pas assez pour qu'on le voie à l'oeil (vérifie à la main)."
     return {"verdict": verdict, "hits": hits, "results": results}
+
+
+# ── Proxy local de navigation : sert la cible depuis NOTRE origine pour
+# pouvoir cliquer DANS la page affichée (impossible sur un iframe d'une autre
+# origine, restriction du navigateur -- même Burp a besoin d'un proxy local
+# pour ça). Réécrit href/src/action/srcset et les url() CSS vers le proxy,
+# et injecte un petit script qui signale au parent l'élément cliqué (mode
+# "sélection" activé depuis l'UI) plutôt que de naviguer -- l'UI reconstruit
+# alors le même type de "candidat" que le scan de page fournit déjà.
+PROXY_SKIP_RESPONSE_HEADERS = {
+    "content-length", "content-encoding", "transfer-encoding", "connection",
+    "x-frame-options", "content-security-policy", "content-security-policy-report-only",
+    "strict-transport-security", "set-cookie",
+}
+PROXY_SKIP_REQUEST_HEADERS = {"host", "content-length", "connection", "accept-encoding", "origin", "cookie"}
+
+_PROXY_CLICK_SCRIPT = """
+<script>(function(){
+  var pickMode = false;
+  window.addEventListener('message', function(e){
+    if (e.data && e.data.type === 'ctftk-set-pick-mode') pickMode = !!e.data.on;
+  });
+  function fieldsOf(form){
+    return [].slice.call(form.elements).filter(function(x){return x.name;}).map(function(x){
+      return {name: x.name, type: x.type || 'text', value: x.value || ''};
+    });
+  }
+  function describe(el){
+    var form = (el.closest && el.closest('form')) || null;
+    var isField = ['input', 'textarea', 'select'].indexOf(el.tagName.toLowerCase()) !== -1;
+    window.parent.postMessage({
+      type: 'ctftk-picked',
+      kind: isField ? 'form-field' : (el.tagName === 'A' ? 'link' : 'element'),
+      fieldName: isField ? el.getAttribute('name') : null,
+      text: (el.textContent || el.value || '').trim().slice(0, 80),
+      rawHref: el.tagName === 'A' ? el.getAttribute('href') : null,
+      formAction: form ? form.getAttribute('action') : null,
+      formMethod: form ? (form.getAttribute('method') || 'GET').toUpperCase() : null,
+      formFields: form ? fieldsOf(form) : null,
+    }, '*');
+  }
+  document.addEventListener('mouseover', function(e){
+    if (!pickMode) return;
+    try { e.target.style.outline = '2px solid #ff2f6e'; } catch (err) {}
+  }, true);
+  document.addEventListener('mouseout', function(e){
+    if (!pickMode) return;
+    try { e.target.style.outline = ''; } catch (err) {}
+  }, true);
+  document.addEventListener('click', function(e){
+    if (!pickMode) return;
+    e.preventDefault();
+    e.stopPropagation();
+    describe(e.target);
+  }, true);
+})();</script>
+"""
+
+_PROXY_ATTR_RE = re.compile(r'(\s(?:href|src|action|formaction)\s*=\s*)(["\'])([^"\']*)\2', re.I)
+_PROXY_SRCSET_RE = re.compile(r'(\ssrcset\s*=\s*)(["\'])([^"\']*)\2', re.I)
+_PROXY_CSSURL_RE = re.compile(r'url\(\s*(["\']?)([^)\'"]+)\1\s*\)', re.I)
+_PROXY_FORM_TAG_RE = re.compile(r"<form\b[^>]*>", re.I)
+
+
+def proxy_cookie_namespace(origin: str) -> str:
+    """Préfixe de cookie propre à une cible (évite que deux cibles proxyées
+    dans le même navigateur se marchent dessus sur le même nom de cookie)."""
+    return "ctftkpx_" + hashlib.md5(origin.encode()).hexdigest()[:10] + "__"
+
+
+def _proxy_wrap(abs_url: str, proxy_base: str) -> str:
+    return f"{proxy_base}?url={urllib.parse.quote(abs_url, safe='')}"
+
+
+def rewrite_html_for_proxy(html_text: str, base_url: str, proxy_base: str = "/api/web/proxy") -> str:
+    def _fix_form_tag(m: re.Match) -> str:
+        tag = m.group(0)
+        action_match = re.search(r'\baction\s*=\s*(["\'])(.*?)\1', tag, re.I)
+        if action_match and action_match.group(2).strip():
+            return tag  # action non vide -- réécrite par le passage générique plus bas
+        wrapped = _proxy_wrap(base_url, proxy_base)
+        if action_match:
+            start, end = action_match.span()
+            return tag[:start] + f'action="{wrapped}"' + tag[end:]
+        return tag[:5] + f' action="{wrapped}"' + tag[5:]
+
+    def _rewrite_attr(m: re.Match) -> str:
+        prefix, quote, value = m.group(1), m.group(2), m.group(3)
+        v = value.strip()
+        if not v or v.startswith(("#", "javascript:", "mailto:", "data:", "tel:")):
+            return m.group(0)
+        abs_url = urllib.parse.urljoin(base_url, v)
+        return f"{prefix}{quote}{_proxy_wrap(abs_url, proxy_base)}{quote}"
+
+    def _rewrite_srcset(m: re.Match) -> str:
+        prefix, quote, value = m.group(1), m.group(2), m.group(3)
+        parts = []
+        for cand in value.split(","):
+            cand = cand.strip()
+            if not cand:
+                continue
+            bits = cand.split()
+            abs_url = urllib.parse.urljoin(base_url, bits[0])
+            rest = (" " + " ".join(bits[1:])) if len(bits) > 1 else ""
+            parts.append(_proxy_wrap(abs_url, proxy_base) + rest)
+        return f"{prefix}{quote}" + ", ".join(parts) + quote
+
+    def _rewrite_cssurl(m: re.Match) -> str:
+        quote, value = m.group(1), m.group(2)
+        v = value.strip()
+        if not v or v.startswith("data:"):
+            return m.group(0)
+        abs_url = urllib.parse.urljoin(base_url, v)
+        return f"url({quote}{_proxy_wrap(abs_url, proxy_base)}{quote})"
+
+    out = _PROXY_FORM_TAG_RE.sub(_fix_form_tag, html_text)
+    out = _PROXY_ATTR_RE.sub(_rewrite_attr, out)
+    out = _PROXY_SRCSET_RE.sub(_rewrite_srcset, out)
+    out = _PROXY_CSSURL_RE.sub(_rewrite_cssurl, out)
+
+    if re.search(r"</body\s*>", out, re.I):
+        out = re.sub(r"</body\s*>", _PROXY_CLICK_SCRIPT + "</body>", out, count=1, flags=re.I)
+    else:
+        out += _PROXY_CLICK_SCRIPT
+    return out
+
+
+def rewrite_css_urls_for_proxy(css_text: str, base_url: str, proxy_base: str = "/api/web/proxy") -> str:
+    def _rewrite_cssurl(m: re.Match) -> str:
+        quote, value = m.group(1), m.group(2)
+        v = value.strip()
+        if not v or v.startswith("data:"):
+            return m.group(0)
+        abs_url = urllib.parse.urljoin(base_url, v)
+        return f"url({quote}{_proxy_wrap(abs_url, proxy_base)}{quote})"
+    return _PROXY_CSSURL_RE.sub(_rewrite_cssurl, css_text)
+
+
+def rewrite_set_cookie_for_proxy(raw_value: str, namespace: str) -> str:
+    """Namespace le nom du cookie (évite les collisions entre cibles), et
+    enlève Domain/Secure (le navigateur rejetterait un cookie Secure reçu sur
+    notre propre page en http:// local), remet Path=/ pour qu'il ressorte
+    sur tout appel au proxy quel que soit le chemin réel de la cible."""
+    parts = raw_value.split(";")
+    name_value = parts[0].strip()
+    if "=" not in name_value:
+        return raw_value
+    name, value = name_value.split("=", 1)
+    new_parts = [f"{namespace}{name.strip()}={value.strip()}"]
+    has_path = False
+    for p in parts[1:]:
+        p_stripped = p.strip()
+        low = p_stripped.lower()
+        if low.startswith("domain=") or low == "secure" or low.startswith("samesite"):
+            continue
+        if low.startswith("path="):
+            has_path = True
+            new_parts.append("Path=/")
+            continue
+        new_parts.append(p_stripped)
+    if not has_path:
+        new_parts.append("Path=/")
+    new_parts.append("SameSite=Lax")
+    return "; ".join(new_parts)
+
+
+def unnamespace_cookie_header(cookie_header: str, namespace: str) -> str | None:
+    """Reconstruit le Cookie: à envoyer à la cible à partir de ceux, namespacés,
+    que le navigateur renvoie sur l'URL du proxy -- ne garde que ceux de CETTE
+    cible (préfixe) et retire le préfixe pour redonner le nom d'origine."""
+    parts = []
+    for item in cookie_header.split(";"):
+        item = item.strip()
+        if not item or "=" not in item:
+            continue
+        k, v = item.split("=", 1)
+        if k.startswith(namespace):
+            parts.append(f"{k[len(namespace):]}={v}")
+    return "; ".join(parts) if parts else None

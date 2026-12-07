@@ -17,7 +17,8 @@ import urllib.parse
 from pathlib import Path
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 from .. import caido_integration
@@ -1542,3 +1543,67 @@ def catcher_stop(body: CatcherIdBody):
         raise HTTPException(404, "catcher inconnu ou déjà arrêté")
     c["server"].shutdown()
     return {"stopped": True, "hits_captured": len(c["hits"])}
+
+
+# ── Proxy local de navigation ─────────────────────────────────────────
+# Sert n'importe quelle cible à travers NOTRE origine : rend possible de
+# cliquer DANS la page affichée pour désigner un champ/un lien (impossible
+# sur un iframe pointant directement sur une autre origine, restriction du
+# navigateur -- cf. web_tools.rewrite_html_for_proxy pour la réécriture et
+# le script injecté). L'iframe cliente le charge en sandbox="allow-scripts
+# allow-forms" (sans allow-same-origin) : la page proxyée peut exécuter du
+# JS et soumettre des formulaires mais n'est jamais considérée "même
+# origine" que le reste de l'appli -- une cible malveillante ne peut donc
+# pas appeler nos propres endpoints /api/... avec les cookies/le contexte
+# de l'appli (le navigateur bloque ce fetch en CORS, aucune politique CORS
+# permissive n'étant renvoyée par le serveur pour cette origine opaque).
+@router.api_route("/proxy", methods=["GET", "POST"])
+async def web_proxy(request: Request):
+    target = request.query_params.get("url")
+    if not target:
+        raise HTTPException(400, "paramètre url manquant")
+    parsed = urllib.parse.urlparse(target)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise HTTPException(400, "url cible invalide")
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    ns = web_tools.proxy_cookie_namespace(origin)
+
+    incoming_cookie = request.headers.get("cookie", "")
+    upstream_cookie = web_tools.unnamespace_cookie_header(incoming_cookie, ns) if incoming_cookie else None
+
+    body = await request.body()
+    fwd_headers = {k: v for k, v in request.headers.items() if k.lower() not in web_tools.PROXY_SKIP_REQUEST_HEADERS}
+    if upstream_cookie:
+        fwd_headers["cookie"] = upstream_cookie
+
+    async with web_tools.make_client(False, timeout=20) as client:
+        try:
+            resp = await client.request(request.method, target, content=body or None, headers=fwd_headers)
+        except Exception as e:
+            raise HTTPException(502, f"impossible d'atteindre la cible : {e}")
+
+    final_url = str(resp.url)
+    ctype = resp.headers.get("content-type", "")
+    if "text/html" in ctype:
+        rewritten = web_tools.rewrite_html_for_proxy(resp.text, final_url)
+        content = rewritten.encode(resp.encoding or "utf-8", errors="replace")
+    elif "text/css" in ctype:
+        rewritten = web_tools.rewrite_css_urls_for_proxy(resp.text, final_url)
+        content = rewritten.encode(resp.encoding or "utf-8", errors="replace")
+    else:
+        content = resp.content
+
+    out_headers = {}
+    set_cookies = []
+    for name_b, value_b in resp.headers.raw:
+        name, value = name_b.decode(errors="replace"), value_b.decode(errors="replace")
+        if name.lower() == "set-cookie":
+            set_cookies.append(value)
+        elif name.lower() not in web_tools.PROXY_SKIP_RESPONSE_HEADERS:
+            out_headers[name] = value
+
+    out = Response(content=content, status_code=resp.status_code, headers=out_headers,
+                    media_type=ctype or None)
+    for sc in set_cookies:
+        out.headers.append("set-cookie", web_tools.rewrite_set_cookie_for_proxy(sc, ns))
+    return out

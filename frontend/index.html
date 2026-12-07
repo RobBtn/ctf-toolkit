@@ -832,20 +832,26 @@ POST|http://cible/generate.php|text=hello"></textarea>
       <button id="btn-browser-fwd" title="Suivant">→</button>
       <button id="btn-browser-reload" title="Recharger">⟳</button>
       <div class="browser-url">
-        <span class="lock">🔒</span>
+        <span class="lock" title="Servi via le proxy local">🔗</span>
         <input type="text" id="browser-address" placeholder="http://cible/page" spellcheck="false">
       </div>
       <button id="btn-browser-go" title="Aller à cette adresse">Aller</button>
-      <button id="btn-web-open-tab" title="Ouvrir dans un vrai onglet">↗</button>
+      <button id="btn-web-open-tab" title="Ouvrir dans un vrai onglet (hors proxy)">↗</button>
+    </div>
+    <div class="button-row" style="margin:0 0 10px">
+      <button id="btn-pick-mode" type="button" class="tile" style="flex:0 0 auto">🎯 Mode sélection : clique un champ/lien dans la page</button>
+      <span class="muted" id="pick-mode-status"></span>
     </div>
     <p class="muted" id="web-preview-note" style="margin:0 0 10px">
-      Si la page reste blanche, la cible bloque l'affichage en cadre (en-tête
-      <code>X-Frame-Options</code>/CSP, très courant) -- utilise ↗ pour un vrai onglet à la place.
-      Note : par sécurité du navigateur, on ne peut pas cliquer <i>dans</i> cette page pour désigner
-      un champ -- choisis le point à tester via la liste à l'étape 2, à gauche.
+      La page passe par un <b>proxy local</b> (servie depuis cette appli, pas directement depuis la
+      cible) : ça contourne le blocage d'affichage en cadre (<code>X-Frame-Options</code>/CSP) et
+      permet le mode sélection ci-dessus. Active-le puis clique un champ de formulaire ou un lien
+      dans la page : ça remplit automatiquement le point à tester, comme à l'étape 2. Limite : les
+      pages qui font leurs propres requêtes en JavaScript (SPA) peuvent ne pas fonctionner
+      parfaitement à travers le proxy -- utilise ↗ (vrai onglet) si l'affichage pose problème.
     </p>
     <div id="web-preview-empty" class="web-preview-empty">Entre une URL puis clique « Analyser » à gauche.</div>
-    <iframe id="web-preview-frame" class="web-preview-frame" style="display:none"></iframe>
+    <iframe id="web-preview-frame" class="web-preview-frame" style="display:none" sandbox="allow-scripts allow-forms"></iframe>
   </div>
 </div>
 </div>
