@@ -16,6 +16,18 @@ from pathlib import Path
 CTF_DIR = Path(os.environ.get("CTF_DIR", str(Path.home() / "ctf"))).expanduser()
 WORDLISTS_DIR = Path(os.environ.get("WORDLISTS", "/usr/share/seclists")).expanduser()
 
+# `gem install --user-install` (zsteg, one_gadget...) installe dans
+# ~/.local/share/gem/ruby/<version>/bin -- un dossier que `gem` lui-même
+# prévient ne JAMAIS être sur le PATH par défaut ("gem executables will
+# not run"), même juste après une installation réussie. Sans ça, ces
+# outils restent invisibles pour shutil.which()/subprocess alors qu'ils
+# sont bien installés -- testé en conditions réelles : `gem install
+# --user-install zsteg` réussit mais le binaire reste introuvable tant
+# que ce dossier n'est pas ajouté au PATH du process.
+for _gem_bin in Path.home().glob(".local/share/gem/ruby/*/bin"):
+    if _gem_bin.is_dir() and str(_gem_bin) not in os.environ.get("PATH", "").split(os.pathsep):
+        os.environ["PATH"] = str(_gem_bin) + os.pathsep + os.environ.get("PATH", "")
+
 # État partagé entre l'appli web et le shell (challenge actuellement
 # sélectionné) -- lu par `ctfw` pour se replacer dans le bon dossier.
 STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local" / "state"))).expanduser() / "ctf-toolkit"
