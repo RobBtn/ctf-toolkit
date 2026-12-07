@@ -486,8 +486,12 @@ function selectedStegoFile() { return $("#stego-file").value; }
 const STEGO_IMAGE_EXT = /\.(png|jpe?g|gif|bmp|webp|tiff?)$/i;
 const STEGO_AUDIO_EXT = /\.(wav|mp3|flac|ogg|m4a)$/i;
 
-// N'affiche que les actions qui s'appliquent au type du fichier choisi --
-// une image n'a pas de "split stéréo audio" à proposer, et inversement.
+// N'affiche que le groupe d'actions qui s'applique au type du fichier
+// choisi -- une image n'a pas de "split stéréo audio" à proposer, et
+// inversement une interface audio ne montre aucun outil image (diff pixel,
+// palette couleurs...). Des cartes entières peuvent porter [data-group]
+// (pas seulement des tuiles), ex: "Comparer deux fichiers" / "Palette
+// couleurs" qui n'ont de sens que pour une image.
 function updateStegoTiles() {
   const path = selectedStegoFile();
   const note = $("#stego-filetype-note");
@@ -495,16 +499,17 @@ function updateStegoTiles() {
   if (STEGO_IMAGE_EXT.test(path)) type = "image";
   else if (STEGO_AUDIO_EXT.test(path)) type = "audio";
 
-  let hidden = 0;
-  $$("[data-stego][data-filetype]").forEach(btn => {
-    const show = btn.dataset.filetype === type;
-    btn.style.display = show ? "" : "none";
-    if (!show) hidden++;
+  let hiddenGroups = 0;
+  $$("[data-group]").forEach(el => {
+    const group = el.dataset.group;
+    const show = group === "general" || group === type;
+    el.style.display = show ? "" : "none";
+    if (!show) hiddenGroups++;
   });
 
   if (!path) { note.textContent = ""; return; }
-  if (type === "other") note.textContent = `Fichier texte/binaire : les options image/audio ci-dessous sont masquées (${hidden} masquée(s)) -- utilise plutôt Identifier, binwalk, steghide/stegseek.`;
-  else note.textContent = `Fichier ${type === "image" ? "image" : "audio"} détecté -- seules les options pour ce type sont affichées (${hidden} masquée(s)).`;
+  if (type === "other") note.textContent = `Fichier texte/binaire : les options image/audio sont masquées (${hiddenGroups} groupe(s)) -- utilise plutôt Identifier, binwalk, steghide/stegseek.`;
+  else note.textContent = `Fichier ${type === "image" ? "image" : "audio"} détecté -- interface dédiée à ce type uniquement (${hiddenGroups} groupe(s) sans rapport masqué(s)).`;
 }
 $("#stego-file").addEventListener("change", updateStegoTiles);
 
@@ -524,6 +529,14 @@ $$("[data-stego]").forEach(btn => btn.addEventListener("click", async () => {
       case "identify":
         r = await API.post(`${base}/identify`, null, { relpath });
         renderBinwalkSignatures(r.binwalk_signatures);
+        // réparation de hauteur PNG déjà faite automatiquement -- montre
+        // tout de suite le PNG réparé et la zone révélée, cliquables en
+        // grand, sans attendre que l'utilisateur aille fouiller le JSON.
+        showGallery(gallery, [
+          r.png_dimension_fix?.fixed_png,
+          r.png_dimension_fix?.revealed_crop,
+          r.png_dimension_fix?.ocr_mask,
+        ].filter(Boolean), "img");
         break;
       case "binwalk-extract":
         r = await API.post(`${base}/binwalk-extract`, null, { relpath });
@@ -563,6 +576,28 @@ $$("[data-stego]").forEach(btn => btn.addEventListener("click", async () => {
     await refreshChallenge(); // de nouveaux fichiers peuvent être apparus dans scans/loot
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 }));
+
+$("#btn-audio-reshape").addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const relpath = selectedStegoFile();
+  if (!relpath) { alert("Choisis un fichier."); return; }
+  const mode = $("#audio-reshape-mode").value;
+  const value = parseFloat($("#audio-reshape-value").value);
+  if (Number.isNaN(value)) { alert("Entre une valeur."); return; }
+  const base = `/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`;
+  const out = $("#audio-reshape-output");
+  const player = $("#audio-reshape-player");
+  out.textContent = "…";
+  player.style.display = "none";
+  try {
+    const r = await API.post(`${base}/audio-reshape`, null, { relpath, mode, value });
+    out.textContent = formatResult(r);
+    const name = r.file.split("/").slice(1).join("/");
+    player.src = fileUrl("scans", name);
+    player.style.display = "block";
+    await refreshChallenge();
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
 
 function renderBinwalkSignatures(sigs) {
   const el = $("#binwalk-signatures");

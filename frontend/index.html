@@ -174,7 +174,8 @@
     <div class="step-block">
       <div class="step-flag"><span class="num">3</span><span class="txt">Selon ce que tu as trouvé</span></div>
       <p class="muted" id="stego-filetype-note" style="margin:0 0 10px"></p>
-      <div class="tile-grid">
+
+      <div data-group="general" class="tile-grid">
         <button data-stego="binwalk-extract" class="tile">
           <span class="tile-title">binwalk -e</span>
           <span class="tile-sub">extraire les fichiers imbriqués repérés par Identifier</span>
@@ -187,46 +188,75 @@
           <span class="tile-title">Décoder espaces/tabs (snow)</span>
           <span class="tile-sub">pour un fichier texte : message caché dans les espaces en fin de ligne</span>
         </button>
-        <button data-stego="jpeg-sof-info" data-filetype="image" class="tile">
+      </div>
+
+      <div data-group="image" class="tile-grid" style="display:none">
+        <button data-stego="jpeg-sof-info" class="tile">
           <span class="tile-title">Dimensions JPEG (SOF)</span>
           <span class="tile-sub">détecte une hauteur trafiquée (équivalent JPEG du trafiquage PNG)</span>
         </button>
-        <button data-stego="fix-png-dimensions" data-filetype="image" class="tile primary">
+        <button data-stego="fix-png-dimensions" class="tile primary">
           <span class="tile-title">Réparer dimensions PNG</span>
-          <span class="tile-sub">l'image semble coupée ? corrige la hauteur trafiquée dans l'en-tête et révèle le bas caché</span>
+          <span class="tile-sub">déjà relancé automatiquement par Identifier -- ce bouton sert à le refaire après coup</span>
         </button>
-        <button data-stego="bitplanes" data-filetype="image" class="tile">
+        <button data-stego="bitplanes" class="tile">
           <span class="tile-title">Plans de bits LSB</span>
           <span class="tile-sub">révèle un message caché dans les bits de poids faible d'une image</span>
         </button>
-        <button data-stego="channels" data-filetype="image" class="tile">
+        <button data-stego="channels" class="tile">
           <span class="tile-title">Split canaux</span>
           <span class="tile-sub">isole R / G / B -- utile si un message n'apparaît que sur un seul canal</span>
         </button>
-        <button data-stego="zsteg" data-filetype="image" class="tile">
+        <button data-stego="zsteg" class="tile">
           <span class="tile-title">zsteg</span>
           <span class="tile-sub">détecteur LSB automatique pour PNG/BMP</span>
         </button>
-        <button data-stego="png-chunks" data-filetype="image" class="tile">
+        <button data-stego="png-chunks" class="tile">
           <span class="tile-title">Chunks PNG</span>
           <span class="tile-sub">liste tous les chunks, même non standards -- un flag s'y cache parfois tel quel</span>
         </button>
-        <button data-stego="audio-channels" data-filetype="audio" class="tile">
-          <span class="tile-title">Split stéréo audio</span>
-          <span class="tile-sub">sépare et inverse les voies gauche/droite d'un WAV</span>
-        </button>
-        <button data-stego="spectrogram" data-filetype="audio" class="tile">
-          <span class="tile-title">Spectrogramme</span>
-          <span class="tile-sub">un message est parfois dessiné dans les fréquences d'un audio</span>
-        </button>
-        <button data-stego="wav-lsb-extract" data-filetype="audio" class="tile">
-          <span class="tile-title">LSB audio</span>
-          <span class="tile-sub">extrait le bit de poids faible de chaque échantillon d'un WAV</span>
-        </button>
-        <button data-stego="lsb-quick" data-filetype="image" class="tile">
+        <button data-stego="lsb-quick" class="tile">
           <span class="tile-title">LSB rapide</span>
           <span class="tile-sub">aperçu brut des bits de poids faible, sans réglage</span>
         </button>
+      </div>
+
+      <div data-group="audio" style="display:none">
+        <div class="tile-grid">
+          <button data-stego="audio-channels" class="tile">
+            <span class="tile-title">Split stéréo audio</span>
+            <span class="tile-sub">sépare et inverse les voies gauche/droite d'un WAV</span>
+          </button>
+          <button data-stego="spectrogram" class="tile">
+            <span class="tile-title">Spectrogramme</span>
+            <span class="tile-sub">un message est parfois dessiné dans les fréquences d'un audio</span>
+          </button>
+          <button data-stego="wav-lsb-extract" class="tile">
+            <span class="tile-title">LSB audio</span>
+            <span class="tile-sub">extrait le bit de poids faible de chaque échantillon d'un WAV</span>
+          </button>
+        </div>
+        <div class="step-block" style="margin-top:14px">
+          <p class="muted" style="margin:0 0 10px">
+            Changer la vitesse ou la hauteur d'un son sans passer par Audacity -- technique courante
+            pour rendre intelligible un message vocal déformé par une vitesse/hauteur modifiée.
+          </p>
+          <div class="button-row">
+            <select id="audio-reshape-mode">
+              <option value="speed">Vitesse façon bande (change aussi la hauteur)</option>
+              <option value="tempo">Vitesse seule (hauteur conservée)</option>
+              <option value="pitch">Hauteur seule (vitesse conservée)</option>
+            </select>
+            <input type="number" id="audio-reshape-value" step="0.1" value="0.5" style="width:90px">
+            <button id="btn-audio-reshape" class="tile primary" style="flex:0 0 auto">Appliquer</button>
+          </div>
+          <p class="muted" style="margin:6px 0 0">
+            Vitesse/tempo : facteur entre 0.1 et 4 (0.5 = deux fois plus lent, 2 = deux fois plus rapide).
+            Hauteur : décalage en demi-tons entre -48 et 48 (positif = plus aigu, négatif = plus grave).
+          </p>
+          <pre id="audio-reshape-output" class="output"></pre>
+          <audio id="audio-reshape-player" controls style="display:none; width:100%; margin-top:10px"></audio>
+        </div>
       </div>
     </div>
 
@@ -262,7 +292,7 @@
     <pre id="carve-output" class="output"></pre>
   </div>
 
-  <div class="card">
+  <div class="card" data-group="image" style="display:none">
     <h2>Comparer deux fichiers (diff pixel à pixel)</h2>
     <p class="muted">Pour deux images de même taille presque identiques où un message est caché dans une poignée de pixels (ex: canari sur un seul canal de couleur). La différence est amplifiée au maximum et recadrée automatiquement sur la zone qui change.</p>
     <div class="button-row">
@@ -279,7 +309,7 @@
     <div id="diff-gallery" class="gallery"></div>
   </div>
 
-  <div class="card">
+  <div class="card" data-group="image" style="display:none">
     <h2>Palette couleurs (prévisu instantanée, sauvegarde via Pillow)</h2>
     <div class="color-lab">
       <div>

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -63,6 +64,8 @@ def identify(ctf: str, cat: str, chall: str, relpath: str):
     flags = re.findall(r"[A-Za-z0-9_]{2,15}\{[^{}\n]{2,120}\}", r.stdout)
     report["flag_candidates"] = list(dict.fromkeys(flags))[:20]
 
+    png_dim_fix = None
+    boundary = None
     if mime.startswith("image/"):
         if tool_available("zbarimg"):
             qr = run_cmd(["zbarimg", "-q", str(src)], timeout=15)
@@ -70,6 +73,49 @@ def identify(ctf: str, cat: str, chall: str, relpath: str):
         if src.suffix.lower() == ".png" and tool_available("zsteg"):
             z = run_cmd(["zsteg", str(src)], timeout=30)
             report["zsteg_quick"] = "\n".join(z.stdout.splitlines()[:40])
+
+        # Hauteur PNG trafiquée (corkami) : lancé tout de suite, pas besoin
+        # de cliquer un bouton à part -- si un écart est trouvé, le PNG
+        # réparé et la zone révélée sont déjà prêts dans loot/.
+        if src.suffix.lower() == ".png":
+            try:
+                png_dim_fix = _fix_png_dimensions_full(ctf, cat, chall, src)
+            except ValueError:
+                png_dim_fix = None
+            if png_dim_fix:
+                report["png_dimension_fix"] = png_dim_fix
+                if png_dim_fix.get("flag_candidates"):
+                    report["flag_candidates"] = list(dict.fromkeys(
+                        report["flag_candidates"] + png_dim_fix["flag_candidates"]))[:20]
+
+        # Anomalie de dimensions JPEG (SOF) -- juste signalée, pas de
+        # réparation automatique possible pour ce format (cf. docstring de
+        # jpeg_find_sof_dimensions).
+        if src.suffix.lower() in (".jpg", ".jpeg"):
+            try:
+                report["jpeg_sof"] = stego_tools.jpeg_find_sof_dimensions(src)
+            except ValueError:
+                pass
+
+        # Données cachées avant/après la fin réelle du fichier -- PAS que les
+        # signatures de formats connus de binwalk : même un simple flag en
+        # texte brut collé après la fin ressort ici.
+        if src.suffix.lower() in (".png", ".jpg", ".jpeg"):
+            boundary = stego_tools.detect_hidden_boundary_data(src)
+            if boundary.get("checked"):
+                report["boundary_data"] = boundary
+                if boundary.get("flag_candidates"):
+                    report["flag_candidates"] = list(dict.fromkeys(
+                        report["flag_candidates"] + boundary["flag_candidates"]))[:20]
+                # entrée au même format que binwalk_signatures : réutilise le
+                # même bouton "Découper depuis ici" déjà en place, sans rien
+                # ajouter de neuf côté interface.
+                if boundary.get("trailing_bytes"):
+                    report.setdefault("binwalk_signatures", []).append({
+                        "offset": boundary["real_end_offset"],
+                        "offset_hex": hex(boundary["real_end_offset"]),
+                        "description": f"données cachées après la fin du {boundary['format'].upper()} ({boundary['trailing_bytes']} octets)",
+                    })
     elif mime.startswith("audio/") and tool_available("ffmpeg"):
         spec = scans / f"{src.name}.spectro.png"
         run_cmd(["ffmpeg", "-nostdin", "-y", "-i", str(src), "-lavfi",
@@ -82,44 +128,73 @@ def identify(ctf: str, cat: str, chall: str, relpath: str):
     # du bruit la plupart du temps, ce n'est pas une "piste" à creuser).
     has_lead = bool(report.get("flag_candidates")) or bool(report.get("qr")) \
         or len(report.get("binwalk_signatures", [])) > 1 \
-        or bool((report.get("zsteg_quick") or "").strip())
-    verdict = (
-        "Piste trouvée -- regarde flag_candidates / qr / binwalk_signatures / zsteg_quick ci-dessous."
-        if has_lead else
-        "Rien d'évident ici : pas de flag en clair, pas de fichier imbriqué, pas de QR "
-        "(et les lignes de strings_head ci-dessous sont probablement du bruit -- normal sur "
-        "un flux compressé, ce n'est pas une piste à creuser). Essaie les actions ci-dessous "
-        "selon le type de fichier. Si ça ne donne toujours rien, c'est sans doute une technique "
-        "sur mesure (ex: calcul sur les valeurs des pixels) : ouvre Terminal ou solve.py "
-        "(boutons en haut de page) pour écrire un script dessus."
-    )
+        or bool((report.get("zsteg_quick") or "").strip()) \
+        or bool(png_dim_fix and png_dim_fix.get("mismatch")) \
+        or bool(boundary and boundary.get("trailing_bytes"))
+
+    extra_notes = []
+    if png_dim_fix and png_dim_fix.get("mismatch"):
+        extra_notes.append(
+            f"Hauteur PNG trafiquée : l'image fait en réalité {png_dim_fix['actual']['height']} px de haut "
+            f"au lieu des {png_dim_fix['declared']['height']} déclarés -- déjà réparée automatiquement "
+            f"(png_dimension_fix.fixed_png / revealed_crop dans loot/)."
+        )
+    if boundary and boundary.get("trailing_bytes"):
+        extra_notes.append(
+            f"{boundary['trailing_bytes']} octet(s) cachés après la fin réelle du fichier -- ajoutés à "
+            "binwalk_signatures ci-dessous, clique \"Découper depuis ici\" pour les extraire en un clic."
+        )
+    if boundary and boundary.get("leading_bytes"):
+        extra_notes.append(
+            f"{boundary['leading_bytes']} octet(s) cachés AVANT le début du fichier -- découpe de 0 à cet "
+            "offset dans la carte \"Découper un fichier concaténé\" pour les récupérer."
+        )
+
+    if extra_notes:
+        verdict = " ".join(extra_notes)
+    elif has_lead:
+        verdict = "Piste trouvée -- regarde flag_candidates / qr / binwalk_signatures / zsteg_quick ci-dessous."
+    else:
+        verdict = (
+            "Rien d'évident ici : pas de flag en clair, pas de fichier imbriqué, pas de QR "
+            "(et les lignes de strings_head ci-dessous sont probablement du bruit -- normal sur "
+            "un flux compressé, ce n'est pas une piste à creuser). Essaie les actions ci-dessous "
+            "selon le type de fichier. Si ça ne donne toujours rien, c'est sans doute une technique "
+            "sur mesure (ex: calcul sur les valeurs des pixels) : ouvre Terminal ou solve.py "
+            "(boutons en haut de page) pour écrire un script dessus."
+        )
     return {"verdict": verdict, **report}
 
 
 @router.post("/{ctf}/{cat}/{chall}/fix-png-dimensions")
-def fix_png_dimensions(ctf: str, cat: str, chall: str, relpath: str):
+def fix_png_dimensions_route(ctf: str, cat: str, chall: str, relpath: str):
     """Un clic = tout le principe (détection de l'écart hauteur déclarée vs
     données réelles, correction de l'IHDR + CRC, extraction de la zone
     révélée, OCR dessus pour lire un flag en clair directement) -- la
     technique classique de PNG à hauteur tronquée (corkami/Ange Albertini)
-    popularisée dans beaucoup de challenges stego."""
+    popularisée dans beaucoup de challenges stego. Lancé aussi automatiquement
+    par Identifier -- ce bouton sert surtout à le relancer après coup."""
     src = _resolve(ctf, cat, chall, relpath)
     if not src.exists():
         raise HTTPException(404, "fichier introuvable")
     if src.suffix.lower() != ".png":
         raise HTTPException(400, "cette technique concerne les PNG (en-tête IHDR) -- pas ce type de fichier")
-
-    loot = core.challenge_dir(ctf, cat, chall) / "loot"
-    fixed_path = loot / f"{src.stem}_fixed.png"
     try:
-        result = stego_tools.fix_png_dimensions(src, fixed_path)
+        return _fix_png_dimensions_full(ctf, cat, chall, src)
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+def _fix_png_dimensions_full(ctf: str, cat: str, chall: str, src: Path) -> dict:
+    """Détection + réparation + OCR complètes (partagé entre l'endpoint dédié
+    et l'exécution automatique depuis Identifier)."""
+    loot = core.challenge_dir(ctf, cat, chall) / "loot"
+    fixed_path = loot / f"{src.stem}_fixed.png"
+    result = stego_tools.fix_png_dimensions(src, fixed_path)
 
     if not result["mismatch"]:
         return result
 
-    import re
     crop_path = loot / f"{src.stem}_revealed.png"
     stego_tools.crop_bottom_strip(fixed_path, crop_path, result["revealed_rows"])
     result["fixed_png"] = f"loot/{fixed_path.name}"
@@ -352,6 +427,48 @@ def spectrogram(ctf: str, cat: str, chall: str, relpath: str):
     if not r.ok or not dest.exists():
         raise HTTPException(400, f"échec ffmpeg: {r.stderr[:500]}")
     return {"file": f"scans/{dest.name}"}
+
+
+AUDIO_RESHAPE_MODES = {
+    "speed": "vitesse façon bande -- change aussi la hauteur",
+    "tempo": "vitesse seule -- hauteur conservée",
+    "pitch": "hauteur seule -- vitesse conservée",
+}
+
+
+@router.post("/{ctf}/{cat}/{chall}/audio-reshape")
+def audio_reshape(ctf: str, cat: str, chall: str, relpath: str, mode: str, value: float):
+    """Ralentir/accélérer ou changer la hauteur d'un son sans passer par
+    Audacity -- technique courante en CTF stego pour rendre intelligible un
+    message caché par un changement de vitesse/hauteur. speed/tempo :
+    facteur (0.5 = deux fois plus lent, 2 = deux fois plus vite) ;
+    pitch : décalage en demi-tons (positif = plus aigu, négatif = plus grave)."""
+    if mode not in AUDIO_RESHAPE_MODES:
+        raise HTTPException(400, f"mode invalide, utilise: {', '.join(AUDIO_RESHAPE_MODES)}")
+    if not tool_available("sox"):
+        raise HTTPException(400, "sox n'est pas installé -- lance scripts/setup.sh")
+    src = _resolve(ctf, cat, chall, relpath)
+    if not src.exists():
+        raise HTTPException(404, "fichier introuvable")
+    scans = core.challenge_dir(ctf, cat, chall) / "scans"
+    scans.mkdir(exist_ok=True)
+
+    if mode == "pitch":
+        if not (-48 <= value <= 48):
+            raise HTTPException(400, "hauteur limitée à ±48 demi-tons")
+        effect = ["pitch", str(int(round(value * 100)))]
+        tag = f"pitch{value:+g}st"
+    else:
+        if not (0.1 <= value <= 4.0):
+            raise HTTPException(400, "facteur de vitesse entre 0.1 et 4.0")
+        effect = [mode, str(value)]
+        tag = f"{mode}{value:g}x"
+
+    dest = scans / f"{src.stem}.{tag}.wav"
+    r = run_cmd(["sox", str(src), str(dest)] + effect, timeout=60)
+    if not r.ok or not dest.exists():
+        raise HTTPException(400, f"échec sox: {r.stderr[:500]}")
+    return {"file": f"scans/{dest.name}", "mode": mode, "value": value}
 
 
 @router.post("/{ctf}/{cat}/{chall}/lsb-quick")

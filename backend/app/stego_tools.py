@@ -517,3 +517,122 @@ def jpeg_find_sof_dimensions(src: Path) -> dict:
                     "file_size": len(data), "sof_offset": pos}
         pos += 2 + length
     raise ValueError("aucun marqueur SOF trouvé (JPEG corrompu ou non standard)")
+
+
+_JPEG_RESTART_MARKERS = set(range(0xD0, 0xD8))
+
+
+def jpeg_find_eoi_offset(data: bytes) -> int | None:
+    """Trouve l'offset juste après le marqueur EOI réel (fin propre des
+    données JPEG), en respectant le bourrage d'octets (0xFF 0x00) du flux
+    entropique -- naïvement chercher b"\\xff\\xd9" se ferait piéger par une
+    occurrence fortuite de ces deux octets dans des données collées après
+    la fin, ou dans l'entropie elle-même sans ce traitement."""
+    if data[:2] != b"\xff\xd8":
+        return None
+    pos = 2
+    in_scan = False
+    while pos < len(data):
+        if data[pos] != 0xFF:
+            pos += 1
+            continue
+        if pos + 1 >= len(data):
+            return None
+        marker = data[pos + 1]
+        if marker == 0x00:  # bourrage -- 0xFF littéral dans le flux entropique
+            pos += 2
+            continue
+        if marker == 0xD9:
+            return pos + 2
+        if marker in _JPEG_RESTART_MARKERS:
+            pos += 2
+            continue
+        if not in_scan:
+            if marker == 0xDA:  # SOS -- bascule en flux entropique après son en-tête
+                if pos + 4 > len(data):
+                    return None
+                length = struct.unpack(">H", data[pos + 2:pos + 4])[0]
+                pos += 2 + length
+                in_scan = True
+                continue
+            if marker == 0xD8:
+                pos += 2
+                continue
+            if pos + 4 > len(data):
+                return None
+            length = struct.unpack(">H", data[pos + 2:pos + 4])[0]
+            pos += 2 + length
+            continue
+        pos += 1  # dans le flux entropique : un 0xFF isolé (ni bourrage, ni RST, ni EOI) -- avance d'un octet
+    return None
+
+
+def detect_hidden_boundary_data(src: Path) -> dict:
+    """Repère des données cachées AVANT le début ou APRÈS la fin réelle d'un
+    PNG/JPEG -- technique très courante (coller un zip, une archive ou un
+    message en clair après la fin du fichier) : invisible dans n'importe
+    quelle visionneuse, qui s'arrête à la fin propre du format, mais
+    présente tel quel sur le disque. Contrairement à binwalk (qui ne repère
+    que des signatures de formats connus), ceci détecte la présence de
+    N'IMPORTE QUELLES données collées, même un simple flag en texte brut."""
+    data = src.read_bytes()
+    suffix = src.suffix.lower()
+    result: dict = {"checked": False}
+
+    is_png = data[:8] == _PNG_SIG or suffix == ".png"
+    is_jpeg = data[:2] == b"\xff\xd8" or suffix in (".jpg", ".jpeg")
+    if not is_png and not is_jpeg:
+        return result
+
+    fmt = "png" if is_png else "jpeg"
+    sig = _PNG_SIG if is_png else b"\xff\xd8"
+    result["format"] = fmt
+
+    if data[:len(sig)] != sig:
+        idx = data.find(sig)
+        result["checked"] = True
+        result["leading_bytes"] = idx if idx > 0 else 0
+        if idx > 0:
+            result["verdict"] = (f"{idx} octet(s) de données avant la signature {fmt.upper()} -- "
+                                 "le fichier est précédé d'autre chose (découpe de 0 à cet offset).")
+        else:
+            result["verdict"] = f"Signature {fmt.upper()} introuvable -- fichier non standard."
+        return result
+
+    result["checked"] = True
+    result["leading_bytes"] = 0
+    end = _png_end_offset(data) if is_png else jpeg_find_eoi_offset(data)
+    if end is None:
+        result["verdict"] = f"Fin de données introuvable ({'IEND' if is_png else 'EOI'} manquant) -- {fmt.upper()} tronqué ou non standard."
+        return result
+
+    trailing = len(data) - end
+    result["real_end_offset"] = end
+    result["file_size"] = len(data)
+    result["trailing_bytes"] = trailing
+    if trailing > 0:
+        tail = data[end:end + 200]
+        result["trailing_preview_hex"] = tail[:64].hex()
+        try:
+            result["trailing_preview_ascii"] = tail.decode("ascii")
+        except UnicodeDecodeError:
+            result["trailing_preview_ascii"] = None
+        flags = [m.decode() for m in FLAG_RE.findall(tail)]
+        if flags:
+            result["flag_candidates"] = flags
+        result["verdict"] = (f"{trailing} octet(s) cachés après la fin réelle du {fmt.upper()} "
+                             f"(offset {end}) -- probablement un fichier ou un message concaténé.")
+    else:
+        result["verdict"] = f"Rien après la fin du {fmt.upper()} -- pas de données collées à la suite."
+    return result
+
+
+def _png_end_offset(data: bytes) -> int | None:
+    pos = 8
+    while pos + 8 <= len(data):
+        length = struct.unpack(">I", data[pos:pos + 4])[0]
+        ctype = data[pos + 4:pos + 8]
+        pos += 8 + length + 4
+        if ctype == b"IEND":
+            return pos
+    return None
