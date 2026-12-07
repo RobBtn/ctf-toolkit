@@ -378,6 +378,24 @@ NOSQLI_PAYLOADS = [
 ]
 
 
+def is_xss_hit(payload: str, text: str) -> bool:
+    """Un payload HTML (<script>, onerror=...) qui réapparaît tel quel dans la
+    réponse EST une preuve d'échappement manquant -- l'échappement l'aurait
+    changé. Mais "javascript:alert(1)" n'a aucun caractère spécial HTML :
+    html.escape() ne le modifie pas, donc il "réapparaît tel quel" même
+    PARFAITEMENT échappé, sur n'importe quelle page qui réaffiche le
+    paramètre en texte simple -- faux positif vérifié en pratique sur un
+    serveur de test qui échappait correctement. Ce payload n'est dangereux
+    que dans un contexte href/src ; on ne le compte que là."""
+    idx = text.find(payload)
+    if idx == -1:
+        return False
+    if payload != "javascript:alert(1)":
+        return True
+    before = text[max(0, idx - 20):idx].lower()
+    return before.endswith(("href=\"", "href='", "src=\"", "src='"))
+
+
 FLAG_RE = re.compile(r"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,160}\}")
 
 

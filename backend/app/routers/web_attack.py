@@ -727,7 +727,7 @@ async def xss_test(body: ProbeBody):
             url = body.url_template.replace("{PAYLOAD}", payload)
             data = body.data_template.replace("{PAYLOAD}", payload) if body.data_template else None
             resp, elapsed, err = await web_tools.send_request(client, url, body.method, data, body.headers, body.cookie)
-            reflected_raw = bool(resp and payload in resp.text)
+            reflected_raw = bool(resp and web_tools.is_xss_hit(payload, resp.text))
             results.append({"payload": payload, "reflected_unescaped": reflected_raw, "error": err})
     return {"results": results}
 
