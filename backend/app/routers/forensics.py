@@ -37,7 +37,10 @@ def carve(ctf: str, cat: str, chall: str, relpath: str, tool: str = "foremost"):
     loot = core.challenge_dir(ctf, cat, chall) / "loot" / f"{src.stem}_carved"
     loot.mkdir(parents=True, exist_ok=True)
     r = run_cmd(["foremost", "-i", str(src), "-o", str(loot)], timeout=120)
-    found = sorted(p.name for p in loot.rglob("*") if p.is_file())
+    # foremost range par type dans des sous-dossiers (jpg/, zip/...) -- ne
+    # garder que p.name perdait ce sous-dossier et pointait vers un chemin
+    # qui n'existe pas (ex: "00000010.jpg" au lieu de "jpg/00000010.jpg").
+    found = sorted(str(p.relative_to(loot)) for p in loot.rglob("*") if p.is_file())
     return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr, "error": r.error, "found": found, "dir": str(loot)}
 
 
@@ -97,7 +100,7 @@ def extract_http_objects(ctf: str, cat: str, chall: str, relpath: str):
     loot = core.challenge_dir(ctf, cat, chall) / "loot" / f"{src.stem}_http_objects"
     loot.mkdir(parents=True, exist_ok=True)
     r = run_cmd(["tshark", "-r", str(src), "--export-objects", f"http,{loot}"], timeout=60)
-    found = sorted(p.name for p in loot.rglob("*") if p.is_file())
+    found = sorted(str(p.relative_to(loot)) for p in loot.rglob("*") if p.is_file())
     # scanne direct les fichiers extraits pour un flag -- sans ça l'utilisateur
     # doit ouvrir chaque fichier à la main pour savoir lequel contient quoi.
     flag_re = re.compile(rb"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,120}\}")
