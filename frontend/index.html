@@ -661,6 +661,9 @@
     <div class="web-tool-panels">
 
     <div class="web-tool-panel active" id="web-panel-scan" data-panel="scan">
+      <div class="step-flag" style="margin-bottom:10px">
+        <span class="num">3</span><span class="txt">Lance l'analyse</span>
+      </div>
       <div class="tile-grid cols-2">
         <button id="btn-web-scan" class="tile primary big">
           <span class="tile-title">Analyser la page</span>
@@ -669,7 +672,7 @@
       </div>
 
       <div id="web-step2" class="step-block" style="display:none">
-        <div class="step-flag"><span class="num">2</span><span class="txt">Choisis un point à tester</span></div>
+        <div class="step-flag"><span class="num">4</span><span class="txt">Choisis un point à tester</span></div>
         <div id="web-scan-summary" class="muted" style="margin:0 0 10px"></div>
         <div id="web-candidates" class="tile-grid"></div>
         <p class="muted" id="web-no-candidates" style="display:none">
@@ -680,7 +683,7 @@
       </div>
 
       <div id="web-step3" class="step-block" style="display:none">
-        <div class="step-flag"><span class="num">3</span><span class="txt">Point choisi : <span id="web-selected-point"></span></span></div>
+        <div class="step-flag"><span class="num">5</span><span class="txt">Point choisi : <span id="web-selected-point"></span></span></div>
         <div class="tile-grid cols-2">
           <button id="btn-probe-point" class="tile primary big">
             <span class="tile-title">Tester les injections courantes</span>
@@ -906,8 +909,7 @@
       </p>
 
       <div class="step-block">
-        <div class="step-flag"><span class="num">1</span><span class="txt">Automatique -- essaie ça en premier</span></div>
-        <p class="muted" style="margin:0 0 10px">
+        <p class="muted" style="margin:0 0 10px"><b>Automatique -- essaie ça en premier.</b>
           Donne juste l'URL où le champ doit ressortir (export, profil, generate.php...) : l'outil
           crawle le site tout seul pour trouver le formulaire d'inscription et celui de connexion,
           crée un compte jetable, place le payload dans le premier champ "profil" trouvé, déclenche
