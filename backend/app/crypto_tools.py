@@ -10,6 +10,7 @@ import re
 import string
 
 FLAG_RE = re.compile(rb"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,120}\}")
+HASH_SHAPE_RE = re.compile(r"\A(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64}|[0-9a-fA-F]{128})\Z")
 
 
 def _printable_score(data: bytes) -> float:
@@ -156,12 +157,21 @@ def multi_decode_attempts(text: str) -> dict:
                 "attempts": {}}
 
     best_name, best_score = None, 0.0
+    hash_name = None
     for name, r in results.items():
         score = 3.0 if r["flags"] else _text_score(r["preview"])
         if score > best_score:
             best_name, best_score = name, score
+        # Un hash hexadécimal nu ("d5c0607301ad5d5c...") n'a aucun mot
+        # reconnaissable -- _text_score le note 0 et le classe comme "bruit"
+        # alors que c'est une piste exploitable (direction : Casser le hash).
+        if hash_name is None and HASH_SHAPE_RE.match(r["preview"].strip()):
+            hash_name = name
     if best_name and best_score > 0:
         verdict = f"Piste la plus probable : {best_name} -> {results[best_name]['preview'][:200]}"
+    elif hash_name:
+        verdict = (f"Le décodage {hash_name} donne un hash ({results[hash_name]['preview'].strip()}) "
+                   "-- pas du texte, mais une piste exploitable : essaie \"Casser le hash\" juste en dessous.")
     else:
         verdict = ("Rien ne ressemble à du texte lisible -- les décodages ci-dessous ont "
                    "réussi techniquement mais sont probablement du bruit (coïncidence de "
