@@ -11,6 +11,14 @@ import string
 
 FLAG_RE = re.compile(rb"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,120}\}")
 HASH_SHAPE_RE = re.compile(r"\A(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64}|[0-9a-fA-F]{128})\Z")
+# Un décodage peut très bien produire du base64/hex valide qui n'est PAS la
+# couche finale (chaînes classiques en crypto CTF : hex(base64(rot13(flag))))
+# -- aucun mot reconnaissable (_text_score à 0) ne veut pas dire "bruit", ça
+# veut dire "encore une couche à décoder". Vérifié en pratique : sans ce
+# repère, le verdict dit "rien ne ressemble à du texte lisible, essaie XOR"
+# sur une chaîne base64 parfaitement valide en plein milieu d'une chaîne de
+# décodage à 3 niveaux -- ça détourne l'utilisateur de la bonne piste.
+STILL_ENCODED_RE = re.compile(r"\A[A-Za-z0-9+/]{8,}={0,2}\Z")
 
 
 def _printable_score(data: bytes) -> float:
@@ -158,20 +166,29 @@ def multi_decode_attempts(text: str) -> dict:
 
     best_name, best_score = None, 0.0
     hash_name = None
+    encoded_name = None
     for name, r in results.items():
         score = 3.0 if r["flags"] else _text_score(r["preview"])
         if score > best_score:
             best_name, best_score = name, score
+        preview_stripped = r["preview"].strip()
         # Un hash hexadécimal nu ("d5c0607301ad5d5c...") n'a aucun mot
         # reconnaissable -- _text_score le note 0 et le classe comme "bruit"
         # alors que c'est une piste exploitable (direction : Casser le hash).
-        if hash_name is None and HASH_SHAPE_RE.match(r["preview"].strip()):
+        if hash_name is None and HASH_SHAPE_RE.match(preview_stripped):
             hash_name = name
+        elif (encoded_name is None and r["printable_score"] == 1.0
+                and STILL_ENCODED_RE.match(preview_stripped)):
+            encoded_name = name
     if best_name and best_score > 0:
         verdict = f"Piste la plus probable : {best_name} -> {results[best_name]['preview'][:200]}"
     elif hash_name:
         verdict = (f"Le décodage {hash_name} donne un hash ({results[hash_name]['preview'].strip()}) "
                    "-- pas du texte, mais une piste exploitable : essaie \"Casser le hash\" juste en dessous.")
+    elif encoded_name:
+        verdict = (f"Le décodage {encoded_name} donne {results[encoded_name]['preview'].strip()[:200]} "
+                   "-- a l'air d'être encore encodé (pas du texte final) : recolle ce résultat ici et "
+                   "relance le décodage, c'est probablement une chaîne à plusieurs couches.")
     else:
         verdict = ("Rien ne ressemble à du texte lisible -- les décodages ci-dessous ont "
                    "réussi techniquement mais sont probablement du bruit (coïncidence de "
