@@ -194,6 +194,16 @@ def one_gadget(ctf: str, cat: str, chall: str, relpath: str):
     if not tool_available("one_gadget"):
         raise HTTPException(409, "one_gadget non installé (gem install one_gadget)")
     r = run_cmd(["one_gadget", str(src)], timeout=60)
+    if not r.stdout.strip():
+        # one_gadget échoue "en silence" (code de sortie 1, rien sur stdout
+        # ni stderr) sur une glibc trop récente pour sa base de signatures --
+        # sans ce message l'utilisateur voit juste un résultat vide, sans
+        # savoir si l'outil a buggé ou s'il n'y a vraiment rien à trouver
+        # (le frontend affiche stdout tel quel, donc le message doit y être).
+        return {"stdout": "one_gadget n'a rien trouvé (sortie vide) -- probable incompatibilité "
+                "avec cette version de glibc, trop récente pour sa base de signatures. Pas "
+                "bloquant : construis la chaîne à la main avec les gadgets ci-dessus "
+                "(pop rdi, etc.) et ropchain-ret2libc."}
     return {"stdout": r.stdout}
 
 
