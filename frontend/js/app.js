@@ -229,7 +229,7 @@ function requireChallenge() {
 }
 
 // ── Écran de démarrage plein écran : catégorie -> fichier -> section ──
-const wizard = { category: "", selectedDownloads: new Set() };
+const wizard = { category: "", selectedDownloads: new Set(), challNameTouched: false };
 
 function fmtSize(bytes) {
   if (bytes < 1024) return `${bytes} o`;
@@ -316,37 +316,50 @@ async function offerContinueTile() {
   } catch (e) { /* pas de challenge actif */ }
 }
 
-// Assistant en 4 étapes bien séparées (CTF -> catégorie -> fichier -> nom),
-// chacune validable au clavier par Entrée sur sa valeur par défaut -- la
-// catégorie reste un choix par clic (pas de "dernière catégorie" qui ait
-// un sens évident par défaut), les 3 autres acceptent Entrée.
+// Assistant "nouveau challenge" en UN SEUL écran : CTF, catégorie, fichier
+// et nom sont tous visibles et modifiables dans n'importe quel ordre --
+// pas d'étapes forcées qui n'ont de sens que dans un seul sens. Le champ
+// "nom du challenge" est RÉELLEMENT écrit dès qu'un fichier est choisi
+// (pas juste un défaut silencieux appliqué à la volée), avec un indice
+// visible qui dit d'où vient ce nom -- aucun doute possible avant de
+// valider. Entrée dans n'importe quel champ texte soumet le formulaire,
+// comme un formulaire web classique.
 $("#ob-btn-new").addEventListener("click", async () => {
+  wizard.category = "";
+  wizard.challNameTouched = false;
+  $("#ob-new-ctf").value = "";
+  $("#ob-new-chall").value = "";
+  $("#ob-chall-name-hint").textContent = "";
+  $("#ob-category-tiles").innerHTML = OB_CATEGORIES.map(c => `
+    <button type="button" class="tile ob-pick-category" data-key="${c.key}">
+      <span class="tile-title">${c.label}</span>
+      <span class="tile-sub">${c.sub}</span>
+    </button>`).join("");
+  $$(".ob-pick-category").forEach(b => b.addEventListener("click", () => {
+    wizard.category = b.dataset.key;
+    $$(".ob-pick-category").forEach(x => x.classList.toggle("selected", x === b));
+  }));
   try {
     const sugg = await API.get("/api/ctfs/suggestions");
     $("#ob-new-ctf").value = sugg.last_ctf || "";
-  } catch (e) { $("#ob-new-ctf").value = ""; }
-  obGo("ob-new-ctf");
+  } catch (e) { /* champ vide, tant pis */ }
+  await loadObDownloads();
+  obGo("ob-new-single");
   $("#ob-new-ctf").focus();
   $("#ob-new-ctf").select();
 });
 
-function obNewCtfNext() {
-  wizard.ctf = $("#ob-new-ctf").value.trim();
-  if (!wizard.ctf) { alert("Donne un nom de CTF."); return; }
-  $("#ob-category-tiles").innerHTML = OB_CATEGORIES.map(c => `
-    <button type="button" class="tile big ob-pick-category" data-key="${c.key}">
-      <span class="tile-title">${c.label}</span>
-      <span class="tile-sub">${c.sub}</span>
-    </button>`).join("");
-  $$(".ob-pick-category").forEach(b => b.addEventListener("click", async () => {
-    wizard.category = b.dataset.key;
-    await loadObDownloads();
-    obGo("ob-new-file");
-  }));
-  obGo("ob-new-category");
+// Dès qu'un nom est choisi, il est écrit en clair dans le champ -- sauf si
+// l'utilisateur a déjà tapé le sien à la main, pour ne pas lui écraser.
+function updateDefaultChallName() {
+  if (wizard.challNameTouched) return;
+  const manualFiles = $("#ob-new-files").files;
+  const picked = wizard.selectedDownloads.size ? Array.from(wizard.selectedDownloads)[0]
+    : (manualFiles.length ? manualFiles[0].name : "");
+  $("#ob-new-chall").value = picked ? baseName(picked) : "";
+  $("#ob-chall-name-hint").textContent = picked ? `repris du fichier "${picked}" -- modifiable` : "";
 }
-$("#ob-btn-ctf-next").addEventListener("click", obNewCtfNext);
-$("#ob-new-ctf").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); obNewCtfNext(); } });
+$("#ob-new-chall").addEventListener("input", () => { wizard.challNameTouched = true; });
 
 function renderObDownloadsList(dir, files) {
   $("#ob-downloads-dir-label").textContent = `Récents dans ${dir}`;
@@ -363,6 +376,7 @@ function renderObDownloadsList(dir, files) {
   el.querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener("change", () => {
     if (cb.checked) wizard.selectedDownloads.add(cb.value);
     else wizard.selectedDownloads.delete(cb.value);
+    updateDefaultChallName();
   }));
 }
 async function loadObDownloads() {
@@ -372,31 +386,16 @@ async function loadObDownloads() {
   renderObDownloadsList(downloads.dir, downloads.files);
 }
 $("#ob-btn-refresh-downloads").addEventListener("click", loadObDownloads);
+$("#ob-new-files").addEventListener("change", updateDefaultChallName);
 
-// Entrée sans rien avoir coché/déposé = pas de fichier associé, mais
-// l'étape avance quand même (ce n'est pas bloquant) -- demandé explicitement.
-function obNewFileNext() {
-  const manualFiles = $("#ob-new-files").files;
-  const defaultName = wizard.selectedDownloads.size
-    ? baseName(Array.from(wizard.selectedDownloads)[0])
-    : (manualFiles.length ? baseName(manualFiles[0].name) : "");
-  $("#ob-new-chall").value = defaultName;
-  obGo("ob-new-chall");
-  $("#ob-new-chall").focus();
-  $("#ob-new-chall").select();
-}
-$("#ob-btn-file-next").addEventListener("click", obNewFileNext);
-$("#ob-new-file").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); obNewFileNext(); }
-});
-
-$("#ob-new-chall").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#ob-btn-create").click(); } });
-
-$("#ob-btn-create").addEventListener("click", async () => {
+$("#ob-new-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
   const ctf = $("#ob-new-ctf").value.trim();
   const cat = wizard.category;
   const chall = $("#ob-new-chall").value.trim();
-  if (!ctf || !cat || !chall) { alert("Donne un nom de CTF et de challenge."); return; }
+  if (!ctf) { alert("Donne un nom de CTF."); $("#ob-new-ctf").focus(); return; }
+  if (!cat) { alert("Choisis une catégorie."); return; }
+  if (!chall) { alert("Donne un nom de challenge."); $("#ob-new-chall").focus(); return; }
   const manualFiles = $("#ob-new-files").files;
   const out = $("#ob-create-output");
   out.textContent = "Création + analyse en cours…";
@@ -522,6 +521,12 @@ const STEGO_AUDIO_EXT = /\.(wav|mp3|flac|ogg|m4a)$/i;
 // palette couleurs...). Des cartes entières peuvent porter [data-group]
 // (pas seulement des tuiles), ex: "Comparer deux fichiers" / "Palette
 // couleurs" qui n'ont de sens que pour une image.
+// Repère le dernier fichier réellement sélectionné -- refreshChallenge()
+// (appelé après chaque action, y compris les filtres audio) reconstruit
+// #stego-file à l'identique et redéclenche ce handler : sans ce garde-fou,
+// l'atelier audio se réinitialiserait (résultat affiché effacé, chaînage
+// perdu) alors que le fichier choisi par l'utilisateur n'a pas changé.
+let lastStegoFilePath;
 function updateStegoTiles() {
   const path = selectedStegoFile();
   const note = $("#stego-filetype-note");
@@ -537,9 +542,13 @@ function updateStegoTiles() {
     if (!show) hiddenGroups++;
   });
 
-  if (!path) { note.textContent = ""; return; }
+  const changed = path !== lastStegoFilePath;
+  lastStegoFilePath = path;
+
+  if (!path) { note.textContent = ""; if (changed) loadAudioWorkbenchFile(null); return; }
   if (type === "other") note.textContent = `Fichier texte/binaire : les options image/audio sont masquées (${hiddenGroups} groupe(s)) -- utilise plutôt Identifier, binwalk, steghide/stegseek.`;
   else note.textContent = `Fichier ${type === "image" ? "image" : "audio"} détecté -- interface dédiée à ce type uniquement (${hiddenGroups} groupe(s) sans rapport masqué(s)).`;
+  if (changed) loadAudioWorkbenchFile(type === "audio" ? path : null);
 }
 $("#stego-file").addEventListener("change", updateStegoTiles);
 
@@ -607,26 +616,154 @@ $$("[data-stego]").forEach(btn => btn.addEventListener("click", async () => {
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 }));
 
-$("#btn-audio-reshape").addEventListener("click", async () => {
+// ── Atelier audio : forme d'onde façon Audacity (canvas, pas un simple
+// <audio controls>), presets de filtres en un clic -- une image/un chiffre
+// dont on ne devine pas l'unité est remplacé par des boutons dont le libellé
+// EST la valeur (ex: "Ralentir ×0.5") -- un réglage fin repliable pour les
+// cas précis, et un second lecteur pour voir/entendre le résultat avant de
+// l'enchaîner comme nouvelle base (ex: inverser PUIS ralentir).
+function makeWavePlayer({ canvasId, audioId, playBtnId, curId, durId }) {
+  const canvas = $(`#${canvasId}`), audioEl = $(`#${audioId}`), playBtn = $(`#${playBtnId}`);
+  const curEl = $(`#${curId}`), durEl = $(`#${durId}`);
+  const g = canvas.getContext("2d");
+  let peaks = null, raf = null;
+
+  function fmtT(s) {
+    if (!isFinite(s) || s < 0) return "0:00";
+    return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  }
+  function draw() {
+    const w = canvas.clientWidth || 600, h = canvas.clientHeight || 120, dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = "#050507"; g.fillRect(0, 0, w, h);
+    const mid = h / 2;
+    if (peaks) {
+      g.fillStyle = "#e8ff52";
+      const n = peaks.length, colW = Math.max(1, w / n);
+      for (let i = 0; i < n; i++) {
+        const [mn, mx] = peaks[i];
+        const y1 = mid - mx * (mid - 4), y2 = mid - mn * (mid - 4);
+        g.fillRect((i / n) * w, y1, colW, Math.max(1, y2 - y1));
+      }
+    } else {
+      g.fillStyle = "#4a4a58"; g.font = "13px sans-serif";
+      g.fillText("(aucun fichier audio sélectionné)", 10, mid + 4);
+    }
+    if (audioEl.duration) {
+      const px = (audioEl.currentTime / audioEl.duration) * w;
+      g.strokeStyle = "#ff2f6e"; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(px, 0); g.lineTo(px, h); g.stroke();
+    }
+  }
+  function loopDraw() { draw(); if (!audioEl.paused) raf = requestAnimationFrame(loopDraw); }
+
+  async function load(url) {
+    peaks = null; audioEl.pause(); playBtn.textContent = "▶";
+    curEl.textContent = "0:00"; durEl.textContent = "0:00";
+    audioEl.src = url || "";
+    draw();
+    if (!url) return;
+    try {
+      const buf = await (await fetch(url)).arrayBuffer();
+      const actx = new (window.AudioContext || window.webkitAudioContext)();
+      const audioBuf = await actx.decodeAudioData(buf);
+      const data = audioBuf.getChannelData(0);
+      const cols = 900, block = Math.max(1, Math.floor(data.length / cols));
+      const p = [];
+      for (let i = 0; i < cols; i++) {
+        let mn = 0, mx = 0;
+        const start = i * block, end = Math.min(start + block, data.length);
+        for (let j = start; j < end; j++) { const v = data[j]; if (v < mn) mn = v; if (v > mx) mx = v; }
+        p.push([mn, mx]);
+      }
+      peaks = p;
+      actx.close();
+    } catch (e) { /* décodage impossible (format exotique) -- la lecture marche quand même */ }
+    draw();
+  }
+
+  playBtn.addEventListener("click", () => { if (audioEl.paused) audioEl.play().catch(() => {}); else audioEl.pause(); });
+  audioEl.addEventListener("play", () => { playBtn.textContent = "⏸"; loopDraw(); });
+  audioEl.addEventListener("pause", () => { playBtn.textContent = "▶"; if (raf) cancelAnimationFrame(raf); draw(); });
+  audioEl.addEventListener("ended", () => { playBtn.textContent = "▶"; draw(); });
+  audioEl.addEventListener("timeupdate", () => { curEl.textContent = fmtT(audioEl.currentTime); });
+  audioEl.addEventListener("loadedmetadata", () => { durEl.textContent = fmtT(audioEl.duration); draw(); });
+  canvas.addEventListener("click", (e) => {
+    if (!audioEl.duration) return;
+    const rect = canvas.getBoundingClientRect();
+    audioEl.currentTime = ((e.clientX - rect.left) / rect.width) * audioEl.duration;
+  });
+  window.addEventListener("resize", () => draw());
+  draw();
+  return { load };
+}
+
+const audioOrigPlayer = makeWavePlayer({ canvasId: "audio-wave-canvas", audioId: "audio-wave-audio", playBtnId: "audio-play-toggle", curId: "audio-wave-cur", durId: "audio-wave-dur" });
+const audioResultPlayer = makeWavePlayer({ canvasId: "audio-result-canvas", audioId: "audio-result-audio", playBtnId: "audio-result-play-toggle", curId: "audio-result-cur", durId: "audio-result-dur" });
+
+let audioWorkbench = { relpath: null, subdir: "files" };
+
+function loadAudioWorkbenchFile(relpath) {
+  audioWorkbench = { relpath, subdir: "files" };
+  $("#audio-result-panel").style.display = "none";
+  $("#audio-reshape-output").textContent = "";
+  $("#audio-orig-label").textContent = "Fichier original";
+  audioOrigPlayer.load(relpath ? fileUrl("files", relpath) : null);
+}
+
+const AUDIO_MODE_LABEL = { tempo: "Résultat -- vitesse changée", pitch: "Résultat -- hauteur changée", speed: "Résultat -- vitesse façon bande", reverse: "Résultat -- inversé" };
+
+async function runAudioReshape(mode, value) {
+  if (!audioWorkbench.relpath) { alert("Choisis d'abord un fichier audio."); return; }
   if (!requireChallenge()) return;
-  const relpath = selectedStegoFile();
-  if (!relpath) { alert("Choisis un fichier."); return; }
-  const mode = $("#audio-reshape-mode").value;
-  const value = parseFloat($("#audio-reshape-value").value);
-  if (Number.isNaN(value)) { alert("Entre une valeur."); return; }
   const base = `/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`;
   const out = $("#audio-reshape-output");
-  const player = $("#audio-reshape-player");
   out.textContent = "…";
-  player.style.display = "none";
   try {
-    const r = await API.post(`${base}/audio-reshape`, null, { relpath, mode, value });
+    const r = await API.post(`${base}/audio-reshape`, null,
+      { relpath: audioWorkbench.relpath, mode, value, subdir: audioWorkbench.subdir });
     out.textContent = formatResult(r);
     const name = r.file.split("/").slice(1).join("/");
-    player.src = fileUrl("scans", name);
-    player.style.display = "block";
+    $("#audio-result-panel").style.display = "block";
+    $("#audio-result-label").textContent = AUDIO_MODE_LABEL[mode] || "Résultat";
+    $("#audio-result-use").dataset.relpath = name;
+    await audioResultPlayer.load(fileUrl("scans", name));
     await refreshChallenge();
   } catch (e) { out.textContent = "Erreur: " + e.message; }
+}
+
+$$(".audio-preset").forEach(btn => btn.addEventListener("click", () => {
+  runAudioReshape(btn.dataset.mode, parseFloat(btn.dataset.value) || 0);
+}));
+
+function updateAudioRangeForMode() {
+  const mode = $("#audio-reshape-mode").value;
+  const range = $("#audio-reshape-value");
+  if (mode === "pitch") { range.min = -48; range.max = 48; range.step = 1; range.value = 0; }
+  else { range.min = 0.1; range.max = 4; range.step = 0.1; range.value = 1; }
+  range.dispatchEvent(new Event("input"));
+}
+$("#audio-reshape-mode").addEventListener("change", updateAudioRangeForMode);
+$("#audio-reshape-value").addEventListener("input", () => {
+  const mode = $("#audio-reshape-mode").value;
+  const v = parseFloat($("#audio-reshape-value").value);
+  $("#audio-reshape-value-out").textContent = mode === "pitch" ? `${v > 0 ? "+" : ""}${v} demi-ton(s)` : `${v}×`;
+});
+updateAudioRangeForMode();
+$("#btn-audio-reshape").addEventListener("click", () => {
+  runAudioReshape($("#audio-reshape-mode").value, parseFloat($("#audio-reshape-value").value));
+});
+
+$("#audio-result-use").addEventListener("click", () => {
+  const relpath = $("#audio-result-use").dataset.relpath;
+  if (!relpath) return;
+  audioWorkbench = { relpath, subdir: "scans" };
+  $("#audio-orig-label").textContent = "Fichier de travail (résultat précédent)";
+  audioOrigPlayer.load(fileUrl("scans", relpath));
+  $("#audio-result-panel").style.display = "none";
 });
 
 function renderBinwalkSignatures(sigs) {

@@ -433,27 +433,38 @@ AUDIO_RESHAPE_MODES = {
     "speed": "vitesse façon bande -- change aussi la hauteur",
     "tempo": "vitesse seule -- hauteur conservée",
     "pitch": "hauteur seule -- vitesse conservée",
+    "reverse": "lu à l'envers -- un message caché est parfois enregistré à rebours",
 }
 
 
 @router.post("/{ctf}/{cat}/{chall}/audio-reshape")
-def audio_reshape(ctf: str, cat: str, chall: str, relpath: str, mode: str, value: float):
-    """Ralentir/accélérer ou changer la hauteur d'un son sans passer par
-    Audacity -- technique courante en CTF stego pour rendre intelligible un
-    message caché par un changement de vitesse/hauteur. speed/tempo :
-    facteur (0.5 = deux fois plus lent, 2 = deux fois plus vite) ;
-    pitch : décalage en demi-tons (positif = plus aigu, négatif = plus grave)."""
+def audio_reshape(ctf: str, cat: str, chall: str, relpath: str, mode: str, value: float = 0.0, subdir: str = "files"):
+    """Ralentir/accélérer, changer la hauteur, ou inverser le sens de lecture
+    d'un son sans passer par Audacity -- techniques courantes en CTF stego
+    pour rendre intelligible un message caché par un changement de
+    vitesse/hauteur, ou enregistré à l'envers. speed/tempo : facteur (0.5 =
+    deux fois plus lent, 2 = deux fois plus vite) ; pitch : décalage en
+    demi-tons (positif = plus aigu, négatif = plus grave) ; reverse :
+    value ignorée. subdir permet d'enchaîner les filtres (ex: appliquer
+    "inverser" sur un résultat déjà produit dans scans/, pas seulement sur
+    le fichier d'origine dans files/)."""
     if mode not in AUDIO_RESHAPE_MODES:
         raise HTTPException(400, f"mode invalide, utilise: {', '.join(AUDIO_RESHAPE_MODES)}")
     if not tool_available("sox"):
         raise HTTPException(400, "sox n'est pas installé -- lance scripts/setup.sh")
-    src = _resolve(ctf, cat, chall, relpath)
+    try:
+        src = core.resolve_in_challenge(ctf, cat, chall, subdir, relpath)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     if not src.exists():
         raise HTTPException(404, "fichier introuvable")
     scans = core.challenge_dir(ctf, cat, chall) / "scans"
     scans.mkdir(exist_ok=True)
 
-    if mode == "pitch":
+    if mode == "reverse":
+        effect = ["reverse"]
+        tag = "reversed"
+    elif mode == "pitch":
         if not (-48 <= value <= 48):
             raise HTTPException(400, "hauteur limitée à ±48 demi-tons")
         effect = ["pitch", str(int(round(value * 100)))]

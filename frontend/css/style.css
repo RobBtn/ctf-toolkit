@@ -449,8 +449,24 @@ body.onboarding-active #onboarding {
 .ob-center { max-width: 980px; }
 .ob-center.ob-wide { max-width: 680px; }
 #ob-category-tiles { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-#ob-category-tiles button.tile { min-height: 120px; justify-content: flex-end; }
-#ob-category-tiles .tile-title { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+#ob-category-tiles button.tile { min-height: 90px; justify-content: flex-end; }
+#ob-category-tiles .tile-title { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
+#ob-category-tiles button.tile.selected {
+  background: var(--accent-2); border-color: var(--ink);
+  transform: translate(-3px, -3px); box-shadow: 7px 7px 0 0 var(--accent);
+}
+#ob-category-tiles button.tile.selected .tile-title,
+#ob-category-tiles button.tile.selected .tile-sub { color: var(--ink); }
+#ob-category-tiles button.tile.selected .tile-sub { color: rgba(10,10,14,.75); }
+
+/* ── Formulaire "nouveau challenge" en un seul écran : tout est visible et
+   modifiable dans n'importe quel ordre, Entrée dans un champ texte valide
+   le formulaire comme n'importe quel formulaire web classique -- pas
+   d'étapes forcées qui n'ont de sens que dans un seul sens. ───────────── */
+.ob-form { display: flex; flex-direction: column; gap: 28px; }
+.ob-fieldset input[type=text] { font-size: 15px; padding: 12px 14px; }
+#ob-new-form .step-flag { margin-bottom: 10px; }
+#ob-chall-name-hint:empty { display: none; }
 .ob-back { backdrop-filter: blur(6px); }
 .downloads-picker { border-radius: var(--radius); }
 #ob-start-tiles { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; }
@@ -488,3 +504,45 @@ body.onboarding-active #onboarding {
 .toast.toast-out { animation: toast-out .2s ease both; }
 @keyframes toast-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 @keyframes toast-out { to { opacity: 0; transform: translateX(24px); } }
+
+/* ── Atelier audio : visualiser la forme d'onde comme dans Audacity au
+   lieu d'un simple <audio controls>, avec des filtres-presets en un clic
+   (plutôt qu'un champ "value" dont on ne sait pas quelle unité utiliser),
+   un réglage fin repliable pour les cas précis, et un second lecteur pour
+   comparer visuellement le résultat (utile pour "voir" un sens inversé). */
+.audio-workbench { display: flex; flex-direction: column; gap: 18px; }
+.audio-wave-panel {
+  background: var(--bg-input); border: 2px solid var(--border); border-radius: var(--radius);
+  padding: 14px;
+}
+.audio-wave-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.audio-play-btn {
+  width: 38px; height: 38px; flex: 0 0 auto; border-radius: 50%;
+  background: var(--accent); border: 2px solid var(--ink); color: var(--ink);
+  font-size: 14px; display: flex; align-items: center; justify-content: center;
+  box-shadow: 3px 3px 0 0 var(--accent-2); cursor: pointer;
+}
+.audio-play-btn:hover { background: var(--accent-2); }
+.audio-play-btn:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 0 var(--accent-2); }
+.audio-wave-time { font-family: var(--font-mono); font-size: 13px; color: var(--text); white-space: nowrap; }
+.audio-wave-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+.audio-wave-panel .btn-link { margin-left: auto; font-size: 12px; }
+.audio-wave-canvas { width: 100%; height: 120px; display: block; cursor: pointer; border-radius: var(--radius-sm); }
+.audio-presets { background: var(--bg-input); border: 2px solid var(--border); border-radius: var(--radius); padding: 16px; }
+.audio-preset-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 0; }
+.audio-preset.tile { min-height: 56px; padding: 12px 14px; }
+.audio-preset .tile-title { font-size: 14px; }
+.audio-preset.playing { border-color: var(--accent-2); background: var(--accent-2-soft); }
+.audio-advanced { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+.audio-advanced summary {
+  cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--muted);
+  list-style: none; font-family: var(--font-ui);
+}
+.audio-advanced summary::-webkit-details-marker { display: none; }
+.audio-advanced summary::before { content: "▸ "; color: var(--accent-3); }
+.audio-advanced[open] summary::before { content: "▾ "; color: var(--accent); }
+.audio-advanced .button-row { margin-top: 12px; }
+.audio-advanced input[type=range] { flex: 1; min-width: 140px; accent-color: var(--accent); }
+.audio-slider-out {
+  font-family: var(--font-mono); font-size: 13px; color: var(--accent-2); min-width: 48px; text-align: right;
+}
