@@ -80,6 +80,29 @@ def detect_terminal() -> str | None:
     return None
 
 
+def kitty_remote_socket() -> str | None:
+    """Trouve le socket de contrôle à distance d'une kitty déjà ouverte --
+    si trouvé, un nouveau terminal peut s'ouvrir comme une fenêtre EN PLUS
+    de cette même session (mêmes réglages, même ligne de boot) plutôt que
+    comme un process kitty complètement détaché, qu'on ne reconnaît pas
+    comme « son » terminal habituel."""
+    env_socket = os.environ.get("KITTY_LISTEN_ON")
+    if env_socket:
+        return env_socket
+    base = f"/run/user/{os.getuid()}"
+    try:
+        names = sorted(n for n in os.listdir(base) if n.startswith("kitty-") and n.endswith(".sock"))
+    except OSError:
+        names = []
+    for name in names:
+        socket = f"unix:{base}/{name}"
+        probe = subprocess.run(["kitty", "@", "--to", socket, "ls"],
+                                capture_output=True, timeout=3)
+        if probe.returncode == 0:
+            return socket
+    return None
+
+
 def detect_editor() -> str | None:
     env_editor = os.environ.get("EDITOR")
     candidates = ([env_editor] if env_editor else []) + list(_EDITORS)

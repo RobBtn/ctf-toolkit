@@ -7,9 +7,11 @@ from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+import subprocess
+
 from .. import challenges_core as core
 from .. import config as core_config
-from ..config import detect_editor, detect_terminal
+from ..config import detect_editor, detect_terminal, kitty_remote_socket
 from ..process_utils import launch_detached
 
 router = APIRouter(prefix="/api/ctfs", tags=["challenges"])
@@ -180,10 +182,23 @@ def open_terminal(ctf: str, cat: str, chall: str):
     if not term:
         raise HTTPException(409, "aucun émulateur de terminal détecté")
     d = core.challenge_dir(ctf, cat, chall)
+    if term == "kitty":
+        # Si une kitty tourne déjà, on ouvre une fenêtre EN PLUS de cette
+        # même session (contrôle à distance) plutôt qu'un process kitty
+        # tout neuf et déconnecté -- sinon ce qui s'ouvre n'a pas l'air
+        # d'être "le" terminal habituel, juste une copie vierge en plus.
+        socket = kitty_remote_socket()
+        if socket:
+            r = subprocess.run(
+                ["kitty", "@", "--to", socket, "launch", "--type=os-window", "--cwd", str(d)],
+                capture_output=True, timeout=5,
+            )
+            if r.returncode == 0:
+                return {"ok": True, "terminal": term, "dir": str(d), "via": "remote-control"}
     # options -d/--working-directory varient selon le terminal ; on lance
     # simplement avec cwd=d, ce qui marche pour tous les terminaux usuels.
     ok = launch_detached([term], cwd=str(d))
-    return {"ok": ok, "terminal": term, "dir": str(d)}
+    return {"ok": ok, "terminal": term, "dir": str(d), "via": "process-détaché"}
 
 
 @router.post("/{ctf}/{cat}/{chall}/open-editor")
