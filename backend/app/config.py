@@ -125,7 +125,7 @@ def detect_image_viewer() -> str | None:
 EXTERNAL_TOOLS: dict[str, str] = {
     # commun / forensics / stego
     "file": "file", "exiftool": "exiftool", "binwalk": "binwalk",
-    "foremost": "foremost", "scalpel": "scalpel", "strings": "binutils",
+    "foremost": "foremost", "strings": "binutils",
     "steghide": "steghide", "stegseek": "stegseek", "zsteg": "zsteg",
     "zbarimg": "zbar", "ffmpeg": "ffmpeg", "exiv2": "exiv2",
     "tshark": "wireshark-cli", "vol": "volatility3",
