@@ -396,6 +396,54 @@ async def weak_auth_sweep(body: WeakAuthSweepBody):
         }
 
 
+class CmdiAutoDetectBody(BaseModel):
+    url_template: str  # doit contenir {PAYLOAD}
+    method: str = "GET"
+    data_template: str | None = None
+    cookie: str | None = None
+    headers: dict | None = None
+    base_value: str = ""
+    via_caido: bool = False
+
+
+@router.post("/cmdi/auto-detect")
+async def cmdi_auto_detect_route(body: CmdiAutoDetectBody):
+    """Injection de commande à sortie reflétée : essaie chaque séparateur
+    courant (; | || && backticks $()) avec un marqueur unique, et si trouvé,
+    enchaîne direct quelques commandes de reconnaissance (id, whoami, cat
+    flag...) -- pas besoin de deviner le séparateur ni de relancer une
+    requête par commande à la main."""
+    return await web_tools.cmdi_auto_detect(
+        url_template=body.url_template, method=body.method, data_template=body.data_template,
+        headers=body.headers, cookie=body.cookie, base_value=body.base_value, via_caido=body.via_caido,
+    )
+
+
+class IdorSweepBody(BaseModel):
+    url_template: str  # doit contenir {ID}
+    ids: list[str] | None = None
+    id_range: list[int] | None = None  # [debut, fin] inclus, alternative à `ids`
+    cookie: str | None = None
+    via_caido: bool = False
+
+
+@router.post("/idor-sweep")
+async def idor_sweep_route(body: IdorSweepBody):
+    """IDOR / énumération d'ID : essaie chaque ID d'une liste ou d'une plage
+    à la place de {ID} dans l'URL (accès à la ressource d'un autre
+    utilisateur sans y être autorisé), et repère ceux dont la réponse
+    diffère vraiment du premier essai."""
+    ids: list[str] = list(body.ids or [])
+    if body.id_range:
+        lo, hi = body.id_range[0], body.id_range[1]
+        if hi - lo > 500:
+            raise HTTPException(400, "plage trop large (max 500 ID d'un coup) -- réduis id_range.")
+        ids += [str(i) for i in range(lo, hi + 1)]
+    if not ids:
+        raise HTTPException(400, "donne `ids` (liste) ou `id_range` ([début, fin]).")
+    return await web_tools.idor_sweep(body.url_template, ids, body.cookie, body.via_caido)
+
+
 @router.post("/fuzz")
 def fuzz(body: FuzzBody):
     wl = COMMON_WORDLISTS.get(body.wordlist_key, body.wordlist_key)

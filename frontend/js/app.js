@@ -809,11 +809,15 @@ document.querySelectorAll("[data-rsa2]").forEach(btn => btn.addEventListener("cl
 // ── WEB ──────────────────────────────────────────────────────────────
 function setWebOut(v) { $("#web-output").textContent = formatResult(v); }
 
+let fuzzWordlistKeys = [];
 async function loadWordlists() {
   const wl = await API.get("/api/web/wordlists");
+  fuzzWordlistKeys = Object.keys(wl);
   const sel = $("#fuzz-wordlist");
-  sel.innerHTML = Object.keys(wl).map(k => `<option value="${k}">${k}</option>`).join("")
-    || `<option value="">(aucune trouvée — installe seclists)</option>`;
+  if (sel) {
+    sel.innerHTML = fuzzWordlistKeys.map(k => `<option value="${k}">${k}</option>`).join("")
+      || `<option value="">(aucune trouvée — installe seclists)</option>`;
+  }
 }
 
 function viaCaido() { return $("#via-caido").checked; }
@@ -841,60 +845,6 @@ $("#btn-link-caido").addEventListener("click", async () => {
   } catch (e) { el.className = "status error"; el.textContent = "erreur: " + e.message; }
 });
 
-$("#btn-web-recon").addEventListener("click", async () => {
-  try { setWebOut(await API.post("/api/web/recon", { url: $("#web-url").value, via_caido: viaCaido() })); }
-  catch (e) { setWebOut("Erreur: " + e.message); }
-});
-$("#btn-fuzz").addEventListener("click", async () => {
-  try {
-    setWebOut(await API.post("/api/web/fuzz", {
-      url: $("#web-url").value,
-      wordlist_key: $("#fuzz-wordlist").value,
-      extensions: $("#fuzz-ext").value || null,
-      tool: $("#fuzz-tool").value,
-      ctf: state.ctf || null, cat: state.cat || null, chall: state.chall || null,
-      via_caido: viaCaido(),
-    }));
-  } catch (e) { setWebOut("Erreur: " + e.message); }
-});
-$("#btn-sqlmap").addEventListener("click", async () => {
-  try {
-    setWebOut(await API.post("/api/web/sqlmap", {
-      url: $("#web-url").value,
-      data: $("#sqlmap-data").value || null,
-      cookie: $("#sqlmap-cookie").value || null,
-      dump: $("#sqlmap-dump").checked,
-      via_caido: viaCaido(),
-    }));
-  } catch (e) { setWebOut("Erreur: " + e.message); }
-});
-$("#btn-nuclei").addEventListener("click", async () => {
-  try { setWebOut(await API.post("/api/web/nuclei", { url: $("#web-url").value, via_caido: viaCaido() })); }
-  catch (e) { setWebOut("Erreur: " + e.message); }
-});
-$("#btn-hydra").addEventListener("click", async () => {
-  const service = $("#hydra-service").value.trim();
-  const rawUrl = $("#web-url").value.trim();
-  let target = rawUrl;
-  // hydra attend un hôte nu (+ service séparé) pour la plupart des modules,
-  // mais pour les modules http(s)-* la syntaxe moderne "module://host/chemin"
-  // est plus fiable -- on la construit nous-mêmes à partir de l'URL du
-  // challenge plutôt que de lui passer l'URL complète telle quelle (hydra ne
-  // sait pas parser un schéma+chemin dans l'argument "target" classique).
-  if (/^https?-/.test(service) || service === "http" || service === "https") {
-    try {
-      const u = new URL(rawUrl);
-      target = `${service}://${u.host}${u.pathname}${u.search}`;
-    } catch (e) { /* URL invalide -- laisse l'utilisateur voir l'erreur hydra plutôt que deviner ici */ }
-  }
-  try {
-    setWebOut(await API.post("/api/web/hydra", {
-      target, service,
-      user: $("#hydra-user").value || null,
-      password_wordlist_key: $("#hydra-wordlist").value,
-    }));
-  } catch (e) { setWebOut("Erreur: " + e.message); }
-});
 $("#btn-caido-send").addEventListener("click", async () => {
   try { setWebOut(await API.post("/api/web/caido/send", { url: $("#web-url").value })); }
   catch (e) { setWebOut("Erreur: " + e.message); }
@@ -931,6 +881,8 @@ $("#btn-web-scan").addEventListener("click", async () => {
     renderSinkHints();
     revealWebExtraTools();
     openWebPreview();
+    $("#web-launcher-block").style.display = "block";
+    refreshAttackFamilyFields();
   } catch (e) { summary.textContent = "Erreur: " + e.message; }
 });
 
@@ -959,15 +911,29 @@ function revealWebExtraTools() {
   if (!$("#xss-chain-auto-url").value.trim()) $("#xss-chain-auto-url").value = $("#web-url").value.trim();
 }
 
-function openWebPreview() {
-  const url = $("#web-url").value.trim();
+function navigateBrowserPreview(url) {
   if (!url) return;
   $("#web-preview-empty").style.display = "none";
   const frame = $("#web-preview-frame");
   frame.style.display = "block";
   frame.src = url;
+  $("#browser-address").value = url;
 }
-$("#btn-web-open-preview").addEventListener("click", openWebPreview);
+function openWebPreview() { navigateBrowserPreview($("#web-url").value.trim()); }
+$("#btn-browser-go").addEventListener("click", () => navigateBrowserPreview($("#browser-address").value.trim()));
+$("#browser-address").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") navigateBrowserPreview($("#browser-address").value.trim());
+});
+$("#btn-browser-reload").addEventListener("click", () => {
+  const frame = $("#web-preview-frame");
+  if (frame.src) frame.src = frame.src;
+});
+$("#btn-browser-back").addEventListener("click", () => {
+  try { $("#web-preview-frame").contentWindow.history.back(); } catch (e) { /* cadre bloqué -- rien à faire */ }
+});
+$("#btn-browser-fwd").addEventListener("click", () => {
+  try { $("#web-preview-frame").contentWindow.history.forward(); } catch (e) { /* cadre bloqué -- rien à faire */ }
+});
 $("#btn-bypass-sweep").addEventListener("click", async () => {
   const url = $("#web-url").value.trim();
   if (!url) { alert("Indique d'abord une URL (étape 1)."); return; }
@@ -1081,6 +1047,7 @@ function selectWebCandidate(c) {
   $("#sqli-url").value = c.url_template;
   $("#sqli-method").value = c.method;
   $("#sqli-data").value = c.data_template || "";
+  refreshAttackFamilyFields();
 }
 
 $("#btn-probe-point").addEventListener("click", async () => {
@@ -1299,6 +1266,243 @@ $("#btn-xss-chain-run").addEventListener("click", async () => {
       steps, lfi_path: lfi || null, ssrf_url: lfi ? null : (ssrf || null),
     });
     out.textContent = formatResult(r);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+// ── Lanceur unifié : une famille d'attaque = un formulaire généré depuis sa
+// config (clé, libellé, aide) au lieu d'une carte à part par famille --
+// les champs se préremplissent depuis l'URL/le point choisi à l'étape 2.
+function buildFamilyField(f, idPrefix) {
+  const id = `${idPrefix}-${f.key}`;
+  const dflt = typeof f.default === "function" ? (f.default() || "") : (f.default || "");
+  let input;
+  if (f.type === "select") {
+    const opts = typeof f.options === "function" ? f.options() : f.options;
+    input = `<select id="${id}">` + opts.map(o =>
+      `<option value="${o}" ${o === dflt ? "selected" : ""}>${escapeHtml(o)}</option>`).join("") + `</select>`;
+  } else if (f.type === "checkbox") {
+    return `<div class="field-row checkbox-row"><label class="field-label"><input type="checkbox" id="${id}" ${dflt ? "checked" : ""}> ${escapeHtml(f.label)}</label>${f.help ? `<span class="field-help">${escapeHtml(f.help)}</span>` : ""}</div>`;
+  } else if (f.type === "textarea") {
+    input = `<textarea id="${id}" rows="${f.rows || 2}" placeholder="${escapeHtml(f.placeholder || "")}">${escapeHtml(dflt)}</textarea>`;
+  } else {
+    input = `<input type="text" id="${id}" placeholder="${escapeHtml(f.placeholder || "")}" value="${escapeHtml(dflt)}">`;
+  }
+  return `<div class="field-row"><label class="field-label" for="${id}">${escapeHtml(f.label)}</label>${input}${f.help ? `<span class="field-help">${escapeHtml(f.help)}</span>` : ""}</div>`;
+}
+function renderFamilyFields(containerId, idPrefix, fields) {
+  $("#" + containerId).innerHTML = fields.map(f => buildFamilyField(f, idPrefix)).join("");
+}
+function collectFamilyValues(idPrefix, fields) {
+  const out = {};
+  for (const f of fields) {
+    const el = document.getElementById(`${idPrefix}-${f.key}`);
+    if (!el) continue;
+    let v = f.type === "checkbox" ? el.checked : el.value;
+    if (f.transform && v) v = f.transform(v);
+    if (v === "" || v === undefined || v === null) continue;
+    out[f.key] = v;
+  }
+  return out;
+}
+
+const ID_RANGE_HELP = "deux nombres séparés par une virgule, ex: 1,50 -- essaie chaque ID de cette plage";
+const ATTACK_FAMILIES = {
+  bypass: {
+    label: "Contournement d'en-tête (IP/LAN, user-agent admin...)",
+    endpoint: "/api/web/bypass-sweep",
+    fields: [
+      { key: "url", label: "URL", default: () => $("#web-url").value.trim(), help: "la page qui semble vérifier d'où vient la requête (message \"accès réservé au LAN\"...)" },
+      { key: "cookie", label: "Cookie (optionnel)", help: "si la page nécessite d'être déjà connecté" },
+    ],
+  },
+  weakauth: {
+    label: "Identifiants faibles (Basic Auth ou formulaire de connexion)",
+    endpoint: "/api/web/weak-auth-sweep",
+    fields: [
+      { key: "url", label: "URL", default: () => $("#web-url").value.trim(), help: "la page de connexion (bandeau 401 ou formulaire login/mot de passe)" },
+    ],
+  },
+  sqli: {
+    label: "Injection SQL (détection + extraction automatique)",
+    endpoint: "/api/web/sqli/auto-detect",
+    fields: [
+      { key: "url_template", label: "URL avec {PAYLOAD}", default: () => webSelected?.url_template || $("#web-url").value.trim(), help: "{PAYLOAD} marque où injecter dans l'URL, ex: item.php?id={PAYLOAD}" },
+      { key: "method", label: "Méthode", type: "select", options: ["GET", "POST"], default: () => webSelected?.method || "GET" },
+      { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "", help: "si {PAYLOAD} est dans le corps plutôt que l'URL, ex: login=admin&pass={PAYLOAD}" },
+      { key: "base_value", label: "Valeur de base", default: "1", help: "une valeur légitime à faire varier (un id existant, un login...)" },
+      { key: "engine", label: "Moteur SQL", type: "select", options: ["mysql", "postgres", "mssql", "sqlite"], help: "pour choisir les bonnes fonctions au moment d'extraire une donnée" },
+      { key: "query", label: "Donnée à extraire", default: "database()", help: "sous-requête SQL lue caractère par caractère une fois l'injection confirmée" },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
+  cmdi: {
+    label: "Injection de commande (sortie reflétée dans la page)",
+    endpoint: "/api/web/cmdi/auto-detect",
+    fields: [
+      { key: "url_template", label: "URL avec {PAYLOAD}", default: () => webSelected?.url_template || $("#web-url").value.trim(), help: "{PAYLOAD} marque où injecter, ex: ping.php?ip={PAYLOAD}" },
+      { key: "method", label: "Méthode", type: "select", options: ["GET", "POST"], default: () => webSelected?.method || "GET" },
+      { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
+      { key: "base_value", label: "Valeur de base", default: "127.0.0.1", help: "ex: une IP légitime si le champ sert à un ping" },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
+  idor: {
+    label: "IDOR / énumération d'ID (accès à la ressource d'un autre)",
+    endpoint: "/api/web/idor-sweep",
+    fields: [
+      { key: "url_template", label: "URL avec {ID}", default: () => $("#web-url").value.trim(), help: "remplace l'id numérique de l'URL par {ID}, ex: note.php?id={ID}" },
+      { key: "id_range", label: "Plage d'ID", placeholder: "1,50", help: ID_RANGE_HELP, transform: v => v.split(",").map(n => parseInt(n.trim(), 10)) },
+      { key: "cookie", label: "Cookie (optionnel)", help: "ton propre cookie de session, pour voir si tu accèdes aux notes des AUTRES" },
+    ],
+  },
+  xss_chain: {
+    label: "XSS stockée -> export PDF/rapport (découverte automatique)",
+    endpoint: "/api/web/xss-chain-auto",
+    fields: [
+      { key: "url", label: "URL où le champ ressort", default: () => $("#web-url").value.trim(), help: "export, profil, generate.php... -- l'outil trouve seul inscription/connexion" },
+      { key: "lfi_path", label: "Fichier à lire", placeholder: "/flag.txt", help: "si le moteur de rendu (PDF...) peut lire un fichier local" },
+      { key: "ssrf_url", label: "ou URL à atteindre (SSRF)", placeholder: "http://127.0.0.1/admin", help: "si plutôt une requête réseau interne à faire faire au serveur" },
+    ],
+  },
+  xss_stored: {
+    label: "XSS stockée -> plusieurs pages (sans export, crawl direct)",
+    endpoint: "/api/web/xss/probe-stored",
+    fields: [
+      { key: "url_template", label: "URL/action avec {PAYLOAD}", default: () => webSelected?.url_template || "", help: "le formulaire qui enregistre la valeur (profil, commentaire...)" },
+      { key: "method", label: "Méthode", type: "select", options: ["GET", "POST"], default: () => webSelected?.method || "GET" },
+      { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
+      { key: "source_page", label: "Page où se trouve ce champ (optionnel)", default: () => $("#web-url").value.trim(), help: "pour suivre ses liens (panel admin, export...)" },
+      { key: "echo_urls", label: "Pages à revérifier en plus (une par ligne)", type: "textarea", transform: v => v.split("\n").map(s => s.trim()).filter(Boolean) },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
+  ssti_stored: {
+    label: "SSTI stockée -> plusieurs pages (6 moteurs de template)",
+    endpoint: "/api/web/ssti/probe-stored",
+    fields: [
+      { key: "url_template", label: "URL/action avec {PAYLOAD}", default: () => webSelected?.url_template || "" },
+      { key: "method", label: "Méthode", type: "select", options: ["GET", "POST"], default: () => webSelected?.method || "GET" },
+      { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
+      { key: "source_page", label: "Page où se trouve ce champ (optionnel)", default: () => $("#web-url").value.trim() },
+      { key: "echo_urls", label: "Pages à revérifier en plus (une par ligne)", type: "textarea", transform: v => v.split("\n").map(s => s.trim()).filter(Boolean) },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
+  catcher: {
+    label: "XSS/SSRF -> bot admin (démarre un récepteur local)",
+    endpoint: "/api/web/catcher/start",
+    fields: [],
+    note: "Démarre un petit serveur qui enregistre toute requête reçue -- donne l'URL obtenue comme destination du payload, puis utilise la carte \"bot admin\" plus bas pour vérifier/arrêter. Ne marche que si la cible peut atteindre cette machine (réseau local ou tunnel ngrok pointé dessus).",
+  },
+};
+
+function refreshAttackFamilyFields() {
+  const key = $("#attack-family-select").value;
+  const fam = ATTACK_FAMILIES[key];
+  if (!fam) return;
+  renderFamilyFields("attack-family-fields", "attack", fam.fields);
+  $("#attack-family-output").textContent = fam.note || "";
+}
+(function initAttackFamilySelect() {
+  const sel = $("#attack-family-select");
+  sel.innerHTML = Object.entries(ATTACK_FAMILIES).map(([k, f]) => `<option value="${k}">${escapeHtml(f.label)}</option>`).join("");
+  sel.addEventListener("change", refreshAttackFamilyFields);
+})();
+$("#btn-attack-launch").addEventListener("click", async () => {
+  const key = $("#attack-family-select").value;
+  const fam = ATTACK_FAMILIES[key];
+  const out = $("#attack-family-output");
+  const body = { ...collectFamilyValues("attack", fam.fields), via_caido: viaCaido() };
+  out.textContent = "…";
+  try {
+    const r = await API.post(fam.endpoint, body);
+    out.textContent = formatResult(r);
+    if (key === "catcher" && r.catcher_id) currentCatcherId = r.catcher_id;
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+const TOOL_FAMILIES = {
+  recon: {
+    label: "Recon (en-têtes HTTP + whatweb)",
+    endpoint: "/api/web/recon", fields: [],
+    buildBody: () => ({ url: $("#web-url").value.trim(), via_caido: viaCaido() }),
+  },
+  fuzz: {
+    label: "Fuzzing de répertoires/fichiers",
+    endpoint: "/api/web/fuzz",
+    fields: [
+      { key: "tool", label: "Outil", type: "select", options: ["ffuf", "gobuster", "feroxbuster"], help: "ffuf a besoin de FUZZ dans l'URL ci-dessus ; les autres fuzzent le chemin directement" },
+      { key: "wordlist", label: "Dictionnaire", type: "select", options: () => fuzzWordlistKeys.length ? fuzzWordlistKeys : ["(aucun -- installe seclists)"] },
+      { key: "ext", label: "Extensions (optionnel)", placeholder: "php,txt,html" },
+    ],
+    buildBody: v => ({
+      url: $("#web-url").value.trim(), wordlist_key: v.wordlist, extensions: v.ext || null, tool: v.tool,
+      ctf: state.ctf || null, cat: state.cat || null, chall: state.chall || null, via_caido: viaCaido(),
+    }),
+  },
+  sqlmap: {
+    label: "sqlmap (détection/extraction SQLi avancée)",
+    endpoint: "/api/web/sqlmap",
+    fields: [
+      { key: "data", label: "Données POST (optionnel)", help: "ex: id=1&submit=1 -- laisse vide pour une injection dans l'URL" },
+      { key: "cookie", label: "Cookie (optionnel)" },
+      { key: "dump", label: "--dump (extraire les tables trouvées)", type: "checkbox" },
+    ],
+    buildBody: v => ({ url: $("#web-url").value.trim(), data: v.data || null, cookie: v.cookie || null, dump: !!v.dump, via_caido: viaCaido() }),
+  },
+  hydra: {
+    label: "Dictionnaire / brute-force (hydra)",
+    endpoint: "/api/web/hydra",
+    fields: [
+      { key: "service", label: "Service", placeholder: "ssh, ftp, http-get, http-post-form...", help: "pour une page protégée par mot de passe HTTP (401), utilise http-get ou https-get" },
+      { key: "user", label: "Utilisateur (optionnel)" },
+      { key: "wordlist", label: "Dictionnaire de mots de passe", type: "select",
+        options: ["passwords-small", "passwords-top100", "rockyou"],
+        help: "passwords-small = 110 mots courants (rapide, par défaut) ; rockyou = 14M, à réserver à une cible locale" },
+    ],
+    buildBody: v => {
+      const service = (v.service || "").trim();
+      const rawUrl = $("#web-url").value.trim();
+      let target = rawUrl;
+      if (/^https?-/.test(service) || service === "http" || service === "https") {
+        try {
+          const u = new URL(rawUrl);
+          target = `${service}://${u.host}${u.pathname}${u.search}`;
+        } catch (e) { /* URL invalide -- laisse hydra renvoyer l'erreur */ }
+      }
+      return { target, service, user: v.user || null, password_wordlist_key: v.wordlist || "passwords-small" };
+    },
+  },
+  nuclei: {
+    label: "nuclei (scan de signatures de vulnérabilités connues)",
+    endpoint: "/api/web/nuclei", fields: [],
+    buildBody: () => ({ url: $("#web-url").value.trim(), via_caido: viaCaido() }),
+  },
+};
+
+function refreshToolFamilyFields() {
+  const key = $("#tool-family-select").value;
+  const fam = TOOL_FAMILIES[key];
+  if (!fam) return;
+  renderFamilyFields("tool-family-fields", "tool", fam.fields);
+}
+(function initToolFamilySelect() {
+  const sel = $("#tool-family-select");
+  if (!sel) return;
+  sel.innerHTML = Object.entries(TOOL_FAMILIES).map(([k, f]) => `<option value="${k}">${escapeHtml(f.label)}</option>`).join("");
+  sel.addEventListener("change", refreshToolFamilyFields);
+  refreshToolFamilyFields();
+})();
+$("#btn-tool-launch")?.addEventListener("click", async () => {
+  const key = $("#tool-family-select").value;
+  const fam = TOOL_FAMILIES[key];
+  const url = $("#web-url").value.trim();
+  if (!url) { alert("Indique d'abord une URL (étape 1)."); return; }
+  const out = $("#tool-family-output");
+  out.textContent = "…";
+  try {
+    const values = collectFamilyValues("tool", fam.fields);
+    out.textContent = formatResult(await API.post(fam.endpoint, fam.buildBody(values)));
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
