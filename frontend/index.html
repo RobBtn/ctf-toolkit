@@ -37,8 +37,11 @@
 
         <div class="ob-fieldset" id="ob-step-ctf">
           <div class="step-flag"><span class="num">1</span><span class="txt">CTF</span></div>
-          <input type="text" id="ob-new-ctf" placeholder="nom du CTF" autocomplete="off">
-          <button type="button" id="ob-btn-ctf-next" class="btn-link" style="margin-top:8px">Suivant (ou Entrée) →</button>
+          <div class="tile-grid" id="ob-ctf-tiles"></div>
+          <div id="ob-ctf-new-row" style="display:none; margin-top:12px">
+            <input type="text" id="ob-new-ctf" placeholder="nom du nouveau CTF" autocomplete="off">
+            <button type="button" id="ob-btn-ctf-next" class="btn-link" style="margin-top:8px">Suivant (ou Entrée) →</button>
+          </div>
         </div>
 
         <div class="ob-fieldset" id="ob-step-category" style="display:none">

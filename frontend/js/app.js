@@ -326,6 +326,15 @@ async function offerContinueTile() {
 // silencieux appliqué à la volée), avec un indice qui dit d'où il vient.
 function obRevealStep(id) { $(`#${id}`).style.display = ""; }
 
+// CTF existants proposés en tuiles cliquables (pas de ressaisie à chaque
+// fois) + une tuile "+" distincte (pointillés) pour en taper un nouveau --
+// cliquer un CTF existant sélectionne et avance direct, comme la catégorie.
+function showCtfNewRow(focus) {
+  $$("#ob-ctf-tiles .tile").forEach(x => x.classList.remove("selected"));
+  $("#ob-ctf-new-row").style.display = "";
+  if (focus) { $("#ob-new-ctf").value = ""; $("#ob-new-ctf").focus(); }
+}
+
 $("#ob-btn-new").addEventListener("click", async () => {
   wizard.category = "";
   wizard.challNameTouched = false;
@@ -333,6 +342,7 @@ $("#ob-btn-new").addEventListener("click", async () => {
   $("#ob-new-chall").value = "";
   $("#ob-chall-name-hint").textContent = "";
   ["ob-step-category", "ob-step-file", "ob-step-name", "ob-btn-create"].forEach(id => { $(`#${id}`).style.display = "none"; });
+  $("#ob-ctf-new-row").style.display = "none";
   $("#ob-category-tiles").innerHTML = OB_CATEGORIES.map(c => `
     <button type="button" class="tile ob-pick-category" data-key="${c.key}">
       <span class="tile-title">${c.label}</span>
@@ -343,14 +353,27 @@ $("#ob-btn-new").addEventListener("click", async () => {
     $$(".ob-pick-category").forEach(x => x.classList.toggle("selected", x === b));
     obRevealStep("ob-step-file");
   }));
+
+  let ctfs = [];
+  try { ctfs = await API.get("/api/ctfs"); } catch (e) { /* liste vide, tant pis */ }
+  $("#ob-ctf-tiles").innerHTML = ctfs.map(c => `
+      <button type="button" class="tile ob-pick-ctf" data-v="${escapeHtml(c)}"><span class="tile-title">${escapeHtml(c)}</span></button>`
+    ).join("") + `<button type="button" class="tile tile-add" id="ob-btn-ctf-add"><span class="tile-title">+ Nouveau CTF</span></button>`;
+  $$(".ob-pick-ctf").forEach(b => b.addEventListener("click", () => {
+    $("#ob-new-ctf").value = b.dataset.v;
+    $("#ob-ctf-new-row").style.display = "none";
+    $$("#ob-ctf-tiles .tile").forEach(x => x.classList.toggle("selected", x === b));
+    obCtfNext();
+  }));
+  $("#ob-btn-ctf-add").addEventListener("click", () => showCtfNewRow(true));
+  if (!ctfs.length) showCtfNewRow(false);
+
   try {
     const sugg = await API.get("/api/ctfs/suggestions");
     $("#ob-new-ctf").value = sugg.last_ctf || "";
   } catch (e) { /* champ vide, tant pis */ }
   await loadObDownloads();
   obGo("ob-new-single");
-  $("#ob-new-ctf").focus();
-  $("#ob-new-ctf").select();
 });
 
 function obCtfNext() {

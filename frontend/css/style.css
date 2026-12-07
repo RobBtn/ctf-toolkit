@@ -451,13 +451,28 @@ body.onboarding-active #onboarding {
 #ob-category-tiles { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
 #ob-category-tiles button.tile { min-height: 90px; justify-content: flex-end; }
 #ob-category-tiles .tile-title { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
-#ob-category-tiles button.tile.selected {
+#ob-category-tiles button.tile.selected,
+#ob-ctf-tiles button.tile.selected {
   background: var(--accent-2); border-color: var(--ink);
   transform: translate(-3px, -3px); box-shadow: 7px 7px 0 0 var(--accent);
 }
 #ob-category-tiles button.tile.selected .tile-title,
-#ob-category-tiles button.tile.selected .tile-sub { color: var(--ink); }
-#ob-category-tiles button.tile.selected .tile-sub { color: rgba(10,10,14,.75); }
+#ob-category-tiles button.tile.selected .tile-sub,
+#ob-ctf-tiles button.tile.selected .tile-title,
+#ob-ctf-tiles button.tile.selected .tile-sub { color: var(--ink); }
+#ob-category-tiles button.tile.selected .tile-sub,
+#ob-ctf-tiles button.tile.selected .tile-sub { color: rgba(10,10,14,.75); }
+
+/* ── Tuile "+ ajouter" : visuellement distincte des choix existants
+   (pointillés au lieu d'un plein encadré) pour qu'on comprenne d'un coup
+   d'œil qu'elle ouvre un champ libre plutôt que de sélectionner une
+   valeur déjà là. ──────────────────────────────────────────────────── */
+#ob-ctf-tiles button.tile.tile-add {
+  border-style: dashed; background: transparent; align-items: center; justify-content: center;
+  text-align: center; min-height: 60px;
+}
+#ob-ctf-tiles button.tile.tile-add .tile-title { color: var(--accent-2); font-size: 22px; }
+#ob-ctf-tiles button.tile.tile-add:hover { border-color: var(--accent-2); background: var(--accent-2-soft); }
 
 /* ── Formulaire "nouveau challenge" en un seul écran : tout est visible et
    modifiable dans n'importe quel ordre, Entrée dans un champ texte valide
