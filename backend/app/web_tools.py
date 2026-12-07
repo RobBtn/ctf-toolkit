@@ -379,6 +379,18 @@ NOSQLI_PAYLOADS = [
 
 
 FLAG_RE = re.compile(r"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,160}\}")
+
+
+def _looks_like_flag(m: str) -> bool:
+    """FLAG_RE est délibérément permissif (préfixes de flag très variables
+    selon la plateforme : FLAG{}, rootme{}, FMCTF{}...), mais sur une VRAIE
+    page web ça matche aussi n'importe quelle règle CSS inline -- vérifié en
+    pratique : html{color-scheme:light dark;background:...} ressort comme
+    "flag trouvé" sur une page qui n'a jamais eu de CTF. Un point-virgule
+    (séparateur d'instructions CSS/JS) n'apparaît essentiellement jamais
+    dans un vrai flag -- filtre simple qui élimine ce faux positif sans
+    restreindre les préfixes de flag légitimes."""
+    return ";" not in m
 # Beaucoup de challenges root-me "web-serveur" ne donnent pas un flag au
 # format classique category{...} mais une phrase en clair ("the validation
 # password is: X", "le mot de passe est X") à recopier sur le site -- un
@@ -460,7 +472,7 @@ def find_flag_hints(text: str) -> dict:
     """Flags au format classique + phrases "le mot de passe est X" etc,
     tags HTML neutralisés avant la recherche de ces dernières pour ne pas
     rater une valeur coupée par un <strong> ou un retour à la ligne."""
-    flags = FLAG_RE.findall(text)
+    flags = [m for m in FLAG_RE.findall(text) if _looks_like_flag(m)]
     # les marqueurs de commentaire (<!-- -->) sont retirés À PART, en gardant
     # le contenu : un commentaire n'a souvent aucun ">" dedans, donc le
     # strip-tags générique juste après avalerait tout le commentaire (et le

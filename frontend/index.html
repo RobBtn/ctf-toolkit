@@ -615,13 +615,18 @@
 <div class="web-main">
   <div class="card">
     <h2>Web</h2>
-    <p class="muted">Donne l'URL, puis choisis un outil à gauche -- tout est utilisable tout de suite, dans n'importe quel ordre, rien n'est bloqué derrière une étape obligatoire.</p>
+    <div class="step-flag" style="margin-bottom:10px">
+      <span class="num">1</span><span class="txt">Mets l'URL cible</span>
+    </div>
     <div class="button-row">
       <input type="text" id="web-url" placeholder="http://cible:PORT/chemin?param=1" style="flex:1">
       <label style="display:inline-flex;align-items:center;gap:4px;margin:0">
         <input type="checkbox" id="via-caido"> via Caido
       </label>
       <button id="btn-copy-curl-url" type="button" title="Copier en commande curl">Copier en curl</button>
+    </div>
+    <div class="step-flag" style="margin:18px 0 10px">
+      <span class="num">2</span><span class="txt">Choisis un outil ci-dessous -- dans n'importe quel ordre, rien n'est obligatoire</span>
     </div>
   </div>
 
@@ -978,14 +983,8 @@ POST|http://cible/generate.php|text=hello"></textarea>
 
 <div class="web-preview-pane" id="web-preview-pane">
   <div class="card">
-    <h2>Cible</h2>
-    <div class="web-target-picker">
-      <span class="muted">Où attaquer ?</span>
-      <button type="button" class="web-target-btn" data-target-loc="url">URL</button>
-      <button type="button" class="web-target-btn" data-target-loc="param">Paramètre / formulaire</button>
-      <button type="button" class="web-target-btn" data-target-loc="cookie">Cookie</button>
-      <button type="button" class="web-target-btn" data-target-loc="header">En-tête HTTP</button>
-    </div>
+    <h2>Aperçu de la cible</h2>
+    <p class="muted" style="margin:0 0 10px">La page s'affiche ci-dessous une fois analysée. Les requêtes en cours apparaissent ici en direct.</p>
     <div class="web-live-feed" id="web-live-feed">
       <span class="muted" id="web-live-empty">Rien en cours.</span>
     </div>
@@ -1000,18 +999,27 @@ POST|http://cible/generate.php|text=hello"></textarea>
       <button id="btn-browser-go" title="Aller à cette adresse">Aller</button>
       <button id="btn-web-open-tab" title="Ouvrir dans un vrai onglet (hors proxy)">↗</button>
     </div>
-    <div class="button-row" style="margin:0 0 10px">
-      <button id="btn-pick-mode" type="button" class="tile" style="flex:0 0 auto">🎯 Mode sélection : clique un champ/lien dans la page</button>
+    <div class="button-row" style="margin:10px 0">
+      <button id="btn-pick-mode" type="button" class="tile" style="flex:0 0 auto">🎯 Clique un champ/lien dans la page pour le tester</button>
       <span class="muted" id="pick-mode-status"></span>
     </div>
-    <p class="muted" id="web-preview-note" style="margin:0 0 10px">
-      La page passe par un <b>proxy local</b> (servie depuis cette appli, pas directement depuis la
-      cible) : ça contourne le blocage d'affichage en cadre (<code>X-Frame-Options</code>/CSP) et
-      permet le mode sélection ci-dessus. Active-le puis clique un champ de formulaire ou un lien
-      dans la page : ça remplit automatiquement le point à tester, comme à l'étape 2. Limite : les
-      pages qui font leurs propres requêtes en JavaScript (SPA) peuvent ne pas fonctionner
-      parfaitement à travers le proxy -- utilise ↗ (vrai onglet) si l'affichage pose problème.
-    </p>
+    <div class="web-target-picker">
+      <span class="muted">Ou indique directement où est la faille à tester :</span>
+      <button type="button" class="web-target-btn" data-target-loc="url">dans l'URL</button>
+      <button type="button" class="web-target-btn" data-target-loc="param">dans un formulaire</button>
+      <button type="button" class="web-target-btn" data-target-loc="cookie">dans un cookie</button>
+      <button type="button" class="web-target-btn" data-target-loc="header">dans un en-tête HTTP</button>
+    </div>
+    <details style="margin:12px 0 6px">
+      <summary class="muted" style="cursor:pointer">Comment marche cet aperçu ? (proxy, limites...)</summary>
+      <p class="muted" id="web-preview-note" style="margin:8px 0 0">
+        La page passe par un <b>proxy local</b> (servie depuis cette appli, pas directement depuis la
+        cible) : ça contourne le blocage d'affichage en cadre (<code>X-Frame-Options</code>/CSP) et
+        permet le clic ci-dessus. Limite : les pages qui font leurs propres requêtes en JavaScript
+        (SPA) peuvent ne pas fonctionner parfaitement à travers le proxy -- utilise ↗ (vrai onglet)
+        si l'affichage pose problème.
+      </p>
+    </details>
     <div id="web-preview-empty" class="web-preview-empty">Entre une URL puis clique « Analyser » à gauche.</div>
     <iframe id="web-preview-frame" class="web-preview-frame" style="display:none" sandbox="allow-scripts allow-forms"></iframe>
   </div>
