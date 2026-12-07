@@ -580,6 +580,17 @@ function updateStegoTiles() {
   const changed = path !== lastStegoFilePath;
   lastStegoFilePath = path;
 
+  const preview = $("#stego-image-preview");
+  if (type === "image" && path) {
+    const img = $("#stego-image-preview-img");
+    img.src = fileUrl("files", path);
+    preview.style.display = "";
+    $("#stego-image-preview-dims").textContent = "";
+    img.onload = () => { $("#stego-image-preview-dims").textContent = `${img.naturalWidth}×${img.naturalHeight}px`; };
+  } else {
+    preview.style.display = "none";
+  }
+
   if (!path) { note.textContent = ""; if (changed) loadAudioWorkbenchFile(null); return; }
   if (type === "other") note.textContent = `Fichier texte/binaire : les options image/audio sont masquées (${hiddenGroups} groupe(s)) -- utilise plutôt Identifier, binwalk, steghide/stegseek.`;
   else note.textContent = `Fichier ${type === "image" ? "image" : "audio"} détecté -- interface dédiée à ce type uniquement (${hiddenGroups} groupe(s) sans rapport masqué(s)).`;
