@@ -638,3 +638,56 @@ body.onboarding-active #onboarding {
   cursor: pointer; flex: 0 0 auto;
 }
 .chain-chip .chain-remove:hover { background: var(--accent-2); }
+
+/* ════════════════════════════════════════════════════════════════════
+   Passe "wow" : garde le thème sombre (confort des yeux) mais ajoute des
+   halos lumineux discrets sur les éléments déjà mis en avant (action
+   primaire, onglet actif...) plutôt que de remplacer l'identité existante
+   -- aucune animation agressive/clignotante, tout reste statique ou très
+   lent pour ne pas fatiguer. ════════════════════════════════════════════ */
+
+/* Barre de défilement assortie au thème, au lieu de la barre grise par
+   défaut qui jure sur fond sombre. */
+* { scrollbar-color: var(--border-strong) var(--bg-input); scrollbar-width: thin; }
+::-webkit-scrollbar { width: 11px; height: 11px; }
+::-webkit-scrollbar-track { background: var(--bg-input); }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: var(--radius-pill); border: 2px solid var(--bg-input); }
+::-webkit-scrollbar-thumb:hover { background: var(--accent-3); }
+
+::selection { background: var(--accent); color: var(--ink); }
+
+/* Liseré du haut : léger balayage de couleur, très lent (18s) -- une
+   touche vivante sans jamais attirer l'œil activement. Pseudo-élément
+   plutôt que border-image, qui ne sait pas animer un dégradé. */
+.topbar { position: sticky; border-bottom: none; }
+.topbar::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-3), var(--accent-2), var(--accent));
+  background-size: 300% 100%;
+  animation: wow-sweep 18s linear infinite;
+}
+@keyframes wow-sweep { 0% { background-position: 0% 0; } 100% { background-position: 300% 0; } }
+@media (prefers-reduced-motion: reduce) { .topbar::after { animation: none; } }
+
+.brand {
+  text-shadow: 1.5px 1.5px 0 var(--accent), -1.5px -1.5px 0 var(--accent-3), 0 0 22px var(--accent-soft);
+}
+
+/* Halo lumineux sur les actions primaires et l'onglet actif -- en plus de
+   l'ombre dure déjà là, pas à sa place, pour garder le côté "tampon
+   encreur" tout en donnant plus de profondeur. */
+.btn-primary { box-shadow: var(--shadow-accent), 0 0 26px -4px var(--accent); }
+.btn-primary:hover { box-shadow: var(--shadow-accent), 0 0 34px -2px var(--accent); }
+
+button.tile.primary { box-shadow: 4px 4px 0 0 var(--accent-2), 0 0 24px -6px var(--accent); }
+button.tile.primary:hover { box-shadow: 7px 7px 0 0 var(--accent-2), 0 0 32px -4px var(--accent); }
+
+.tab.active { box-shadow: 3px 3px 0 0 var(--accent), 0 0 20px -4px var(--accent-2); }
+
+.web-tool-btn.active { box-shadow: 0 0 16px -4px var(--accent); }
+.web-tool-btn.primary.active { box-shadow: 0 0 16px -4px var(--accent-2); }
+
+/* Cartes : lueur très subtile au survol pour sentir la profondeur sans
+   que ça bouge (pas de transform, juste la lumière qui change). */
+.card { transition: box-shadow .25s var(--ease); }
+.card:hover { box-shadow: var(--shadow-hard), inset 0 1px 0 0 rgba(255,255,255,0.04), 0 0 40px -20px var(--accent-3); }
