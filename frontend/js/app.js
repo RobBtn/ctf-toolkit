@@ -1806,6 +1806,24 @@ $("#btn-attack-launch").addEventListener("click", async () => {
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
+// Découpe une ligne d'arguments comme un shell le ferait (guillemets simples
+// ou doubles pour les valeurs avec espace) -- pour lancer n'importe quel
+// outil avec EXACTEMENT les flags qu'on tape, comme dans un terminal, sans
+// se limiter aux champs pré-prévus ci-dessous.
+function splitShellArgs(s) {
+  if (!s) return [];
+  const out = [];
+  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+  let m;
+  while ((m = re.exec(s))) out.push(m[1] ?? m[2] ?? m[3]);
+  return out;
+}
+const EXTRA_ARGS_FIELD = {
+  key: "extra", label: "Arguments en plus (comme dans un terminal)",
+  placeholder: "ex: --level 5 --risk 3 --dbms=mysql -p id",
+  help: "N'importe quel flag en plus de l'outil, tel qu'on l'écrirait en ligne de commande -- rien n'est limité aux champs ci-dessus.",
+};
+
 const TOOL_FAMILIES = {
   recon: {
     label: "Recon (en-têtes HTTP + whatweb)",
@@ -1819,10 +1837,12 @@ const TOOL_FAMILIES = {
       { key: "tool", label: "Outil", type: "select", options: ["ffuf", "gobuster", "feroxbuster"], help: "ffuf a besoin de FUZZ dans l'URL ci-dessus ; les autres fuzzent le chemin directement" },
       { key: "wordlist", label: "Dictionnaire", type: "select", options: () => fuzzWordlistKeys.length ? fuzzWordlistKeys : ["(aucun -- installe seclists)"] },
       { key: "ext", label: "Extensions (optionnel)", placeholder: "php,txt,html" },
+      EXTRA_ARGS_FIELD,
     ],
     buildBody: v => ({
       url: $("#web-url").value.trim(), wordlist_key: v.wordlist, extensions: v.ext || null, tool: v.tool,
       ctf: state.ctf || null, cat: state.cat || null, chall: state.chall || null, via_caido: viaCaido(),
+      extra_args: splitShellArgs(v.extra),
     }),
   },
   sqlmap: {
@@ -1832,8 +1852,12 @@ const TOOL_FAMILIES = {
       { key: "data", label: "Données POST (optionnel)", help: "ex: id=1&submit=1 -- laisse vide pour une injection dans l'URL" },
       { key: "cookie", label: "Cookie (optionnel)" },
       { key: "dump", label: "--dump (extraire les tables trouvées)", type: "checkbox" },
+      EXTRA_ARGS_FIELD,
     ],
-    buildBody: v => ({ url: $("#web-url").value.trim(), data: v.data || null, cookie: v.cookie || null, dump: !!v.dump, via_caido: viaCaido() }),
+    buildBody: v => ({
+      url: $("#web-url").value.trim(), data: v.data || null, cookie: v.cookie || null, dump: !!v.dump,
+      via_caido: viaCaido(), extra_args: splitShellArgs(v.extra),
+    }),
   },
   hydra: {
     label: "Dictionnaire / brute-force (hydra)",
@@ -1844,6 +1868,7 @@ const TOOL_FAMILIES = {
       { key: "wordlist", label: "Dictionnaire de mots de passe", type: "select",
         options: ["passwords-small", "passwords-top100", "rockyou"],
         help: "passwords-small = 110 mots courants (rapide, par défaut) ; rockyou = 14M, à réserver à une cible locale" },
+      EXTRA_ARGS_FIELD,
     ],
     buildBody: v => {
       const service = (v.service || "").trim();
@@ -1855,13 +1880,17 @@ const TOOL_FAMILIES = {
           target = `${service}://${u.host}${u.pathname}${u.search}`;
         } catch (e) { /* URL invalide -- laisse hydra renvoyer l'erreur */ }
       }
-      return { target, service, user: v.user || null, password_wordlist_key: v.wordlist || "passwords-small" };
+      return {
+        target, service, user: v.user || null, password_wordlist_key: v.wordlist || "passwords-small",
+        extra_args: splitShellArgs(v.extra),
+      };
     },
   },
   nuclei: {
     label: "nuclei (scan de signatures de vulnérabilités connues)",
-    endpoint: "/api/web/nuclei", fields: [],
-    buildBody: () => ({ url: $("#web-url").value.trim(), via_caido: viaCaido() }),
+    endpoint: "/api/web/nuclei",
+    fields: [EXTRA_ARGS_FIELD],
+    buildBody: v => ({ url: $("#web-url").value.trim(), via_caido: viaCaido(), extra_args: splitShellArgs(v.extra) }),
   },
 };
 

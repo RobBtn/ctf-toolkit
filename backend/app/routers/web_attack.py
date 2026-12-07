@@ -282,6 +282,7 @@ class FuzzBody(BaseModel):
     cat: str | None = None
     chall: str | None = None
     via_caido: bool = False
+    extra_args: list[str] = []
 
 
 class BypassSweepBody(BaseModel):
@@ -463,7 +464,6 @@ def fuzz(body: FuzzBody):
             cmd += ["-o", str(scans_out), "-of", "json"]
         if proxy:
             cmd += ["-x", proxy, "-k"]
-        r = run_cmd(cmd, timeout=180)
     elif body.tool == "gobuster":
         base_url = body.url.split("FUZZ")[0]
         cmd = ["gobuster", "dir", "-u", base_url, "-w", wl, "-q"]
@@ -471,7 +471,6 @@ def fuzz(body: FuzzBody):
             cmd += ["-x", body.extensions]
         if proxy:
             cmd += ["--proxy", proxy, "-k"]
-        r = run_cmd(cmd, timeout=180)
     elif body.tool == "feroxbuster":
         base_url = body.url.split("FUZZ")[0]
         cmd = ["feroxbuster", "-u", base_url, "-w", wl, "--silent"]
@@ -479,9 +478,10 @@ def fuzz(body: FuzzBody):
             cmd += ["-x", body.extensions]
         if proxy:
             cmd += ["--proxy", proxy, "-k", "--insecure"]
-        r = run_cmd(cmd, timeout=180)
     else:
         raise HTTPException(400, "tool doit être ffuf, gobuster ou feroxbuster")
+    cmd += body.extra_args
+    r = run_cmd(cmd, timeout=180)
     return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr, "scans_file": str(scans_out) if scans_out else None,
             "via_caido": proxy}
 
@@ -513,13 +513,20 @@ def sqlmap(body: SqlmapBody):
     return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr}
 
 
+class NucleiBody(BaseModel):
+    url: str
+    via_caido: bool = False
+    extra_args: list[str] = []
+
+
 @router.post("/nuclei")
-def nuclei(body: UrlBody):
+def nuclei(body: NucleiBody):
     if not tool_available("nuclei"):
         raise HTTPException(409, "nuclei non installé")
     cmd = ["nuclei", "-u", body.url, "-silent"]
     if body.via_caido:
         cmd += ["-proxy", caido_integration.get_caido_proxy_url()]
+    cmd += body.extra_args
     r = run_cmd(cmd, timeout=180)
     return {"ok": r.ok, "stdout": r.stdout}
 
