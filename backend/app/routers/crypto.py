@@ -121,6 +121,25 @@ class CrackBody(BaseModel):
     wordlist: str | None = None
 
 
+def _guess_john_format(h: str) -> str | None:
+    """Un hash hexadécimal nu (MD5/SHA1/SHA256/NTLM...) est ambigu pour la
+    détection automatique de john -- il retombe souvent sur un format sans
+    rapport (ex: LM) qui ne matchera jamais, et `john` termine "en silence"
+    sans rien avoir cassé alors que le mot de passe est bien dans la
+    wordlist. Les formats avec préfixe ($2y$, $1$...) n'ont pas ce problème,
+    john les détecte déjà correctement tout seul -- on ne les touche pas."""
+    import re
+    if re.fullmatch(r"[a-f0-9]{32}", h, re.I):
+        return "Raw-MD5"
+    if re.fullmatch(r"[a-f0-9]{40}", h, re.I):
+        return "Raw-SHA1"
+    if re.fullmatch(r"[a-f0-9]{64}", h, re.I):
+        return "Raw-SHA256"
+    if re.fullmatch(r"[a-f0-9]{128}", h, re.I):
+        return "Raw-SHA512"
+    return None
+
+
 @router.post("/crack")
 def crack(body: CrackBody):
     """Casse un hash avec john (pot simple) en priorité, hashcat sinon."""
@@ -128,13 +147,24 @@ def crack(body: CrackBody):
     if not wl:
         raise HTTPException(409, "aucune wordlist trouvée (rockyou.txt absent)")
     import tempfile
+    hash_value = body.hash_value.strip()
     with tempfile.NamedTemporaryFile("w", suffix=".hash", delete=False) as f:
-        f.write(body.hash_value.strip() + "\n")
+        f.write(hash_value + "\n")
         hash_file = f.name
     if tool_available("john"):
-        run_cmd(["john", f"--wordlist={wl}", hash_file], timeout=120)
-        r = run_cmd(["john", "--show", hash_file], timeout=15)
-        return {"tool": "john", "stdout": r.stdout}
+        fmt = _guess_john_format(hash_value)
+        john_args = [f"--format={fmt}"] if fmt else []
+        run_cmd(["john", *john_args, f"--wordlist={wl}", hash_file], timeout=120)
+        r = run_cmd(["john", *john_args, "--show", hash_file], timeout=15)
+        if "0 password hash" not in r.stdout and r.stdout.strip():
+            return {"tool": "john", "stdout": r.stdout, "format_used": fmt}
+        # le format deviné (ou l'auto-détection) n'a rien donné -- si on a un
+        # mode hashcat explicite, on retente avec un outil qui ne devine pas
+        if body.hash_mode and tool_available("hashcat"):
+            r = run_cmd(["hashcat", "-m", body.hash_mode, "-a", "0", hash_file, wl,
+                         "--potfile-disable", "-o", "/dev/stdout"], timeout=120)
+            return {"tool": "hashcat", "stdout": r.stdout}
+        return {"tool": "john", "stdout": r.stdout, "format_used": fmt}
     if body.hash_mode and tool_available("hashcat"):
         r = run_cmd(["hashcat", "-m", body.hash_mode, "-a", "0", hash_file, wl,
                      "--potfile-disable", "-o", "/dev/stdout"], timeout=120)
