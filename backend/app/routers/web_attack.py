@@ -1613,4 +1613,8 @@ async def web_proxy(request: Request):
                     media_type=ctype or None)
     for sc in set_cookies:
         out.headers.append("set-cookie", web_tools.rewrite_set_cookie_for_proxy(sc, ns))
+    # Même ouverte directement dans un onglet (hors de l'iframe sandboxée),
+    # la page cible reste dans une origine opaque : son JS ne peut jamais
+    # parler à l'API de l'appli comme s'il en faisait partie.
+    out.headers["content-security-policy"] = "sandbox allow-scripts allow-forms allow-popups allow-modals"
     return out
