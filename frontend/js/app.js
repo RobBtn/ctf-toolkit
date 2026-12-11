@@ -117,41 +117,30 @@ $$(".tab").forEach(btn => btn.addEventListener("click", () => {
   $(`#view-${btn.dataset.tab}`).classList.add("active");
 }));
 
-// ── Sélecteur de challenge (cascade) ────────────────────────────────
-async function loadCtfs() {
-  const ctfs = await API.get("/api/ctfs");
-  fillSelect("#pick-ctf", ctfs, "— CTF —");
+// ── Challenge actif (badge du bandeau) ──────────────────────────────
+// Un seul challenge actif à la fois, choisi depuis l'écran de démarrage
+// (« Changer »). Les onglets sont de simples boîtes à outils : passer de
+// Stegano à Crypto ne quitte JAMAIS le challenge -- l'ancienne cascade de
+// menus CTF / catégorie / challenge le réinitialisait dès qu'on touchait
+// à la catégorie, ce qui faisait « sortir » du challenge sans le vouloir.
+async function setActiveChallenge(ctf, cat, chall) {
+  state.ctf = ctf; state.cat = cat; state.chall = chall;
+  if (ctf && cat && chall) await refreshChallenge();
+  else { state.detail = null; renderChallenge(null); }
 }
-async function loadCats() {
-  const sel = $("#pick-cat");
-  if (!state.ctf) { fillSelect("#pick-cat", [], "— catégorie —"); return; }
-  const cats = await API.get(`/api/ctfs/${enc(state.ctf)}`);
-  fillSelect("#pick-cat", cats, "— catégorie —");
+function renderActiveBadge() {
+  const has = state.ctf && state.cat && state.chall;
+  $("#active-chall").classList.toggle("is-empty", !has);
+  $("#ac-name").textContent = has ? state.chall : "aucun -- choisis-en un";
+  $("#ac-path").textContent = has ? `${state.ctf} / ${state.cat}` : "";
+  const solved = has && state.detail && state.detail.flag;
+  $("#ac-dot").className = "ac-dot" + (has ? (solved ? " solved" : " on") : "");
+  $("#ac-dot").title = solved ? `flag trouvé : ${state.detail.flag}` : "";
+  // repère l'onglet qui correspond à la catégorie du challenge actif
+  const home = TAB_BY_CATEGORY[(state.cat || "").toLowerCase()];
+  $$(".tab").forEach(t => t.classList.toggle("is-home", !!home && t.dataset.tab === home));
 }
-async function loadChalls() {
-  if (!state.ctf || !state.cat) { fillSelect("#pick-chall", [], "— challenge —"); return; }
-  const challs = await API.get(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}`);
-  fillSelect("#pick-chall", challs, "— challenge —");
-}
-function fillSelect(sel, items, placeholder) {
-  const el = $(sel);
-  el.innerHTML = `<option value="">${placeholder}</option>` +
-    items.map(i => `<option value="${i}">${i}</option>`).join("");
-}
-
-$("#pick-ctf").addEventListener("change", async (e) => {
-  state.ctf = e.target.value; state.cat = ""; state.chall = "";
-  await loadCats(); await loadChalls(); renderChallenge(null);
-});
-$("#pick-cat").addEventListener("change", async (e) => {
-  state.cat = e.target.value; state.chall = "";
-  await loadChalls(); renderChallenge(null);
-});
-$("#pick-chall").addEventListener("change", async (e) => {
-  state.chall = e.target.value;
-  if (state.ctf && state.cat && state.chall) await refreshChallenge();
-  else renderChallenge(null);
-});
+$("#btn-change-chall").addEventListener("click", startOnboarding);
 
 async function refreshChallenge() {
   const detail = await API.get(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`);
@@ -164,8 +153,10 @@ async function refreshChallenge() {
 function renderChallenge(detail) {
   const summary = $("#challenge-summary");
   const flagBox = $("#flag-box");
+  renderActiveBadge();
+  $("#dash-handoff").style.display = detail ? "" : "none";
   if (!detail) {
-    summary.textContent = "Choisis un CTF / catégorie / challenge en haut de page.";
+    summary.textContent = "Aucun challenge actif : clique « Changer » en haut à droite.";
     flagBox.style.display = "none";
     $("#notes-editor").value = "";
     $("#journal-output").textContent = "";
@@ -209,22 +200,25 @@ function fillFileSelect(sel, files) {
 }
 
 // ── Terminal / éditeur ───────────────────────────────────────────────
-$("#btn-open-terminal").addEventListener("click", async () => {
+// Boutons présents à plusieurs endroits (Dashboard, Pwn, Reverse) : toujours
+// sur le challenge ACTIF du bandeau, jamais sur autre chose.
+$$(".btn-open-terminal").forEach(b => b.addEventListener("click", async () => {
   if (!requireChallenge()) return;
-  try {
-    const r = await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/open-terminal`);
-    if (!r.ok) alert("Impossible d'ouvrir le terminal.");
-  } catch (e) { alert(e.message); }
-});
-$("#btn-open-editor").addEventListener("click", async () => {
+  const r = await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/open-terminal`);
+  if (!r.ok) throw new Error("Impossible d'ouvrir le terminal (aucun terminal détecté ?)");
+  showToast(`Terminal ouvert dans <b>${escapeHtml(state.chall)}</b>`, 2500, "ok");
+}));
+$$(".btn-open-editor").forEach(b => b.addEventListener("click", async () => {
   if (!requireChallenge()) return;
-  try {
-    const r = await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/open-editor`, null, { path: "solve.py" });
-    if (!r.ok) alert("Impossible d'ouvrir l'éditeur.");
-  } catch (e) { alert(e.message); }
-});
+  const r = await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/open-editor`, null, { path: "solve.py" });
+  if (!r.ok) throw new Error("Impossible d'ouvrir l'éditeur (aucun éditeur détecté ?)");
+  showToast(`solve.py ouvert (${escapeHtml(state.chall)})`, 2500, "ok");
+}));
 function requireChallenge() {
-  if (!state.ctf || !state.cat || !state.chall) { alert("Sélectionne d'abord un challenge."); return false; }
+  if (!state.ctf || !state.cat || !state.chall) {
+    showToast("Aucun challenge actif : clique <b>Changer</b> en haut à droite.", 4000, "fail");
+    return false;
+  }
   return true;
 }
 
@@ -257,7 +251,7 @@ const OB_CATEGORIES = [
   { key: "osint", label: "OSINT", sub: "retrouver une info à partir d'indices publics" },
   { key: "misc", label: "Autre", sub: "rien de tout ça, ou pas encore clair" },
 ];
-const TAB_BY_CATEGORY = { stego: "stego", forensics: "forensics", crypto: "crypto", web: "web", pwn: "pwn", rev: "rev", osint: "osint" };
+const TAB_BY_CATEGORY = { stego: "stego", stegano: "stego", forensics: "forensics", crypto: "crypto", web: "web", pwn: "pwn", prog: "pwn", rev: "rev", reverse: "rev", osint: "osint" };
 
 function switchTab(tabName) {
   const btn = $(`.tab[data-tab="${tabName}"]`);
@@ -286,6 +280,7 @@ function startOnboarding() {
   ob.stack = ["ob-start"];
   document.body.classList.add("onboarding-active");
   obShow("ob-start");
+  offerContinueTile(); // « Continuer X » = revenir au challenge actif sans rien changer
 }
 function endOnboarding(category) {
   document.body.classList.remove("onboarding-active");
@@ -306,10 +301,7 @@ async function offerContinueTile() {
       </button>`);
     $("#ob-btn-new").classList.remove("primary");
     $("#ob-btn-continue").addEventListener("click", async () => {
-      state.ctf = cur.ctf; $("#pick-ctf").value = cur.ctf;
-      await loadCats(); state.cat = cur.cat; $("#pick-cat").value = cur.cat;
-      await loadChalls(); state.chall = cur.chall; $("#pick-chall").value = cur.chall;
-      await refreshChallenge();
+      await setActiveChallenge(cur.ctf, cur.cat, cur.chall);
       endOnboarding(cur.cat);
       toastChallenge("Challenge repris :");
     });
@@ -451,11 +443,7 @@ $("#ob-btn-create").addEventListener("click", async () => {
     out.textContent = formatResult(r);
     wizard.selectedDownloads.clear();
     $("#ob-new-files").value = "";
-    await loadCtfs();
-    $("#pick-ctf").value = ctf; state.ctf = ctf;
-    await loadCats(); $("#pick-cat").value = cat; state.cat = cat;
-    await loadChalls(); $("#pick-chall").value = chall; state.chall = chall;
-    await refreshChallenge();
+    await setActiveChallenge(ctf, cat, chall);
     endOnboarding(cat);
     toastChallenge("Challenge créé :");
   } catch (err) { out.textContent = "Erreur: " + err.message; }
@@ -464,10 +452,10 @@ $("#ob-btn-create").addEventListener("click", async () => {
 // ── Confirmation flottante -- toujours visible, quel que soit l'onglet sur
 // lequel on atterrit ensuite, contrairement aux 3 menus de la barre du haut
 // qui peuvent passer inaperçus juste après avoir choisi/repris un challenge.
-function showToast(html, ms = 4000) {
+function showToast(html, ms = 4000, kind = "") {
   const c = $("#toast-container");
   const el = document.createElement("div");
-  el.className = "toast";
+  el.className = "toast" + (kind ? ` toast-${kind}` : "");
   el.innerHTML = html;
   c.appendChild(el);
   setTimeout(() => {
@@ -476,8 +464,67 @@ function showToast(html, ms = 4000) {
   }, ms);
 }
 function toastChallenge(prefix) {
-  showToast(`${prefix} <b>${state.chall}</b><br><span class="muted">${state.ctf} / ${state.cat}</span>`);
+  showToast(`${prefix} <b>${escapeHtml(state.chall)}</b><br><span class="muted">${escapeHtml(state.ctf)} / ${escapeHtml(state.cat)}</span>`);
 }
+
+// ── État visible de chaque bouton : en cours / réussi / échec ──────────
+// Avant, un clic ne montrait rien tant que la réponse n'arrivait pas (et
+// une erreur passait souvent inaperçue). Plutôt que retoucher la centaine
+// de boutons un par un : on retient le dernier bouton cliqué, et tout
+// appel d'API qui part juste après (ou pendant qu'il tourne encore) lui
+// est rattaché. Le bouton passe en « en cours » (spinner), puis vert ✓ ou
+// rouge ✕ quelques secondes ; une erreur s'affiche aussi en notification.
+const btnState = { last: null, lastAt: 0, byCall: new Map(), pending: new Map() };
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (b) { btnState.last = b; btnState.lastAt = performance.now(); }
+}, true);
+function setBtnPhase(btn, phase) {
+  btn.classList.remove("is-busy", "is-ok", "is-fail");
+  clearTimeout(btn._phaseTimer);
+  if (phase) btn.classList.add(`is-${phase}`);
+  btn.setAttribute("aria-busy", phase === "busy" ? "true" : "false");
+  if (phase === "ok" || phase === "fail") {
+    btn._phaseTimer = setTimeout(() => btn.classList.remove("is-ok", "is-fail"), phase === "ok" ? 1800 : 4000);
+  }
+}
+API.listen((ev) => {
+  if (ev.phase === "start") {
+    const b = btnState.last;
+    const recent = b && (performance.now() - btnState.lastAt < 600 || btnState.pending.get(b) > 0);
+    if (!recent || !b.isConnected) return;
+    btnState.byCall.set(ev.id, b);
+    btnState.pending.set(b, (btnState.pending.get(b) || 0) + 1);
+    if (b._failed === undefined || btnState.pending.get(b) === 1) b._failed = false;
+    setBtnPhase(b, "busy");
+    return;
+  }
+  const b = btnState.byCall.get(ev.id);
+  if (!b) return;
+  btnState.byCall.delete(ev.id);
+  if (ev.phase === "error") b._failed = true;
+  const left = (btnState.pending.get(b) || 1) - 1;
+  btnState.pending.set(b, left);
+  if (left <= 0) {
+    btnState.pending.delete(b);
+    // laisse une courte fenêtre : un handler qui enchaîne deux appels
+    // (await A puis B) ne doit pas clignoter vert entre les deux
+    btnState.lastAt = performance.now();
+    setBtnPhase(b, b._failed ? "fail" : "ok");
+  }
+});
+// Erreurs jamais rattrapées par un handler : visibles plutôt que muettes
+// dans la console.
+window.addEventListener("unhandledrejection", (e) => {
+  const msg = (e.reason && e.reason.message) || String(e.reason || "erreur inconnue");
+  showToast(`✕ ${escapeHtml(msg)}`, 6000, "fail");
+});
+// Les anciennes alert() bloquaient la page ; une notification suffit.
+window.alert = (msg) => {
+  const s = String(msg ?? "");
+  const kind = /impossible|erreur|échec|invalide|pas connecté|absent|d'abord/i.test(s) ? "fail" : "ok";
+  showToast(escapeHtml(s).replace(/\n/g, "<br>"), kind === "fail" ? 6000 : 3500, kind);
+};
 
 // ── Reprendre un challenge existant (3 écrans plein écran : CTF -> catégorie -> challenge) ──
 const obResume = { ctf: "", cat: "" };
@@ -504,10 +551,7 @@ $("#ob-btn-resume").addEventListener("click", async () => {
           <span class="tile-sub${ch.solved ? " ob-chall-tile-solved" : ""}">${ch.solved ? `flag trouvé : ${ch.flag}` : "pas encore résolu"} -- dernière activité ${fmtTime(ch.mtime)}</span>
         </button>`).join("") : `<p class="muted">Aucun challenge dans cette catégorie.</p>`;
       $$(".ob-pick-rchall").forEach(chb => chb.addEventListener("click", async () => {
-        state.ctf = obResume.ctf; $("#pick-ctf").value = obResume.ctf;
-        await loadCats(); state.cat = obResume.cat; $("#pick-cat").value = obResume.cat;
-        await loadChalls(); state.chall = chb.dataset.v; $("#pick-chall").value = chb.dataset.v;
-        await refreshChallenge();
+        await setActiveChallenge(obResume.ctf, obResume.cat, chb.dataset.v);
         endOnboarding(obResume.cat);
         toastChallenge("Challenge repris :");
       }));
@@ -2210,23 +2254,17 @@ $("#btn-grep-flags").addEventListener("click", async () => {
 // ── Init ─────────────────────────────────────────────────────────────
 (async function init() {
   startOnboarding();
-  offerContinueTile();
-  await loadCtfs();
+  renderActiveBadge();
   await loadToolsStatus();
   await loadWordlists();
   await refreshCaidoStatus();
-  // garde les menus déroulants du bandeau synchronisés avec le dernier
-  // challenge actif (ex: après avoir relancé ctfweb), sans sortir de
-  // l'écran de démarrage -- c'est la tuile "Continuer" qui fait entrer
+  // recharge le dernier challenge actif (ex: après avoir relancé ctfweb),
+  // sans sortir de l'écran de démarrage -- c'est la tuile "Continuer" qui
+  // fait entrer
   try {
     const cur = await API.get("/api/ctfs/current");
     if (cur && cur.ctf && cur.cat && cur.chall) {
-      state.ctf = cur.ctf; $("#pick-ctf").value = cur.ctf;
-      await loadCats();
-      state.cat = cur.cat; $("#pick-cat").value = cur.cat;
-      await loadChalls();
-      state.chall = cur.chall; $("#pick-chall").value = cur.chall;
-      await refreshChallenge();
+      await setActiveChallenge(cur.ctf, cur.cat, cur.chall);
     }
   } catch (e) { /* pas de challenge actif, pas grave */ }
 })();

@@ -117,12 +117,17 @@
 
 <header class="topbar">
   <div class="brand">CTF Toolkit</div>
-  <div class="challenge-picker">
-    <select id="pick-ctf"><option value="">— CTF —</option></select>
-    <select id="pick-cat"><option value="">— catégorie —</option></select>
-    <select id="pick-chall"><option value="">— challenge —</option></select>
-    <button id="btn-open-terminal" title="Ouvrir un terminal dans ce dossier">Terminal</button>
-    <button id="btn-open-editor" title="Ouvrir solve.py dans l'éditeur">solve.py</button>
+  <!-- Challenge actif : un seul, fixe, quel que soit l'onglet ouvert.
+       Les onglets ne sont que des boîtes à outils, ils ne changent jamais
+       de challenge -- on en change uniquement via « Changer ». -->
+  <div class="active-chall" id="active-chall">
+    <span class="ac-dot" id="ac-dot"></span>
+    <div class="ac-text">
+      <span class="ac-label">Challenge actif</span>
+      <span class="ac-name" id="ac-name">aucun</span>
+    </div>
+    <span class="ac-path" id="ac-path"></span>
+    <button type="button" id="btn-change-chall" class="ac-change">Changer</button>
   </div>
 </header>
 
@@ -148,7 +153,11 @@
   <div class="grid-2">
     <div class="card">
       <h2>Challenge sélectionné</h2>
-      <div id="challenge-summary" class="muted">Choisis un CTF / catégorie / challenge en haut de page.</div>
+      <div id="challenge-summary" class="muted">Aucun challenge actif : clique « Changer » en haut à droite.</div>
+      <div class="handoff-row" id="dash-handoff" style="display:none">
+        <button type="button" class="btn-open-terminal">⌨ Terminal dans ce dossier</button>
+        <button type="button" class="btn-open-editor">📝 Ouvrir solve.py</button>
+      </div>
       <div id="flag-box" style="display:none">
         <label>Flag <input type="text" id="flag-input" placeholder="CTF{...}"></label>
         <button id="btn-set-flag">Enregistrer le flag</button>
@@ -1079,13 +1088,21 @@ POST|http://cible/generate.php|text=hello"></textarea>
       <pre id="pwn-extract-output" class="output"></pre>
     </div>
 
-    <p class="muted">Dès que l'automatisation ne suffit plus (boucle, calcul, pwntools avancé) : <b>solve.py</b> et <b>Terminal</b> en haut de page ouvrent le dossier du challenge pour continuer à la main.</p>
+    <div class="handoff-row">
+      <span class="muted">Besoin de plus (pwntools avancé, exploit à la main) ?</span>
+      <button type="button" class="btn-open-editor" title="Ouvre solve.py du challenge actif dans ton éditeur">📝 Ouvrir solve.py</button>
+      <button type="button" class="btn-open-terminal" title="Ouvre un terminal dans le dossier du challenge actif">⌨ Terminal ici</button>
+    </div>
   </div>
 </section>
 
 <section id="view-rev" class="view">
   <div class="card">
     <h2>Reverse engineering</h2>
+    <div class="handoff-row">
+      <button type="button" class="btn-open-editor">📝 Ouvrir solve.py</button>
+      <button type="button" class="btn-open-terminal">⌨ Terminal ici</button>
+    </div>
 
     <div class="step-block">
       <div class="step-flag"><span class="num">1</span><span class="txt">Choisis le binaire</span></div>
