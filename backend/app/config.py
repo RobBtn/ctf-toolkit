@@ -83,13 +83,42 @@ def find_rockyou() -> str | None:
     return None
 
 
+def is_wsl() -> bool:
+    try:
+        return "microsoft" in Path("/proc/version").read_text(errors="replace").lower()
+    except OSError:
+        return False
+
+
+IS_WSL = is_wsl()
+
+
 def detect_terminal() -> str | None:
     env_term = os.environ.get("TERMINAL")
     candidates = ([env_term] if env_term else []) + list(_TERMINALS)
     for t in candidates:
         if t and shutil.which(t):
             return t
+    # WSL sans terminal Linux graphique : Windows Terminal (wt.exe), ouvert
+    # côté Windows sur la même distribution WSL.
+    if IS_WSL and shutil.which("wt.exe"):
+        return "wt.exe"
     return None
+
+
+def wsl_terminal_argv(cwd: str, command: list[str] | None = None) -> list[str]:
+    """Windows Terminal -> wsl.exe dans la distribution courante, dans `cwd`,
+    en lançant éventuellement `command`."""
+    argv = ["wt.exe", "wsl.exe"]
+    distro = os.environ.get("WSL_DISTRO_NAME")
+    if distro:
+        argv += ["-d", distro]
+    argv += ["--cd", cwd]
+    if command:
+        # wt.exe découpe sa ligne de commande sur « ; » (séparateur de ses
+        # propres sous-commandes) : il faut l'échapper en « \; ».
+        argv += ["--", *(c.replace(";", "\\;") for c in command)]
+    return argv
 
 
 def kitty_remote_socket() -> str | None:

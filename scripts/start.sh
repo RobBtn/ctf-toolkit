@@ -34,4 +34,12 @@ echo $! > "$PIDFILE"
 
 echo "CTF Toolkit lancé en arrière-plan (PID $!) — $URL"
 echo "Logs : $LOGFILE"
-command -v xdg-open >/dev/null 2>&1 && (xdg-open "$URL" >/dev/null 2>&1 &) || true
+if grep -qi microsoft /proc/version 2>/dev/null; then
+  # WSL : ouvre le navigateur Windows (localhost est partagé avec Windows)
+  if command -v wslview >/dev/null 2>&1; then (wslview "$URL" >/dev/null 2>&1 &)
+  elif command -v cmd.exe >/dev/null 2>&1; then (cd /mnt/c 2>/dev/null; cmd.exe /c start "" "$URL" >/dev/null 2>&1 &)
+  fi
+elif command -v xdg-open >/dev/null 2>&1; then
+  (xdg-open "$URL" >/dev/null 2>&1 &)
+fi
+true

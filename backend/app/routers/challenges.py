@@ -11,7 +11,7 @@ import subprocess
 
 from .. import challenges_core as core
 from .. import config as core_config
-from ..config import detect_editor, detect_terminal, kitty_remote_socket
+from ..config import detect_editor, detect_terminal, kitty_remote_socket, wsl_terminal_argv
 from ..process_utils import launch_detached
 
 router = APIRouter(prefix="/api/ctfs", tags=["challenges"])
@@ -197,6 +197,9 @@ def open_terminal(ctf: str, cat: str, chall: str):
                 return {"ok": True, "terminal": term, "dir": str(d), "via": "remote-control"}
     # options -d/--working-directory varient selon le terminal ; on lance
     # simplement avec cwd=d, ce qui marche pour tous les terminaux usuels.
+    if term == "wt.exe":
+        ok = launch_detached(wsl_terminal_argv(str(d)), cwd=str(d))
+        return {"ok": ok, "terminal": "Windows Terminal", "dir": str(d), "via": "wsl"}
     ok = launch_detached([term], cwd=str(d))
     return {"ok": ok, "terminal": term, "dir": str(d), "via": "process-détaché"}
 

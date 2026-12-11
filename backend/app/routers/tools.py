@@ -6,7 +6,7 @@ from pathlib import Path
 from fastapi import APIRouter
 
 from .. import tool_catalog
-from ..config import EXTERNAL_TOOLS, detect_editor, detect_terminal, find_rockyou
+from ..config import EXTERNAL_TOOLS, detect_editor, detect_terminal, find_rockyou, wsl_terminal_argv
 from ..process_utils import launch_detached, tool_available
 
 router = APIRouter(prefix="/api/tools", tags=["tools"])
@@ -50,11 +50,14 @@ def install_missing():
     graphique (ex: WSL sans WSLg), renvoie la commande à lancer soi-même."""
     cmd = f"bash {shlex.quote(str(SETUP_SCRIPT))}"
     term = detect_terminal()
-    if not term or term not in _TERM_EXEC:
+    if not term or (term not in _TERM_EXEC and term != "wt.exe"):
         return {"ok": False, "command": cmd,
                 "reason": "aucun terminal graphique détecté : lance la commande toi-même"}
     script = f"{cmd}; echo; echo '[setup terminé] tu peux fermer cette fenêtre'; read -r _"
-    argv = _TERM_EXEC[term] + ["bash", "-c", script]
+    if term == "wt.exe":
+        argv = wsl_terminal_argv(str(SETUP_SCRIPT.parent.parent), ["bash", "-c", script])
+    else:
+        argv = _TERM_EXEC[term] + ["bash", "-c", script]
     ok = launch_detached(argv, cwd=str(SETUP_SCRIPT.parent.parent))
     return {"ok": ok, "terminal": term, "command": cmd,
             "reason": "" if ok else f"impossible de lancer {term}"}
