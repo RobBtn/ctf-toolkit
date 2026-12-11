@@ -510,7 +510,8 @@ def sqlmap(body: SqlmapBody):
         cmd += [f"--proxy={caido_integration.get_caido_proxy_url()}"]
     cmd += body.extra_args
     r = run_cmd(cmd, timeout=300)
-    return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr}
+    return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr,
+            "error": r.error, "tool_missing": r.tool_missing}
 
 
 class NucleiBody(BaseModel):
@@ -562,7 +563,8 @@ def hydra(body: HydraBody):
         cmd += [body.target, body.service]
     cmd += body.extra_args
     r = run_cmd(cmd, timeout=300)
-    return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr}
+    return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr,
+            "error": r.error, "tool_missing": r.tool_missing}
 
 
 # ── Injection SQL aveugle (boolean-based / time-based) ──────────────────

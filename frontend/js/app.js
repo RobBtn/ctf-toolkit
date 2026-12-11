@@ -209,12 +209,33 @@ $$(".btn-open-terminal").forEach(b => b.addEventListener("click", async () => {
   if (!r.ok) throw new Error("Impossible d'ouvrir le terminal (aucun terminal détecté ?)");
   showToast(`Terminal ouvert dans <b>${escapeHtml(state.chall)}</b>`, 2500, "ok");
 }));
-$$(".btn-open-editor").forEach(b => b.addEventListener("click", async () => {
+// solve.py : ouvre le DOSSIER du challenge dans l'IDE (curseur sur
+// solve.py), crée le script s'il manque et y met la cible connue (hôte et
+// port de l'onglet Pwn/Prog) tant que ses marqueurs sont vierges.
+async function openInIde(path = "solve.py") {
   if (!requireChallenge()) return;
-  const r = await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/open-editor`, null, { path: "solve.py" });
-  if (!r.ok) throw new Error("Impossible d'ouvrir l'éditeur (aucun éditeur détecté ?)");
-  showToast(`solve.py ouvert (${escapeHtml(state.chall)})`, 2500, "ok");
-}));
+  const params = { path };
+  const host = $("#pwn-host")?.value.trim(), port = parseInt($("#pwn-port")?.value, 10);
+  if (host && port) { params.host = host; params.port = port; }
+  const r = await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/open-editor`, null, params);
+  const extra = [
+    r.created ? "créé" : "",
+    ...(r.filled || []),
+    (r.prepared || []).length ? "interpréteur Python configuré" : "",
+  ].filter(Boolean).map(escapeHtml).join(" · ");
+  if (r.ok) {
+    showToast(`<b>${escapeHtml(path)}</b> ouvert dans <b>${escapeHtml(r.editor)}</b>${r.line ? ` (ligne ${r.line})` : ""}` +
+      (extra ? `<br><span class="muted">${extra}</span>` : "") +
+      `<br><span class="muted">F5 dans VS Code : local / REMOTE / DEBUG déjà prêts</span>`, 5000, "ok");
+  } else {
+    showToast(`${escapeHtml(r.error || "Impossible d'ouvrir l'éditeur")}<br>` +
+      `<code>${escapeHtml(r.run)}</code><br><span class="muted">chemin copié dans le presse-papiers</span>`, 12000, "fail");
+    navigator.clipboard?.writeText(r.path).catch(() => {});
+    throw new Error("éditeur introuvable");
+  }
+  if (r.created) refreshChallenge().catch(() => {});
+}
+$$(".btn-open-editor").forEach(b => b.addEventListener("click", () => openInIde("solve.py")));
 function requireChallenge() {
   if (!state.ctf || !state.cat || !state.chall) {
     showToast("Aucun challenge actif : clique <b>Changer</b> en haut à droite.", 4000, "fail");
@@ -679,21 +700,24 @@ function applyStegoType(path, type, loadAudio) {
     if (!show) hiddenGroups++;
   });
 
-  const preview = $("#stego-image-preview");
-  if (type === "image" && path) {
-    const img = $("#stego-image-preview-img");
-    img.src = fileUrl("files", path);
-    preview.style.display = "";
-    $("#stego-image-preview-dims").textContent = "";
-    img.onload = () => { $("#stego-image-preview-dims").textContent = `${img.naturalWidth}×${img.naturalHeight}px`; };
-  } else {
-    preview.style.display = "none";
-  }
+  const badge = $("#stego-file-type");
+  badge.textContent = path ? { image: "image", audio: "audio", other: "texte / binaire" }[type] : "";
+  badge.className = "stego-type-badge " + (path ? type : "");
 
-  if (!path) { note.textContent = ""; if (loadAudio) loadAudioWorkbenchFile(null); return; }
-  if (type === "other") note.textContent = `Fichier texte/binaire : les options image/audio sont masquées (${hiddenGroups} groupe(s)) -- utilise plutôt Identifier, binwalk, steghide/stegseek.`;
-  else note.textContent = `Fichier ${type === "image" ? "image" : "audio"} détecté -- interface dédiée à ce type uniquement (${hiddenGroups} groupe(s) sans rapport masqué(s)).`;
-  if (loadAudio) loadAudioWorkbenchFile(type === "audio" ? path : null);
+  if (!path) {
+    note.textContent = "Aucun fichier dans files/ pour ce challenge.";
+    if (loadAudio) { loadAudioWorkbenchFile(null); runStegoAuto(null, type); }
+    return;
+  }
+  if (type === "other") note.textContent = "Pas une image ni un son : seuls les outils généraux s'appliquent (identification, binwalk, steghide/stegseek…).";
+  else note.textContent = type === "image"
+    ? "Toutes les vues sont générées : clique une vignette (ou ← →), survole l'image pour lire les pixels."
+    : "Atelier audio : les filtres s'appliquent juste en dessous de l'original.";
+  if (loadAudio) {
+    loadAudioWorkbenchFile(type === "audio" ? path : null);
+    if (type !== "image") { lab.views = []; lab.key = ""; }
+    runStegoAuto(path, type);
+  }
 }
 
 function updateStegoTiles() {
@@ -702,8 +726,9 @@ function updateStegoTiles() {
   if (STEGO_IMAGE_EXT.test(path)) type = "image";
   else if (STEGO_AUDIO_EXT.test(path)) type = "audio";
 
-  const changed = path !== lastStegoFilePath;
-  lastStegoFilePath = path;
+  // clé = challenge + fichier : deux challenges peuvent avoir un image.png
+  const changed = stegoKey(path) !== lastStegoFilePath;
+  lastStegoFilePath = stegoKey(path);
   if (changed) stegoSniffedType = undefined;
   applyStegoType(path, type, changed);
 
@@ -728,8 +753,10 @@ $$("[data-stego]").forEach(btn => btn.addEventListener("click", async () => {
   const action = btn.dataset.stego;
   const out = $("#stego-output");
   const gallery = $("#stego-gallery");
+  const title = btn.querySelector(".tile-title")?.textContent || btn.textContent.trim();
   gallery.innerHTML = "";
-  out.textContent = "…";
+  out.textContent = "en cours…";
+  revealStegoResult(title);
   const base = `/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`;
   try {
     let r;
@@ -781,8 +808,9 @@ $$("[data-stego]").forEach(btn => btn.addEventListener("click", async () => {
       case "jpeg-sof-info": r = await API.post(`${base}/jpeg-sof-info`, null, { relpath }); break;
     }
     out.textContent = formatResult(r);
+    revealStegoResult(title, !(r && r.ok === false));
     await refreshChallenge(); // de nouveaux fichiers peuvent être apparus dans scans/loot
-  } catch (e) { out.textContent = "Erreur: " + e.message; }
+  } catch (e) { out.textContent = "Erreur : " + e.message; revealStegoResult(title, false); }
 }));
 
 // ── Atelier audio : forme d'onde façon Audacity (canvas, pas un simple
@@ -880,7 +908,8 @@ function loadAudioWorkbenchFile(relpath) {
   audioWorkbenchRelpath = relpath;
   audioChain = [];
   renderAudioChain();
-  $("#audio-result-panel").style.display = "none";
+  $("#audio-result-label").textContent = "Résultat : clique un filtre ci-dessous, il s'affiche ici";
+  audioResultPlayer.load(null);
   $("#audio-reshape-output").textContent = "";
   $("#audio-bpm-detected").textContent = "BPM non détecté pour l'instant.";
   $("#audio-bpm-target").value = "";
@@ -915,13 +944,18 @@ async function runAudioChain() {
   const out = $("#audio-reshape-output");
   if (!audioWorkbenchRelpath) { alert("Choisis d'abord un fichier audio."); return; }
   if (!audioChain.length) {
-    $("#audio-result-panel").style.display = "none";
+    $("#audio-result-label").textContent = "Résultat : clique un filtre ci-dessous, il s'affiche ici";
+    audioResultPlayer.load(null);
     out.textContent = "";
     return;
   }
   if (!requireChallenge()) return;
   const base = `/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`;
-  out.textContent = "…";
+  out.textContent = "";
+  const panel = $("#audio-result-panel");
+  panel.classList.add("is-loading");
+  $("#audio-result-label").textContent = `⏳ calcul : ${audioChain.map(audioStepLabel).join(" puis ")}…`;
+  panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
   let relpath = audioWorkbenchRelpath, subdir = "files", r;
   try {
     for (const step of audioChain) {
@@ -929,12 +963,14 @@ async function runAudioChain() {
       relpath = r.file.split("/").slice(1).join("/");
       subdir = "scans";
     }
-    out.textContent = formatResult(r);
-    $("#audio-result-panel").style.display = "block";
-    $("#audio-result-label").textContent = `Résultat -- ${audioChain.map(audioStepLabel).join(" puis ")}`;
+    $("#audio-result-label").textContent = `✓ Résultat : ${audioChain.map(audioStepLabel).join(" puis ")}`;
     await audioResultPlayer.load(fileUrl("scans", relpath));
+    panel.classList.remove("is-loading", "flash"); void panel.offsetWidth; panel.classList.add("flash");
     await refreshChallenge();
-  } catch (e) { out.textContent = "Erreur: " + e.message; }
+  } catch (e) {
+    $("#audio-result-label").textContent = "✕ Échec : " + e.message;
+    showToast(escapeHtml(e.message), 6000, "fail");
+  } finally { panel.classList.remove("is-loading"); }
 }
 
 $$(".audio-preset").forEach(btn => btn.addEventListener("click", () => {
@@ -1042,14 +1078,17 @@ $("#btn-crack-archive").addEventListener("click", async () => {
   const relpath = selectedStegoFile();
   if (!relpath) { alert("Choisis un fichier (zip/rar/7z) dans la section Stegano ci-dessus."); return; }
   const out = $("#stego-output");
-  out.textContent = "…";
+  $("#stego-gallery").innerHTML = "";
+  out.textContent = "en cours…";
+  revealStegoResult("Cracker une archive");
   try {
     const r = await API.post(
       `/api/crypto/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/crack-archive`,
       null, { relpath }
     );
     out.textContent = formatResult(r);
-  } catch (e) { out.textContent = "Erreur: " + e.message; }
+    revealStegoResult("Cracker une archive", true);
+  } catch (e) { out.textContent = "Erreur : " + e.message; revealStegoResult("Cracker une archive", false); }
 });
 
 $("#btn-diff").addEventListener("click", async () => {
@@ -1103,38 +1142,318 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && $("#lightbox-overlay").style.display !== "none") closeLightbox();
 });
 
-// ── Palette couleurs ─────────────────────────────────────────────────
-function setColorPreviewSrc(relpath) {
-  $("#color-preview").src = fileUrl("files", relpath);
-}
-$("#stego-file").addEventListener("change", (e) => setColorPreviewSrc(e.target.value));
+// ── STÉGANO : atelier image, extracteur de bits, analyses automatiques ──
+// Dès qu'un fichier est choisi, tout ce qui peut tourner tout seul tourne
+// (façon Aperisolve) : vues de l'image + analyses outil par outil, chacune
+// avec son propre état. Le résultat est mis en cache par fichier : changer
+// d'onglet ou relancer une action ne refait pas tout.
+const FLAG_JS_RE = /[A-Za-z0-9_]{2,15}\{[^{}\s]{2,120}\}/;
+const stegoCache = new Map();   // clé fichier -> { lab, auto: {id: state} }
+const lab = { views: [], idx: 0, zoom: "fit", pixelCtx: null, pixelImg: null, key: "" };
 
+function stegoKey(path) { return `${state.ctf}/${state.cat}/${state.chall}::${path}`; }
+function stegoBase() { return `/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`; }
+function relToUrl(p) { const sub = p.split("/")[0]; return fileUrl(sub, p.split("/").slice(1).join("/")); }
+function toolMissing(name) {
+  if (!toolsLast) return false;
+  const t = toolsLast.tools.find(x => x.name === name);
+  return t ? !t.ok : false;
+}
+function toolHint(name) {
+  const t = toolsLast && toolsLast.tools.find(x => x.name === name);
+  return t && t.install ? t.install : "";
+}
+
+// ── atelier image ──
+async function loadLab(path) {
+  const thumbs = $("#lab-thumbs");
+  const key = stegoKey(path);
+  lab.key = key;
+  const cached = stegoCache.get(key)?.lab;
+  if (!cached) thumbs.innerHTML = `<div class="muted lab-loading">⏳ Génération des vues (canaux, palettes, 32 plans de bits)…</div>`;
+  let m = cached;
+  try {
+    if (!m) {
+      m = await API.post(`${stegoBase()}/analyze-image`, null, { relpath: path });
+      const c = stegoCache.get(key) || {};
+      c.lab = m; stegoCache.set(key, c);
+    }
+  } catch (e) {
+    thumbs.innerHTML = `<div class="pp-err">${escapeHtml(e.message)}</div>`;
+    return;
+  }
+  if (lab.key !== key) return;  // un autre fichier a été choisi entre-temps
+  $("#lab-meta").textContent = `${m.width}×${m.height} px · mode ${m.mode}${m.alpha ? " · avec transparence" : ""}`;
+  lab.views = m.groups.flatMap(g => g.views);
+  thumbs.innerHTML = m.groups.map(g => `
+    <div class="lab-group">
+      <div class="lab-group-title">${escapeHtml(g.title)}</div>
+      <div class="lab-grid">${g.views.map(v => {
+        const i = lab.views.indexOf(v);
+        return `<button type="button" class="lab-thumb" data-i="${i}" title="${escapeHtml(v.name)}">
+          <img src="${relToUrl(v.path)}" loading="lazy" alt=""><span>${escapeHtml(v.name)}</span></button>`;
+      }).join("")}</div>
+    </div>`).join("");
+  thumbs.querySelectorAll(".lab-thumb").forEach(b => b.addEventListener("click", () => showLabView(parseInt(b.dataset.i, 10))));
+  // inspecteur de pixels : lit l'image d'origine (même origine -> lisible)
+  lab.pixelCtx = null;
+  const orig = new Image();
+  orig.onload = () => {
+    const c = document.createElement("canvas");
+    c.width = orig.naturalWidth; c.height = orig.naturalHeight;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(orig, 0, 0);
+    lab.pixelCtx = ctx;
+  };
+  orig.src = relToUrl(lab.views[0].path);
+  showLabView(0);
+}
+function showLabView(i) {
+  if (!lab.views.length) return;
+  lab.idx = (i + lab.views.length) % lab.views.length;
+  const v = lab.views[lab.idx];
+  const url = relToUrl(v.path);
+  $("#lab-img").src = url;
+  $("#lab-img").style.display = "";
+  $("#lab-empty").style.display = "none";
+  $("#lab-view-name").textContent = `${v.name}  (${lab.idx + 1}/${lab.views.length})`;
+  $("#lab-open").href = url;
+  $("#lab-dl").href = url;
+  $("#lab-dl").setAttribute("download", v.path.split("/").pop());
+  $$("#lab-thumbs .lab-thumb").forEach(b => b.classList.toggle("on", parseInt(b.dataset.i, 10) === lab.idx));
+  $(`#lab-thumbs .lab-thumb[data-i="${lab.idx}"]`)?.scrollIntoView({ block: "nearest" });
+  applyLabZoom();
+}
+function applyLabZoom() {
+  const img = $("#lab-img");
+  img.classList.toggle("pixelated", lab.zoom !== "fit");
+  if (lab.zoom === "fit") { img.style.width = ""; img.style.maxWidth = "100%"; img.style.maxHeight = "70vh"; }
+  else {
+    const z = parseInt(lab.zoom, 10);
+    const setW = () => { img.style.width = (img.naturalWidth * z) + "px"; };
+    img.style.maxWidth = "none"; img.style.maxHeight = "none";
+    if (img.complete && img.naturalWidth) setW(); else img.onload = setW;
+  }
+  $$("#lab-zoom button").forEach(b => b.classList.toggle("on", b.dataset.zoom === String(lab.zoom)));
+}
+$("#lab-prev").addEventListener("click", () => showLabView(lab.idx - 1));
+$("#lab-next").addEventListener("click", () => showLabView(lab.idx + 1));
+$$("#lab-zoom button").forEach(b => b.addEventListener("click", () => { lab.zoom = b.dataset.zoom; applyLabZoom(); }));
+window.addEventListener("keydown", (e) => {
+  if (!$("#view-stego").classList.contains("active") || !lab.views.length) return;
+  if (e.target.closest("input, textarea, select")) return;
+  if (e.key === "ArrowRight") { e.preventDefault(); showLabView(lab.idx + 1); }
+  if (e.key === "ArrowLeft") { e.preventDefault(); showLabView(lab.idx - 1); }
+});
+$("#lab-img").addEventListener("mousemove", (e) => {
+  const img = e.currentTarget;
+  if (!lab.pixelCtx || !img.naturalWidth) return;
+  const rect = img.getBoundingClientRect();
+  const x = Math.floor((e.clientX - rect.left) * img.naturalWidth / rect.width);
+  const y = Math.floor((e.clientY - rect.top) * img.naturalHeight / rect.height);
+  if (x < 0 || y < 0 || x >= img.naturalWidth || y >= img.naturalHeight) return;
+  const [r, g, b, a] = lab.pixelCtx.getImageData(x, y, 1, 1).data;
+  const bin = (v) => v.toString(2).padStart(8, "0");
+  $("#lab-pixel").innerHTML =
+    `<span class="px-swatch" style="background:rgba(${r},${g},${b},${a / 255})"></span>` +
+    `<b>x ${x} · y ${y}</b> &nbsp; <span class="px-r">R ${r}</span> <span class="px-g">G ${g}</span> <span class="px-b">B ${b}</span> <span>A ${a}</span>` +
+    ` &nbsp; <code>#${[r, g, b].map(v => v.toString(16).padStart(2, "0")).join("")}</code>` +
+    ` &nbsp; <span class="muted">bits R ${bin(r)} · G ${bin(g)} · B ${bin(b)}</span>`;
+});
+
+// réglages en direct sur la vue affichée
 function applyLiveFilter() {
-  const b = $("#c-brightness").value, c = $("#c-contrast").value;
-  const invert = $("#c-invert").checked ? 1 : 0;
-  const gray = $("#c-grayscale").checked ? 1 : 0;
-  $("#color-preview").style.filter =
-    `brightness(${b}) contrast(${c}) invert(${invert}) grayscale(${gray})`;
+  const f = `brightness(${$("#c-brightness").value}) contrast(${$("#c-contrast").value}) hue-rotate(${$("#c-hue").value}deg) saturate(${$("#c-saturate").value}) invert(${$("#c-invert").checked ? 1 : 0}) grayscale(${$("#c-grayscale").checked ? 1 : 0})`;
+  $("#lab-img").style.filter = f;
 }
-["c-brightness", "c-contrast", "c-invert", "c-grayscale"].forEach(id =>
-  $(`#${id}`).addEventListener("input", applyLiveFilter));
-
+["c-brightness", "c-contrast", "c-hue", "c-saturate", "c-invert", "c-grayscale"].forEach(id => $(`#${id}`).addEventListener("input", applyLiveFilter));
+$("#btn-reset-color").addEventListener("click", () => {
+  $("#c-brightness").value = 1; $("#c-contrast").value = 1; $("#c-hue").value = 0; $("#c-saturate").value = 1;
+  $("#c-invert").checked = false; $("#c-grayscale").checked = false; $("#c-channel").value = "";
+  applyLiveFilter();
+});
+function setColorPreviewSrc(relpath) { $("#color-preview").src = relpath ? fileUrl("files", relpath) : ""; }
 $("#btn-save-color").addEventListener("click", async () => {
   if (!requireChallenge()) return;
   const relpath = selectedStegoFile();
-  if (!relpath) { alert("Choisis un fichier."); return; }
-  const body = {
-    brightness: parseFloat($("#c-brightness").value),
-    contrast: parseFloat($("#c-contrast").value),
-    invert: $("#c-invert").checked,
-    grayscale: $("#c-grayscale").checked,
-    channel: $("#c-channel").value || null,
-    save_as: `color_${Date.now()}.png`,
-  };
-  const r = await API.post(`/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/colors`, body, { relpath });
+  if (!relpath) { showToast("Choisis un fichier.", 3000, "fail"); return; }
+  const r = await API.post(`${stegoBase()}/colors`, {
+    brightness: parseFloat($("#c-brightness").value), contrast: parseFloat($("#c-contrast").value),
+    invert: $("#c-invert").checked, grayscale: $("#c-grayscale").checked,
+    channel: $("#c-channel").value || null, save_as: `color_${Date.now()}.png`,
+  }, { relpath });
   await refreshChallenge();
-  alert("Sauvé : " + r.saved);
+  showToast(`Sauvé : <b>${escapeHtml(r.saved)}</b>`, 3500, "ok");
 });
+
+// ── extracteur de bits ──
+$("#bits-bits").innerHTML = [7, 6, 5, 4, 3, 2, 1, 0].map(b =>
+  `<label class="inline-check bit-${b}"><input type="checkbox" value="${b}" ${b === 0 ? "checked" : ""}>${b}</label>`).join("");
+const BITS_PRESETS = [
+  ["LSB RGB", "RGB", [0], "row", "msb"], ["LSB BGR", "BGR", [0], "row", "msb"], ["LSB R", "R", [0], "row", "msb"],
+  ["LSB G", "G", [0], "row", "msb"], ["LSB B", "B", [0], "row", "msb"], ["LSB RGBA", "RGBA", [0], "row", "msb"],
+  ["LSB RGB (LSB d'abord)", "RGB", [0], "row", "lsb"], ["LSB RGB colonnes", "RGB", [0], "col", "msb"],
+  ["2 bits RGB", "RGB", [1, 0], "row", "msb"], ["bit 1 RGB", "RGB", [1], "row", "msb"], ["MSB RGB", "RGB", [7], "row", "msb"],
+];
+$("#bits-presets").innerHTML = BITS_PRESETS.map((p, i) => `<button type="button" class="pwn-chip" data-i="${i}">${escapeHtml(p[0])}</button>`).join("");
+$$("#bits-presets button").forEach(b => b.addEventListener("click", () => {
+  const [, ch, bits, scan, order] = BITS_PRESETS[parseInt(b.dataset.i, 10)];
+  $("#bits-channels").value = ch; $("#bits-scan").value = scan; $("#bits-order").value = order;
+  $$("#bits-bits input").forEach(c => { c.checked = bits.includes(parseInt(c.value, 10)); });
+  runBitsExtract(b);
+}));
+$("#btn-bits-extract").addEventListener("click", (e) => runBitsExtract(e.currentTarget));
+async function runBitsExtract(btn) {
+  if (!requireChallenge()) return;
+  const relpath = selectedStegoFile();
+  if (!relpath) return;
+  const bits = $$("#bits-bits input").filter(c => c.checked).map(c => parseInt(c.value, 10));
+  const box = $("#bits-result");
+  box.innerHTML = `<span class="muted">⏳ extraction…</span>`;
+  const r = await API.post(`${stegoBase()}/extract-bits`, {
+    channels: $("#bits-channels").value || "RGB", bits: bits.length ? bits : [0],
+    scan: $("#bits-scan").value, bit_order: $("#bits-order").value,
+  }, { relpath });
+  box.className = "bits-result " + (r.flag ? "found" : r.type ? "typed" : "");
+  box.innerHTML = `
+    <div class="bits-summary">${r.flag ? `🏁 <b>Flag : <code>${escapeHtml(r.flag)}</code></b> · ` : ""}${r.type ? `📦 fichier <b>${escapeHtml(r.type)}</b> reconnu · ` : ""}
+      ${r.length} octets · ${Math.round(r.printable_ratio * 100)} % imprimables ·
+      <a href="${relToUrl(r.saved)}" target="_blank">${escapeHtml(r.saved)}</a></div>
+    <div class="muted">Début en texte :</div><pre class="output">${escapeHtml(r.text_head || "(rien de lisible au début)")}</pre>
+    <div class="muted">Début en hex :</div><pre class="output">${escapeHtml(r.hex_head)}</pre>`;
+  if (r.flag) showToast(`🏁 Flag dans les bits : <b>${escapeHtml(r.flag)}</b>`, 8000, "ok");
+  refreshChallenge().catch(() => {});
+}
+
+// ── analyses automatiques ──
+// id, titre, outil requis, pour quels types, appel, résumé du résultat
+const STEGO_AUTO = [
+  { id: "identify", title: "Identification (file, exiftool, binwalk, strings, QR)", types: ["image", "audio", "other"],
+    run: (p) => API.post(`${stegoBase()}/identify`, null, { relpath: p }),
+    summary: (r) => r.verdict || "",
+    after: (r) => { renderBinwalkSignatures(r.binwalk_signatures); return [r.png_dimension_fix?.fixed_png, r.png_dimension_fix?.revealed_crop].filter(Boolean); } },
+  { id: "zsteg", title: "zsteg (LSB automatique PNG/BMP)", tool: "zsteg", types: ["image"], when: (p) => /\.(png|bmp)$/i.test(p),
+    run: (p) => API.post(`${stegoBase()}/zsteg`, null, { relpath: p }),
+    summary: (r) => r.stdout ? `${r.stdout.trim().split("\n").length} ligne(s) -- les lignes « text: » sont les plus intéressantes` : "" },
+  { id: "steghide", title: "steghide (sans mot de passe)", tool: "steghide", types: ["image", "audio"], when: (p) => /\.(jpe?g|bmp|wav|au)$/i.test(p),
+    run: (p) => API.post(`${stegoBase()}/steghide-extract`, { passphrase: "" }, { relpath: p }),
+    summary: (r) => r.ok ? "Données extraites sans mot de passe !" : "Rien sans mot de passe -- essaie stegseek (dictionnaire) dans « Autres actions »" },
+  { id: "png-chunks", title: "Chunks PNG", types: ["image"], when: (p) => /\.png$/i.test(p),
+    run: (p) => API.post(`${stegoBase()}/png-chunks`, null, { relpath: p }), summary: (r) => r.verdict || "" },
+  { id: "jpeg-sof", title: "Dimensions JPEG (SOF)", types: ["image"], when: (p) => /\.jpe?g$/i.test(p),
+    run: (p) => API.post(`${stegoBase()}/jpeg-sof-info`, null, { relpath: p }), summary: (r) => r.verdict || "" },
+  { id: "lsb-quick", title: "LSB brut (aperçu)", types: ["image"],
+    run: (p) => API.post(`${stegoBase()}/lsb-quick`, null, { relpath: p }), summary: (r) => r.verdict || "" },
+  { id: "spectrogram", title: "Spectrogramme", tool: "ffmpeg", types: ["audio"],
+    run: (p) => API.post(`${stegoBase()}/spectrogram`, null, { relpath: p }),
+    summary: () => "Un message dessiné dans les fréquences se voit ici", after: (r) => [r.file].filter(Boolean) },
+  { id: "wav-lsb", title: "LSB audio", types: ["audio"], when: (p) => /\.wav$/i.test(p),
+    run: (p) => API.post(`${stegoBase()}/wav-lsb-extract`, null, { relpath: p }), summary: (r) => r.verdict || "" },
+  { id: "pdf", title: "Scan PDF", types: ["other"], when: (p) => /\.pdf$/i.test(p),
+    run: (p) => API.post(`${stegoBase()}/pdf-scan`, null, { relpath: p }), summary: (r) => r.verdict || "" },
+  { id: "whitespace", title: "Espaces / tabulations (snow)", types: ["other"], when: (p) => /\.(txt|md|html?|csv)$/i.test(p),
+    run: (p) => API.post(`${stegoBase()}/whitespace-decode`, null, { relpath: p }), summary: (r) => r.verdict || "" },
+];
+function autoCardHtml(a) {
+  return `<div class="auto-card" id="auto-${a.id}" data-state="wait">
+    <div class="auto-head"><span class="auto-badge">⏳</span><span class="auto-title">${escapeHtml(a.title)}</span>
+      <button type="button" class="btn-link auto-rerun" title="relancer">↻</button></div>
+    <div class="auto-summary muted">en cours…</div>
+    <details class="auto-details"><summary>détails</summary><pre class="output auto-out"></pre></details>
+    <div class="gallery auto-gallery"></div>
+  </div>`;
+}
+function setAutoCard(a, st) {
+  const card = $(`#auto-${a.id}`);
+  if (!card) return;
+  card.dataset.state = st.state;
+  const badge = { wait: "⏳", ok: "✓", flag: "🏁", none: "—", missing: "⚠", error: "✕" }[st.state] || "";
+  card.querySelector(".auto-badge").textContent = badge;
+  card.querySelector(".auto-summary").innerHTML = st.html || "";
+  card.querySelector(".auto-out").textContent = st.out || "";
+  card.querySelector(".auto-details").style.display = st.out ? "" : "none";
+  const gal = card.querySelector(".auto-gallery");
+  showGallery(gal, st.images || [], "img");
+}
+async function runAutoOne(a, path, key) {
+  if (a.tool && toolMissing(a.tool)) {
+    const st = { state: "missing", html: `outil <b>${escapeHtml(a.tool)}</b> non installé${toolHint(a.tool) ? ` -- <code>${escapeHtml(toolHint(a.tool))}</code>` : ""}` };
+    saveAuto(key, a.id, st); setAutoCard(a, st); return st;
+  }
+  setAutoCard(a, { state: "wait", html: "en cours…" });
+  let st;
+  try {
+    const r = await a.run(path);
+    const out = formatResult(r);
+    const images = a.after ? a.after(r) : [];
+    const missing = r && (r.tool_missing || (/outil absent/.test(r.error || "")));
+    const flag = (r && r.flag_candidates && r.flag_candidates[0]) || (out.match(FLAG_JS_RE) || [])[0];
+    if (missing) st = { state: "missing", html: `outil <b>${escapeHtml(r.tool_missing || a.tool || "?")}</b> non installé`, out };
+    else if (flag) st = { state: "flag", html: `🏁 <b><code>${escapeHtml(flag)}</code></b> -- ${escapeHtml(a.summary(r) || "")}`, out, images };
+    else {
+      const sum = a.summary(r) || "";
+      const empty = /rien d'évident|rien sans|pas de flag|que des chunks|rien d'anormal/i.test(sum) && !images.length;
+      st = { state: empty ? "none" : "ok", html: escapeHtml(sum), out, images };
+    }
+  } catch (e) {
+    const msg = e.message || String(e);
+    st = /outil absent|échec ffmpeg: $/.test(msg)
+      ? { state: "missing", html: `outil non installé (${escapeHtml(a.tool || "?")})` }
+      : { state: "error", html: escapeHtml(msg) };
+  }
+  saveAuto(key, a.id, st);
+  if (stegoKey(selectedStegoFile()) === key) setAutoCard(a, st);
+  return st;
+}
+function saveAuto(key, id, st) {
+  const c = stegoCache.get(key) || {};
+  c.auto = c.auto || {}; c.auto[id] = st;
+  stegoCache.set(key, c);
+}
+async function runStegoAuto(path, type, force) {
+  const grid = $("#stego-auto-grid");
+  if (!path || !state.chall) { grid.innerHTML = `<div class="muted">Choisis un fichier.</div>`; $("#stego-auto-summary").textContent = ""; return; }
+  const key = stegoKey(path);
+  if (force) stegoCache.delete(key);
+  const list = STEGO_AUTO.filter(a => a.types.includes(type) && (!a.when || a.when(path)));
+  grid.innerHTML = list.map(autoCardHtml).join("");
+  list.forEach(a => $(`#auto-${a.id} .auto-rerun`).addEventListener("click", () => runAutoOne(a, path, key).then(updateAutoSummary)));
+  const cached = stegoCache.get(key)?.auto || {};
+  await Promise.all(list.map(a => cached[a.id] ? (setAutoCard(a, cached[a.id]), cached[a.id]) : runAutoOne(a, path, key)));
+  updateAutoSummary();
+  if (type === "image") loadLab(path);
+}
+function updateAutoSummary() {
+  const cards = $$("#stego-auto-grid .auto-card");
+  const n = (s) => cards.filter(c => c.dataset.state === s).length;
+  const parts = [];
+  if (n("flag")) parts.push(`🏁 ${n("flag")} piste(s) de flag`);
+  if (n("ok")) parts.push(`${n("ok")} résultat(s)`);
+  if (n("none")) parts.push(`${n("none")} sans rien`);
+  if (n("missing")) parts.push(`${n("missing")} outil(s) manquant(s)`);
+  if (n("error")) parts.push(`${n("error")} erreur(s)`);
+  if (n("wait")) parts.push(`${n("wait")} en cours`);
+  $("#stego-auto-summary").textContent = parts.join(" · ");
+}
+$("#btn-stego-rerun").addEventListener("click", () => {
+  const path = selectedStegoFile();
+  if (path) runStegoAuto(path, currentStegoType(path), true);
+});
+function currentStegoType(path) {
+  if (stegoSniffedType) return stegoSniffedType;
+  if (STEGO_IMAGE_EXT.test(path)) return "image";
+  if (STEGO_AUDIO_EXT.test(path)) return "audio";
+  return "other";
+}
+$("#stego-result-close").addEventListener("click", () => { $("#stego-result").style.display = "none"; });
+// le résultat d'une action apparaît juste sous les boutons, et on le montre
+function revealStegoResult(title, ok) {
+  const box = $("#stego-result");
+  box.style.display = "";
+  $("#stego-result-title").innerHTML = `${ok === undefined ? "⏳" : ok ? "✓" : "✕"} ${escapeHtml(title)}`;
+  box.classList.remove("flash"); void box.offsetWidth; box.classList.add("flash");
+  box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
 
 // ── FORENSICS ────────────────────────────────────────────────────────
 $$("[data-forensics]").forEach(btn => btn.addEventListener("click", async () => {
@@ -2612,10 +2931,7 @@ $("#btn-pwn-export").addEventListener("click", async () => {
     max: parseInt($("#pwn-max").value, 10) || 100000,
   });
   showToast(`solve_prog.py écrit : <code>${escapeHtml(r.path)}</code><br><button type="button" class="toast-btn" id="toast-open-solve">Ouvrir dans l'éditeur</button>`, 9000, "ok");
-  $("#toast-open-solve")?.addEventListener("click", async () => {
-    const o = await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/open-editor`, null, { path: "solve_prog.py" });
-    if (!o.ok) showToast("Aucun éditeur détecté.", 4000, "fail");
-  });
+  $("#toast-open-solve")?.addEventListener("click", () => openInIde("solve_prog.py"));
 });
 $("#btn-pwn-transcript").addEventListener("click", async () => {
   if (!requireChallenge()) return;

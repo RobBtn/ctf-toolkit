@@ -369,6 +369,85 @@ from pwn import *  # dispo si besoin
 # à toi de jouer
 """
 
+_PROG_SOLVE = """#!/usr/bin/env python3
+from pwn import *
+
+HOST, PORT = 'HOST', 1337
+context.log_level = 'info'
+
+io = remote(HOST, PORT)
+while True:
+    try:
+        q = io.recvuntil(b'?', timeout=5).decode(errors='replace')   # adapte le délimiteur
+    except EOFError:
+        break
+    if not q:
+        break
+    print(q)
+    # à toi de jouer : calcule la réponse à partir de q
+    rep = ''
+    io.sendline(str(rep).encode())
+print(io.recvall(timeout=3).decode(errors='replace'))
+"""
+_SOLVE_TEMPLATES["prog"] = _PROG_SOLVE
+_SOLVE_TEMPLATES["misc"] = _PROG_SOLVE
+
+
+def render_solve(ctf: str, cat: str, chall: str, binline: str = "# exe = ELF('./files/CHALL')",
+                 libcline: str = "") -> str:
+    """solve.py prêt à l'emploi : en-tête (usage), chdir dans le dossier du
+    challenge (les chemins ./files/... marchent d'où qu'on le lance, F5 de
+    l'IDE compris), puis le modèle de la catégorie."""
+    tmpl = _SOLVE_TEMPLATES.get(cat, _DEFAULT_SOLVE)
+    try:
+        body = tmpl.format(binline=binline, libcline=libcline)
+    except (KeyError, IndexError):
+        body = tmpl
+    body = body.split("\n", 1)[1] if body.startswith("#!") else body
+    head = (
+        "#!/usr/bin/env python3\n"
+        f"# {ctf} / {cat} / {chall}\n"
+        + ("#   python solve.py            -> en local\n"
+           "#   python solve.py REMOTE     -> contre le serveur\n"
+           "#   python solve.py DEBUG      -> logs pwntools détaillés\n"
+           if cat not in ("forensics", "stegano", "rev", "osint") else
+           "#   python solve.py            (F5 dans VS Code)\n")
+        + "import os as _os\n"
+        "_os.chdir(_os.path.dirname(_os.path.abspath(__file__)))  # ./files, ./loot valables partout\n"
+    )
+    return head + body
+
+
+def find_main_binary(files_dir: Path) -> Path | None:
+    for f in sorted(files_dir.rglob("*")) if files_dir.exists() else []:
+        if f.is_file() and not f.name.lower().startswith(("libc", "ld-")):
+            try:
+                with f.open("rb") as fh:
+                    if fh.read(4) == b"\x7fELF":
+                        return f
+            except OSError:
+                pass
+    return None
+
+
+def ensure_solve(ctf: str, cat: str, chall: str) -> tuple[Path, bool]:
+    """Crée solve.py s'il manque. -> (chemin, créé ?)"""
+    d = challenge_dir(ctf, cat, chall)
+    solve_path = d / "solve.py"
+    if solve_path.exists():
+        return solve_path, False
+    files_dir = d / "files"
+    main_bin = find_main_binary(files_dir)
+    libc = next((f for f in files_dir.rglob("libc*") if f.is_file()), None) if files_dir.exists() else None
+    binline = f"exe = ELF('./files/{main_bin.relative_to(files_dir).as_posix()}')" if main_bin else "# exe = ELF('./files/CHALL')"
+    libcline = f"libc = ELF('./files/{libc.relative_to(files_dir).as_posix()}')" if libc else ""
+    solve_path.write_text(render_solve(ctf, cat, chall, binline, libcline), encoding="utf-8")
+    try:
+        solve_path.chmod(solve_path.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+    except OSError:
+        pass
+    return solve_path, True
+
 
 def create_challenge(ctf: str, cat: str, chall: str, saved_files: list[Path]) -> dict:
     """saved_files: fichiers déjà copiés par le routeur dans <dir>/files/."""
@@ -418,12 +497,7 @@ def create_challenge(ctf: str, cat: str, chall: str, saved_files: list[Path]) ->
         libc = next((f for f in all_files if f.name.lower().startswith("libc")), None)
         binline = f"exe = ELF('./files/{main_bin.relative_to(files_dir)}')" if main_bin else "# exe = ELF('./files/CHALL')"
         libcline = f"libc = ELF('./files/{libc.relative_to(files_dir)}')" if libc else ""
-        tmpl = _SOLVE_TEMPLATES.get(cat, _DEFAULT_SOLVE)
-        try:
-            content = tmpl.format(binline=binline, libcline=libcline)
-        except (KeyError, IndexError):
-            content = tmpl
-        solve_path.write_text(content)
+        solve_path.write_text(render_solve(ctf, cat, chall, binline, libcline), encoding="utf-8")
         solve_path.chmod(solve_path.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
 
     # recon.sh pour le web (identique à la fonction fish)

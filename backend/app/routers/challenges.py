@@ -10,8 +10,9 @@ from pydantic import BaseModel
 import subprocess
 
 from .. import challenges_core as core
+from .. import ide
 from .. import config as core_config
-from ..config import detect_editor, detect_terminal, kitty_remote_socket
+from ..config import detect_terminal, kitty_remote_socket
 from ..process_utils import launch_detached
 
 router = APIRouter(prefix="/api/ctfs", tags=["challenges"])
@@ -202,15 +203,32 @@ def open_terminal(ctf: str, cat: str, chall: str):
 
 
 @router.post("/{ctf}/{cat}/{chall}/open-editor")
-def open_editor(ctf: str, cat: str, chall: str, path: str = "solve.py"):
-    editor = detect_editor()
-    if not editor:
-        raise HTTPException(409, "aucun éditeur détecté (variable $EDITOR ?)")
+def open_editor(ctf: str, cat: str, chall: str, path: str = "solve.py",
+                host: str | None = None, port: int | None = None):
+    """Ouvre le dossier du challenge dans l'IDE, curseur sur le script.
+    Crée solve.py s'il manque, renseigne la cible (host/port) dans ses
+    marqueurs encore vierges, prépare .vscode (interpréteur = venv de
+    l'appli) sans rien écraser. Sans éditeur détecté : renvoie le chemin
+    et la commande pour le lancer à la main (ok=False)."""
     d = core.challenge_dir(ctf, cat, chall)
+    if not d.exists():
+        raise HTTPException(404, "challenge introuvable")
     target = (d / path).resolve()
-    if d.resolve() not in target.parents and target != d.resolve():
+    if d.resolve() not in target.parents:
         raise HTTPException(400, "chemin hors challenge")
-    if not target.exists():
+    created = False
+    if path == "solve.py":
+        target, created = core.ensure_solve(ctf, cat, chall)
+    elif not target.exists():
         target.touch()
-    ok = launch_detached([editor, str(target)], cwd=str(d))
-    return {"ok": ok, "editor": editor, "path": str(target)}
+    filled = ide.fill_placeholders(target, (host or "").strip() or None, port)
+    prepared = ide.prepare_project(d, target.name)
+    line = ide._cursor_line(target.read_text(encoding="utf-8", errors="replace"))
+    info = {"path": str(target), "dir": str(d), "created": created, "filled": filled,
+            "prepared": prepared, "run": ide.run_hint(d, target.name), "python": ide.venv_python()}
+    cmd = ide.editor_command(d, target, line)
+    if not cmd:
+        return {**info, "ok": False, "editor": None,
+                "error": "aucun éditeur trouvé (installe VS Code / VSCodium, ou définis CTFTK_EDITOR)"}
+    ok = launch_detached(cmd[0], cwd=str(d))
+    return {**info, "ok": ok, "editor": cmd[1], "line": line}

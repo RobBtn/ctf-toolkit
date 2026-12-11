@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from .. import challenges_core as core
-from .. import stego_tools
+from .. import stego_lab, stego_tools
 from ..config import find_rockyou
 from ..process_utils import run_cmd, tool_available
 
@@ -320,7 +320,8 @@ def steghide_extract(ctf: str, cat: str, chall: str, relpath: str, body: Steghid
     loot.mkdir(exist_ok=True)
     r = run_cmd(["steghide", "extract", "-sf", str(src), "-p", body.passphrase,
                  "-xf", str(loot / f"{src.stem}_hidden"), "-f"], timeout=30)
-    return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr}
+    return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr,
+            "error": r.error, "tool_missing": r.tool_missing}
 
 
 @router.post("/{ctf}/{cat}/{chall}/stegseek")
@@ -344,7 +345,8 @@ def zsteg(ctf: str, cat: str, chall: str, relpath: str, all_: bool = False):
         cmd.append("-a")
     cmd.append(str(src))
     r = run_cmd(cmd, timeout=60)
-    return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr}
+    return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr,
+            "error": r.error, "tool_missing": r.tool_missing}
 
 
 @router.post("/{ctf}/{cat}/{chall}/bitplanes")
@@ -426,7 +428,7 @@ def spectrogram(ctf: str, cat: str, chall: str, relpath: str):
     r = run_cmd(["ffmpeg", "-nostdin", "-y", "-i", str(src), "-lavfi",
                  "showspectrumpic=s=1600x800:legend=1", str(dest)], timeout=60)
     if not r.ok or not dest.exists():
-        raise HTTPException(400, f"échec ffmpeg: {r.stderr[:500]}")
+        raise HTTPException(400, f"échec ffmpeg: {r.error or r.stderr[:500]}")
     return {"file": f"scans/{dest.name}"}
 
 
@@ -713,3 +715,47 @@ def jpeg_sof_info(ctf: str, cat: str, chall: str, relpath: str):
         "trafiquage sur ce fichier."
     )
     return {"verdict": verdict, "suspicious": suspicious, **info}
+
+
+@router.post("/{ctf}/{cat}/{chall}/analyze-image")
+def analyze_image(ctf: str, cat: str, chall: str, relpath: str):
+    """Toutes les vues façon Aperisolve/Stegsolve d'un coup (canaux,
+    inversion, égalisation, palettes aléatoires, LSB, 32 plans de bits),
+    en cache tant que le fichier ne change pas."""
+    src = _resolve(ctf, cat, chall, relpath)
+    out_root = core.challenge_dir(ctf, cat, chall) / "scans" / "analysis"
+    try:
+        m = stego_lab.analyze_image(src, out_root)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"image illisible : {e}") from None
+    for g in m["groups"]:
+        for v in g["views"]:
+            v["path"] = "scans/analysis/" + v["file"]
+    return m
+
+
+class BitsBody(BaseModel):
+    channels: str = "RGB"
+    bits: list[int] = [0]
+    scan: str = "row"
+    bit_order: str = "msb"
+    max_bytes: int = 262_144
+
+
+@router.post("/{ctf}/{cat}/{chall}/extract-bits")
+def extract_bits(ctf: str, cat: str, chall: str, relpath: str, body: BitsBody):
+    """Extracteur de bits façon Stegsolve : canaux, bits, ordre de parcours
+    et ordre des bits au choix ; aperçu + fichier dans loot/."""
+    src = _resolve(ctf, cat, chall, relpath)
+    bits = sorted({b for b in body.bits if 0 <= b <= 7}, reverse=True) or [0]
+    try:
+        data = stego_lab.extract_bits(src, body.channels, bits, body.scan, body.bit_order,
+                                      max(1, min(body.max_bytes, 4_000_000)))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"extraction impossible : {e}") from None
+    info = stego_lab.describe_bytes(data)
+    name = f"bits_{Path(relpath).stem}_{body.channels}_b{''.join(map(str, bits))}_{body.scan}_{body.bit_order}.bin"
+    dest = core.challenge_dir(ctf, cat, chall) / "loot" / name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(data)
+    return {**info, "saved": f"loot/{name}", "bits": bits}

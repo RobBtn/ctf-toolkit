@@ -126,4 +126,5 @@ def volatility(ctf: str, cat: str, chall: str, relpath: str, plugin: str = "wind
     if not tool_available("vol"):
         raise HTTPException(409, "volatility3 (vol) non installé")
     r = run_cmd(["vol", "-f", str(src), plugin], timeout=180)
-    return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr}
+    return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr,
+            "error": r.error, "tool_missing": r.tool_missing}

@@ -98,12 +98,27 @@ Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
    téléchargements récents (ou dépose-en d'autres si besoin), donne un nom,
    et l'extraction + le recon de base tournent automatiquement : `file`,
    `exiftool`, `binwalk`, `strings`, QR, spectrogramme audio...
-2. **Stéganographie** : sélectionne un fichier, clique "Identifier" pour le
-   diagnostic complet, puis les actions dédiées (plans de bits LSB, split de
-   canaux, split stéréo audio + voie inversée, steghide/stegseek, zsteg...).
-   La palette couleurs permet de jouer avec luminosité/contraste/inversion/
-   niveaux de gris/canal en prévisualisation instantanée, puis de sauver le
-   résultat dans `loot/`.
+2. **Stéganographie** (façon Aperisolve) : choisis un fichier, tout se lance
+   seul.
+   - **Vues de l'image** : original, inversé, égalisé, niveaux de gris,
+     palettes aléatoires, LSB couleur, 2 bits faibles, XOR R⊕B, chaque canal
+     seul/inversé/égalisé et les 32 plans de bits (R/G/B/A × 8). Visionneuse
+     avec zoom 1×–8× sans flou, navigation ← →, valeurs du pixel survolé
+     (RGBA, hex, bits), réglages en direct et sauvegarde dans `loot/`.
+     Mis en cache dans `scans/analysis/` tant que le fichier ne change pas.
+   - **Extraire des bits cachés** (comme le Data Extract de Stegsolve) :
+     canaux et ordre (RGB, BGR, R…), bits lus, parcours ligne/colonne,
+     MSB/LSB d'abord ; préréglages en un clic. Le résultat est décodé (flag,
+     type de fichier reconnu, texte, hex) et enregistré dans `loot/`.
+   - **Analyses automatiques** : identification (file, exiftool, binwalk,
+     strings, QR), zsteg, steghide sans mot de passe, chunks PNG, JPEG SOF,
+     LSB, spectrogramme et LSB audio, PDF, espaces/tabulations. Chaque carte
+     montre son état : en cours, résultat, flag trouvé, rien, outil manquant
+     (avec la commande d'installation), erreur.
+   - **Atelier audio** : le résultat d'un filtre s'affiche juste sous la
+     forme d'onde d'origine ; les filtres s'enchaînent.
+   - Les autres actions (stegseek, binwalk -e, carving, diff…) affichent leur
+     résultat juste sous les boutons.
 3. **Forensics** : carving (foremost), stats pcap (tshark),
    extraction d'objets HTTP, volatility3.
 4. **Crypto** : décodages multiples (base64/hex/base32/rot13/césar/binaire),
@@ -174,6 +189,13 @@ Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
      boucle tourne dans le backend : tient les challenges chronométrés.
    - **Exporter en solve_prog.py** : script pwntools autonome qui rejoue les
      règles (à modifier librement) ; **Sauver le transcript** dans `loot/`.
+   - **Ouvrir solve.py** (Dashboard, Pwn, Reverse) : ouvre le *dossier* du
+     challenge dans l'IDE (VS Code/VSCodium/Cursor, Zed, PyCharm, Sublime,
+     Kate ; vim/nvim/nano dans un terminal), curseur sur solve.py. Le script
+     est créé s'il manque, l'hôte/port de l'onglet Pwn est écrit dans ses
+     marqueurs encore vierges, et `.vscode/` est préparé une seule fois :
+     interpréteur = venv de l'appli (pwntools & co), F5 = local / REMOTE /
+     DEBUG. `CTFTK_EDITOR=zed` (par ex.) force un éditeur.
    - Envoi manuel en texte, hex, base64 ou **expression**
      (`b"A"*72 + p64(0x401196)`, `cyclic(200)`).
    Dès que ça dépasse l'outil : **📝 solve.py** ouvre le script pwntools déjà

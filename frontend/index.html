@@ -6,8 +6,9 @@
 <title>CTF Toolkit</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/theme.css">
 </head>
 <body class="onboarding-active">
 
@@ -199,79 +200,84 @@
 </section>
 
 <section id="view-stego" class="view">
-  <div class="card">
-    <h2>Stegano</h2>
-
-    <div class="step-block">
-      <div class="step-flag"><span class="num">1</span><span class="txt">Choisis le fichier</span></div>
-      <select id="stego-file" style="width:100%"></select>
-      <div id="stego-image-preview" class="stego-image-preview" style="display:none">
-        <img id="stego-image-preview-img" alt="aperçu du fichier sélectionné">
-        <span class="muted" id="stego-image-preview-dims"></span>
-      </div>
+  <div class="card stego-top">
+    <div class="stego-file-row">
+      <span class="stego-file-label">Fichier</span>
+      <select id="stego-file"></select>
+      <span id="stego-file-type" class="stego-type-badge"></span>
+      <button type="button" id="btn-stego-rerun" title="Refait toutes les analyses automatiques de ce fichier">↻ Relancer l'analyse</button>
     </div>
+    <p class="muted" id="stego-filetype-note" style="margin:8px 0 0"></p>
+    <div id="stego-image-preview" style="display:none"><img id="stego-image-preview-img" alt=""><span id="stego-image-preview-dims"></span></div>
+  </div>
 
-    <div class="step-block">
-      <div class="step-flag"><span class="num">2</span><span class="txt">Lance ça en premier</span></div>
-      <div class="tile-grid cols-2">
-        <button data-stego="identify" class="tile primary big">
-          <span class="tile-title">Identifier</span>
-          <span class="tile-sub">file + exiftool + binwalk + strings + QR en un clic -- repère aussi tout seul les débuts de flag en clair</span>
-        </button>
-      </div>
+  <!-- ── Image : visionneuse + toutes les vues (façon Aperisolve) ── -->
+  <div class="card" data-group="image" style="display:none">
+    <div class="lab-head">
+      <h2>Vues de l'image</h2>
+      <span class="muted" id="lab-meta"></span>
     </div>
-
-    <div class="step-block">
-      <div class="step-flag"><span class="num">3</span><span class="txt">Selon ce que tu as trouvé</span></div>
-      <p class="muted" id="stego-filetype-note" style="margin:0 0 10px"></p>
-
-      <div data-group="general" class="tile-grid">
-        <button data-stego="binwalk-extract" class="tile">
-          <span class="tile-title">binwalk -e</span>
-          <span class="tile-sub">extraire les fichiers imbriqués repérés par Identifier</span>
-        </button>
-        <button data-stego="pdf-scan" class="tile">
-          <span class="tile-title">Scanner un PDF</span>
-          <span class="tile-sub">texte, métadonnées, images, objets/flux cachés, données après %%EOF</span>
-        </button>
-        <button data-stego="whitespace-decode" class="tile">
-          <span class="tile-title">Décoder espaces/tabs (snow)</span>
-          <span class="tile-sub">pour un fichier texte : message caché dans les espaces en fin de ligne</span>
-        </button>
+    <div class="stego-lab">
+      <div class="lab-viewer">
+        <div class="lab-toolbar">
+          <button type="button" id="lab-prev" title="vue précédente (←)">◀</button>
+          <span class="lab-view-name" id="lab-view-name">—</span>
+          <button type="button" id="lab-next" title="vue suivante (→)">▶</button>
+          <span class="lab-sep"></span>
+          <span class="lab-zoom" id="lab-zoom">
+            <button type="button" data-zoom="fit" class="on">Ajuster</button><button type="button" data-zoom="1">1×</button><button type="button" data-zoom="2">2×</button><button type="button" data-zoom="4">4×</button><button type="button" data-zoom="8">8×</button>
+          </span>
+          <span class="lab-sep"></span>
+          <a id="lab-open" target="_blank" title="ouvrir dans un onglet">↗</a>
+          <a id="lab-dl" download title="télécharger cette vue">⤓</a>
+        </div>
+        <div class="lab-stage" id="lab-stage"><img id="lab-img" alt="vue sélectionnée"><div class="lab-empty muted" id="lab-empty">Choisis une image : toutes les vues apparaissent à droite.</div></div>
+        <div class="lab-pixel" id="lab-pixel"><span class="muted">Survole l'image : position et valeurs du pixel (original).</span></div>
+        <details class="lab-filters">
+          <summary>Réglages en direct (luminosité, contraste, teinte…)</summary>
+          <div class="color-controls">
+            <label>Luminosité <input type="range" id="c-brightness" min="0" max="4" step="0.05" value="1"></label>
+            <label>Contraste <input type="range" id="c-contrast" min="0" max="6" step="0.05" value="1"></label>
+            <label>Teinte <input type="range" id="c-hue" min="0" max="360" step="1" value="0"></label>
+            <label>Saturation <input type="range" id="c-saturate" min="0" max="8" step="0.1" value="1"></label>
+            <label class="inline-check"><input type="checkbox" id="c-invert"> Inverser</label>
+            <label class="inline-check"><input type="checkbox" id="c-grayscale"> Niveaux de gris</label>
+            <label>Canal (pour la sauvegarde)
+              <select id="c-channel">
+                <option value="">(tous)</option><option value="R">Rouge</option><option value="G">Vert</option><option value="B">Bleu</option><option value="A">Alpha</option>
+              </select>
+            </label>
+            <div class="button-row">
+              <button type="button" id="btn-reset-color">Réinitialiser</button>
+              <button type="button" id="btn-save-color">Sauver l'original réglé dans loot/</button>
+            </div>
+          </div>
+          <img id="color-preview" src="" alt="" style="display:none">
+        </details>
       </div>
+      <div class="lab-thumbs" id="lab-thumbs"></div>
+    </div>
+  </div>
 
-      <div data-group="image" class="tile-grid" style="display:none">
-        <button data-stego="jpeg-sof-info" class="tile">
-          <span class="tile-title">Dimensions JPEG (SOF)</span>
-          <span class="tile-sub">détecte une hauteur trafiquée (équivalent JPEG du trafiquage PNG)</span>
-        </button>
-        <button data-stego="fix-png-dimensions" class="tile">
-          <span class="tile-title">Réparer dimensions PNG</span>
-          <span class="tile-sub">déjà relancé automatiquement par Identifier -- ce bouton sert à le refaire après coup</span>
-        </button>
-        <button data-stego="bitplanes" class="tile">
-          <span class="tile-title">Plans de bits LSB</span>
-          <span class="tile-sub">révèle un message caché dans les bits de poids faible d'une image</span>
-        </button>
-        <button data-stego="channels" class="tile">
-          <span class="tile-title">Split canaux</span>
-          <span class="tile-sub">isole R / G / B -- utile si un message n'apparaît que sur un seul canal</span>
-        </button>
-        <button data-stego="zsteg" class="tile">
-          <span class="tile-title">zsteg</span>
-          <span class="tile-sub">détecteur LSB automatique pour PNG/BMP</span>
-        </button>
-        <button data-stego="png-chunks" class="tile">
-          <span class="tile-title">Chunks PNG</span>
-          <span class="tile-sub">liste tous les chunks, même non standards -- un flag s'y cache parfois tel quel</span>
-        </button>
-        <button data-stego="lsb-quick" class="tile">
-          <span class="tile-title">LSB rapide</span>
-          <span class="tile-sub">aperçu brut des bits de poids faible, sans réglage</span>
-        </button>
-      </div>
+  <!-- ── Image : extracteur de bits ── -->
+  <div class="card" data-group="image" style="display:none">
+    <h2>Extraire des bits cachés</h2>
+    <p class="muted">Comme le « Data Extract » de Stegsolve : choisis les canaux, les bits et l'ordre, le résultat est décodé et enregistré dans <code>loot/</code>. Un clic sur un préréglage lance l'extraction.</p>
+    <div class="bits-presets" id="bits-presets"></div>
+    <div class="bits-form">
+      <label>Canaux, dans l'ordre <input type="text" id="bits-channels" value="RGB" maxlength="4" spellcheck="false"></label>
+      <div class="bits-bitbox"><span class="muted">Bits lus</span><div id="bits-bits"></div></div>
+      <label>Parcours <select id="bits-scan"><option value="row">ligne par ligne</option><option value="col">colonne par colonne</option></select></label>
+      <label>Ordre des bits <select id="bits-order"><option value="msb">MSB d'abord</option><option value="lsb">LSB d'abord</option></select></label>
+      <button type="button" id="btn-bits-extract" class="primary">Extraire</button>
+    </div>
+    <div id="bits-result" class="bits-result"></div>
+  </div>
 
-      <div data-group="audio" style="display:none">
+  <!-- ── Audio : atelier ── -->
+  <div class="card" data-group="audio" style="display:none">
+    <h2>Atelier audio</h2>
+
         <div class="audio-workbench">
           <div class="audio-wave-panel">
             <div class="audio-wave-toolbar">
@@ -281,6 +287,16 @@
             </div>
             <canvas id="audio-wave-canvas" class="audio-wave-canvas" height="120"></canvas>
             <audio id="audio-wave-audio" preload="metadata"></audio>
+          </div>
+
+          <div class="audio-wave-panel" id="audio-result-panel">
+            <div class="audio-wave-toolbar">
+              <button type="button" id="audio-result-play-toggle" class="audio-play-btn" title="Lecture / pause">▶</button>
+              <div class="audio-wave-time"><span id="audio-result-cur">0:00</span> / <span id="audio-result-dur">0:00</span></div>
+              <span class="audio-wave-label" id="audio-result-label">Résultat : clique un filtre ci-dessous, il s'affiche ici</span>
+            </div>
+            <canvas id="audio-result-canvas" class="audio-wave-canvas" height="120"></canvas>
+            <audio id="audio-result-audio" preload="metadata"></audio>
           </div>
 
           <div class="audio-presets">
@@ -351,18 +367,68 @@
             <pre id="audio-reshape-output" class="output"></pre>
           </div>
 
-          <div class="audio-wave-panel" id="audio-result-panel" style="display:none">
-            <div class="audio-wave-toolbar">
-              <button type="button" id="audio-result-play-toggle" class="audio-play-btn" title="Lecture / pause">▶</button>
-              <div class="audio-wave-time"><span id="audio-result-cur">0:00</span> / <span id="audio-result-dur">0:00</span></div>
-              <span class="audio-wave-label" id="audio-result-label">Résultat</span>
-            </div>
-            <canvas id="audio-result-canvas" class="audio-wave-canvas" height="120"></canvas>
-            <audio id="audio-result-audio" preload="metadata"></audio>
-          </div>
         </div>
+  </div>
 
-        <div class="tile-grid" style="margin-top:18px">
+  <!-- ── Analyses lancées automatiquement à la sélection du fichier ── -->
+  <div class="card">
+    <div class="lab-head">
+      <h2>Analyses automatiques</h2>
+      <span class="muted" id="stego-auto-summary"></span>
+    </div>
+    <p class="muted" style="margin-top:0">Lancées toutes seules dès qu'un fichier est choisi, chacune avec son état. Une analyse qui trouve un début de flag passe en vert.</p>
+    <div class="auto-grid" id="stego-auto-grid"></div>
+  </div>
+
+  <!-- ── Actions à la demande ── -->
+  <div class="card">
+    <h2>Autres actions</h2>
+    <p class="muted" style="margin-top:0">Le résultat s'affiche juste en dessous des boutons.</p>
+<div data-group="general" class="tile-grid">
+        <button data-stego="binwalk-extract" class="tile">
+          <span class="tile-title">binwalk -e</span>
+          <span class="tile-sub">extraire les fichiers imbriqués repérés par Identifier</span>
+        </button>
+        <button data-stego="pdf-scan" class="tile">
+          <span class="tile-title">Scanner un PDF</span>
+          <span class="tile-sub">texte, métadonnées, images, objets/flux cachés, données après %%EOF</span>
+        </button>
+        <button data-stego="whitespace-decode" class="tile">
+          <span class="tile-title">Décoder espaces/tabs (snow)</span>
+          <span class="tile-sub">pour un fichier texte : message caché dans les espaces en fin de ligne</span>
+        </button>
+      </div>
+<div data-group="image" class="tile-grid" style="display:none">
+        <button data-stego="jpeg-sof-info" class="tile">
+          <span class="tile-title">Dimensions JPEG (SOF)</span>
+          <span class="tile-sub">détecte une hauteur trafiquée (équivalent JPEG du trafiquage PNG)</span>
+        </button>
+        <button data-stego="fix-png-dimensions" class="tile">
+          <span class="tile-title">Réparer dimensions PNG</span>
+          <span class="tile-sub">déjà relancé automatiquement par Identifier -- ce bouton sert à le refaire après coup</span>
+        </button>
+        <button data-stego="bitplanes" class="tile">
+          <span class="tile-title">Plans de bits LSB</span>
+          <span class="tile-sub">révèle un message caché dans les bits de poids faible d'une image</span>
+        </button>
+        <button data-stego="channels" class="tile">
+          <span class="tile-title">Split canaux</span>
+          <span class="tile-sub">isole R / G / B -- utile si un message n'apparaît que sur un seul canal</span>
+        </button>
+        <button data-stego="zsteg" class="tile">
+          <span class="tile-title">zsteg</span>
+          <span class="tile-sub">détecteur LSB automatique pour PNG/BMP</span>
+        </button>
+        <button data-stego="png-chunks" class="tile">
+          <span class="tile-title">Chunks PNG</span>
+          <span class="tile-sub">liste tous les chunks, même non standards -- un flag s'y cache parfois tel quel</span>
+        </button>
+        <button data-stego="lsb-quick" class="tile">
+          <span class="tile-title">LSB rapide</span>
+          <span class="tile-sub">aperçu brut des bits de poids faible, sans réglage</span>
+        </button>
+      </div>
+        <div data-group="audio" class="tile-grid" style="display:none">
           <button data-stego="audio-channels" class="tile">
             <span class="tile-title">Split stéréo audio</span>
             <span class="tile-sub">sépare et inverse les voies gauche/droite d'un WAV</span>
@@ -377,20 +443,17 @@
           </button>
         </div>
       </div>
-    </div>
-
-    <div class="step-block">
-      <div class="step-flag"><span class="num">4</span><span class="txt">Si le fichier semble "trop lourd" ou protégé par mot de passe</span></div>
       <div class="button-row">
         <input type="text" id="steghide-pass" placeholder="passphrase steghide (vide = essai sans)">
         <button data-stego="steghide-extract">steghide extract</button>
         <button data-stego="stegseek">stegseek (bruteforce rockyou)</button>
         <button id="btn-crack-archive">Cracker une archive (zip/rar/7z)</button>
       </div>
+    <div id="stego-result" class="stego-result" style="display:none">
+      <div class="stego-result-head"><span id="stego-result-title"></span><button type="button" class="btn-link" id="stego-result-close">fermer</button></div>
+      <pre id="stego-output" class="output"></pre>
+      <div id="stego-gallery" class="gallery"></div>
     </div>
-
-    <pre id="stego-output" class="output"></pre>
-    <div id="stego-gallery" class="gallery"></div>
   </div>
 
   <div class="card">
@@ -426,31 +489,6 @@
     </div>
     <pre id="diff-output" class="output"></pre>
     <div id="diff-gallery" class="gallery"></div>
-  </div>
-
-  <div class="card" data-group="image" style="display:none">
-    <h2>Palette couleurs (prévisu instantanée, sauvegarde via Pillow)</h2>
-    <div class="color-lab">
-      <div>
-        <img id="color-preview" src="" alt="aperçu" />
-      </div>
-      <div class="color-controls">
-        <label>Luminosité <input type="range" id="c-brightness" min="0" max="3" step="0.05" value="1"></label>
-        <label>Contraste <input type="range" id="c-contrast" min="0" max="3" step="0.05" value="1"></label>
-        <label><input type="checkbox" id="c-invert"> Inverser</label>
-        <label><input type="checkbox" id="c-grayscale"> Niveaux de gris</label>
-        <label>Canal
-          <select id="c-channel">
-            <option value="">(tous)</option>
-            <option value="R">Rouge</option>
-            <option value="G">Vert</option>
-            <option value="B">Bleu</option>
-            <option value="A">Alpha</option>
-          </select>
-        </label>
-        <button id="btn-save-color">Sauver dans loot/</button>
-      </div>
-    </div>
   </div>
 </section>
 
@@ -1316,5 +1354,6 @@ POST|http://cible/generate.php|text=hello"></textarea>
 
 <script src="js/api.js"></script>
 <script src="js/app.js"></script>
+<script src="js/ui-polish.js"></script>
 </body>
 </html>
