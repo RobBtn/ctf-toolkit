@@ -133,9 +133,9 @@ def detect_image_viewer() -> str | None:
 
 # Catalogue des outils externes : voir tool_catalog.py (nom -> paquet selon
 # la distribution). EXTERNAL_TOOLS reste exposé pour compatibilité.
-from .tool_catalog import TOOLS as _TOOLS, extend_path as _extend_path  # noqa: E402
+from .tool_catalog import TOOLS as _TOOLS, _first, extend_path as _extend_path  # noqa: E402
 
 _extend_path()
 EXTERNAL_TOOLS: dict[str, str] = {
-    t["bins"][0]: (t.get("pacman") or t.get("aur") or t.get("apt") or "") for t in _TOOLS
+    t["bins"][0]: (_first(t.get("pacman")) or _first(t.get("aur")) or _first(t.get("apt")) or "") for t in _TOOLS
 }

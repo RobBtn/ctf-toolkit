@@ -589,15 +589,16 @@ async function loadToolsStatus() {
   const groups = {};
   for (const t of s.tools) (groups[t.group] ||= []).push(t);
   el.innerHTML = Object.entries(groups).map(([g, ts]) => {
-    const ok = ts.filter(t => t.ok).length;
+    const req = ts.filter(t => !t.optional);
+    const ok = req.filter(t => t.ok).length;
     return `<div class="tools-group">
-      <div class="tools-group-title">${escapeHtml(g)} <span class="muted">${ok}/${ts.length}</span></div>
+      <div class="tools-group-title">${escapeHtml(g)} <span class="muted">${ok}/${req.length}</span></div>
       <div class="tools-grid">${ts.map(t =>
-        `<div class="tool-chip ${t.ok ? "ok" : "missing"}" title="${t.ok ? "installé" : "manquant -- " + escapeHtml(t.install)}">${escapeHtml(t.name)}</div>`
+        `<div class="tool-chip ${t.ok ? "ok" : "missing"}${!t.ok && t.optional ? " optional" : ""}" title="${t.ok ? "installé" : (t.optional ? "optionnel (setup.sh --full) -- " : "manquant -- ") + escapeHtml(t.install)}">${escapeHtml(t.name)}</div>`
       ).join("")}</div></div>`;
   }).join("");
-  const total = s.tools.length, missing = s.missing_count;
-  const distroName = { arch: "Arch / CachyOS", debian: "Debian / Ubuntu", other: "distribution non reconnue" }[s.distro] || s.distro;
+  const total = s.tools.filter(t => !t.optional).length, missing = s.missing_count;
+  const distroName = { arch: "Arch / CachyOS", debian: "Debian / Ubuntu / Kali", windows: "Windows -- lance le toolkit dans WSL", macos: "macOS -- non pris en charge, utilise une VM Linux", other: "distribution non reconnue" }[s.distro] || s.distro;
   $("#tools-summary").textContent = `${total - missing}/${total} installés · ${distroName}`;
   $("#btn-tools-install").style.display = missing ? "" : "none";
   $("#tools-refreshed").textContent = "vérifié à " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -605,7 +606,7 @@ async function loadToolsStatus() {
   if (missing) {
     const lines = [];
     if (s.bulk_install) lines.push("# paquets des dépôts, en une commande :", s.bulk_install, "");
-    const extras = s.tools.filter(t => !t.ok && t.install && !s.bulk_install.includes(t.install.split(" ").pop()));
+    const extras = s.tools.filter(t => !t.ok && !t.optional && t.install && !s.bulk_install.includes(t.install.split(" ").pop()));
     if (extras.length) { lines.push("# le reste :"); for (const t of extras) lines.push(`${t.name.padEnd(13)} ${t.install}`); }
     lines.push("", `# ou tout d'un coup : bash ${s.setup_script}`);
     cmdBox.textContent = lines.join("\n");
