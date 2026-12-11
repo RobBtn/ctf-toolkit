@@ -1,0 +1,3 @@
+# Scripts lancés sous Linux/WSL : toujours en LF, même depuis un clone Windows
+*.sh text eol=lf
+*.fish text eol=lf

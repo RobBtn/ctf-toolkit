@@ -398,6 +398,59 @@ button.tile.big .tile-title { font-size: 19px; font-weight: 800; }
 .pwn-terminal .status-line { color: var(--muted); }
 .pwn-send-row { display: flex; gap: 10px; }
 .pwn-send-row input { flex: 1; }
+/* Pwn / Prog : terminal à gauche, calcul + réponse auto à droite */
+.pwn-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(340px, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 1100px) { .pwn-layout { grid-template-columns: 1fr; } }
+.pwn-layout .card { margin-bottom: 0; }
+.pwn-main .pwn-terminal { height: min(62vh, 620px); }
+.pwn-connect-row input[type=text] { flex: 1 1 160px; }
+.pwn-connect-row input[type=number] { width: 110px; flex: 0 0 auto; }
+.pwn-hint { font-size: 12.5px; margin: 8px 0 10px; }
+.pwn-terminal .recv { color: #b8c4ff; min-height: 1.5em; }
+.pwn-terminal .recv::selection, .pwn-terminal .recv *::selection { background: var(--accent-2); color: var(--ink); }
+.inline-check { display: inline-flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap; }
+.inline-check input { display: inline-block; width: auto; margin: 0; }
+.pwn-sel-pop {
+  position: fixed; z-index: 2500; max-width: 320px; text-align: left;
+  background: var(--accent-2); color: var(--ink); border: 2px solid var(--ink);
+  box-shadow: 4px 4px 0 0 var(--accent); font-weight: 600; padding: 8px 12px;
+}
+.pwn-sel-pop .muted { color: #3a3a46; font-family: var(--font-mono); font-weight: 500; }
+.pwn-vars { display: flex; flex-direction: column; gap: 8px; }
+.pwn-vars-empty { font-size: 12.5px; padding: 10px; border: 2px dashed var(--border); border-radius: var(--radius-sm); }
+.pwn-var { display: grid; grid-template-columns: 52px minmax(0, 1fr) minmax(70px, 0.6fr) 24px; gap: 6px; align-items: center; }
+.pwn-var input { font-family: var(--font-mono); font-size: 12px; padding: 6px 8px; min-width: 0; }
+.pwn-var .pv-name { text-align: center; font-weight: 700; color: var(--accent-2); }
+.pwn-var .pv-val { font-family: var(--font-mono); font-size: 12px; color: var(--ok); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pwn-var .pv-val.bad { color: var(--accent); }
+#pwn-formula { width: 100%; font-family: var(--font-mono); font-size: 15px; }
+.pwn-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; }
+.pwn-chip { font-family: var(--font-mono); font-size: 11.5px; padding: 3px 8px; }
+.pwn-preview {
+  font-family: var(--font-mono); padding: 10px 12px; margin: 6px 0 10px; min-height: 42px;
+  border: 2px solid var(--border); border-radius: var(--radius-sm); background: #050507; word-break: break-all;
+}
+.pwn-preview.ok { border-color: var(--ok); }
+.pwn-preview.err { border-color: var(--accent); }
+.pwn-preview .pp-result { color: var(--ok); font-weight: 700; font-size: 15px; }
+.pwn-preview .pp-label { color: var(--muted); }
+.pwn-preview .pp-err { color: var(--accent); font-size: 12.5px; }
+.pwn-auto-opts { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 10px; }
+.pwn-auto-opts label { margin: 4px 0; }
+.pwn-auto-opts input { font-family: var(--font-mono); font-size: 12px; }
+.pwn-auto-btn { width: 100%; padding: 12px; font-size: 15px; margin-top: 6px; }
+.pwn-auto-btn.running { background: var(--accent); color: var(--ink); border-color: var(--ink); }
+.pwn-auto-status { margin-top: 10px; font-size: 13px; min-height: 0; }
+.pwn-auto-status:empty { display: none; }
+.pwn-auto-status.running, .pwn-auto-status.stopped, .pwn-auto-status.found {
+  padding: 10px 12px; border: 2px solid var(--border); border-radius: var(--radius-sm); word-break: break-all;
+}
+.pwn-auto-status.running { border-color: var(--accent-2); }
+.pwn-auto-status.found { border-color: var(--ok); background: rgba(61,220,132,.08); }
+.pwn-flag { font-family: var(--font-mono); font-size: 16px; color: var(--ok); margin: 8px 0; font-weight: 700; }
+.pwn-free-regex { margin-top: 18px; }
+.pwn-free-regex summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+
 
 .cyberchef { width: 100%; height: 600px; border: 2px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
 

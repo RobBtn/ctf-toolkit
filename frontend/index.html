@@ -114,6 +114,7 @@
 </div>
 
 <div id="toast-container"></div>
+<button type="button" id="pwn-sel-pop" class="pwn-sel-pop" style="display:none"></button>
 
 <header class="topbar">
   <div class="brand">CTF Toolkit</div>
@@ -1048,60 +1049,64 @@ POST|http://cible/generate.php|text=hello"></textarea>
 </section>
 
 <section id="view-pwn" class="view">
-  <div class="card">
-    <h2>Pwn / Prog — connexion socket</h2>
-
-    <div class="step-block">
-      <div class="step-flag"><span class="num">1</span><span class="txt">Connecte-toi au service du challenge</span></div>
-      <div class="button-row">
+  <div class="pwn-layout">
+    <div class="card pwn-main">
+      <h2>Pwn / Prog — connexion au service</h2>
+      <div class="button-row pwn-connect-row">
         <input type="text" id="pwn-host" placeholder="host" value="127.0.0.1">
         <input type="number" id="pwn-port" placeholder="port" value="1337">
+        <button type="button" id="btn-pwn-connect" class="primary">Connecter</button>
+        <button type="button" id="btn-pwn-close">Fermer</button>
+        <button type="button" id="btn-pwn-clear" class="btn-link" title="Vide l'affichage (pas la connexion)">effacer l'écran</button>
         <span id="pwn-status" class="status">déconnecté</span>
       </div>
-      <div class="tile-grid cols-2">
-        <button id="btn-pwn-connect" class="tile primary">
-          <span class="tile-title">Connecter</span>
-          <span class="tile-sub">ce qui revient s'affiche dans le terminal ci-dessous, en direct</span>
-        </button>
-        <button id="btn-pwn-close" class="tile">
-          <span class="tile-title">Fermer</span>
-          <span class="tile-sub">coupe la connexion en cours</span>
-        </button>
+      <div class="pwn-terminal" id="pwn-terminal" aria-live="polite"></div>
+      <p class="muted pwn-hint">Sélectionne à la souris un nombre ou un mot dans ce que le serveur envoie : un bouton propose d'en faire une <b>variable</b> (a, b, c…), la regex est générée toute seule.</p>
+      <div class="pwn-send-row">
+        <select id="pwn-encoding"><option value="utf8">texte</option><option value="hex">hex</option><option value="base64">base64</option></select>
+        <input type="text" id="pwn-send-data" placeholder="données à envoyer (Entrée)">
+        <label class="inline-check"><input type="checkbox" id="pwn-newline" checked> + \n</label>
+        <button type="button" id="btn-pwn-send">Envoyer</button>
       </div>
     </div>
 
-    <div class="step-block">
-      <div class="step-flag"><span class="num">2</span><span class="txt">Dialogue avec le service</span></div>
-      <div class="pwn-io">
-        <div class="pwn-terminal" id="pwn-terminal"></div>
-        <div class="pwn-send-row">
-          <select id="pwn-encoding"><option value="utf8">texte</option><option value="hex">hex</option><option value="base64">base64</option></select>
-          <input type="text" id="pwn-send-data" placeholder="données à envoyer">
-          <label><input type="checkbox" id="pwn-newline" checked> + \n</label>
-          <button id="btn-pwn-send">Envoyer</button>
+    <div class="card pwn-side">
+      <h2>Calcul &amp; réponse</h2>
+      <h3>Variables <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">(valeur = dernière correspondance depuis ta dernière réponse)</span></h3>
+      <div id="pwn-vars" class="pwn-vars"></div>
+      <button type="button" id="btn-pwn-add-var" class="btn-link">+ ajouter une variable avec une regex écrite à la main</button>
+
+      <h3>Formule</h3>
+      <input type="text" id="pwn-formula" placeholder="ex : a*b   sqrt(a)   hex(a+b)   (a+b)%c" autocomplete="off" spellcheck="false">
+      <div class="pwn-chips" id="pwn-chips"></div>
+      <div class="pwn-preview" id="pwn-preview"><span class="muted">Le résultat s'affiche ici en direct.</span></div>
+      <button type="button" id="btn-pwn-send-result" class="primary">Envoyer le résultat</button>
+
+      <h3>Réponse automatique</h3>
+      <p class="muted" style="margin-top:0">Pour les « réponds à 100 calculs en 30 s » : à chaque nouvelle question, les variables sont relues, la formule recalculée et la réponse renvoyée, jusqu'au flag.</p>
+      <div class="pwn-auto-opts">
+        <label>S'arrêter dès que ça apparaît (regex du flag)
+          <input type="text" id="pwn-stop" value="[A-Za-z0-9_]{2,}\{[^}\n]+\}" spellcheck="false"></label>
+        <label>Tours max <input type="number" id="pwn-max" value="1000" min="1"></label>
+      </div>
+      <button type="button" id="btn-pwn-auto" class="primary pwn-auto-btn">▶ Répondre automatiquement</button>
+      <div id="pwn-auto-status" class="pwn-auto-status"></div>
+
+      <details class="pwn-free-regex">
+        <summary>Extraire avec une regex libre</summary>
+        <div class="button-row">
+          <input type="text" id="pwn-regex" placeholder="regex (ex: flag\{[^}]+\})" style="flex:1">
+          <button type="button" id="btn-pwn-extract">Extraire</button>
         </div>
-      </div>
+        <pre id="pwn-extract-output" class="output"></pre>
+      </details>
     </div>
+  </div>
 
-    <div class="step-block">
-      <div class="step-flag"><span class="num">3</span><span class="txt">Isoler un élément précis de la réponse (ex: un flag, un nombre)</span></div>
-      <div class="button-row">
-        <input type="text" id="pwn-regex" placeholder="regex (ex: flag\\{[^}]+\\})">
-      </div>
-      <div class="tile-grid cols-2">
-        <button id="btn-pwn-extract" class="tile">
-          <span class="tile-title">Extraire</span>
-          <span class="tile-sub">applique la regex sur la dernière réponse reçue</span>
-        </button>
-      </div>
-      <pre id="pwn-extract-output" class="output"></pre>
-    </div>
-
-    <div class="handoff-row">
-      <span class="muted">Besoin de plus (pwntools avancé, exploit à la main) ?</span>
-      <button type="button" class="btn-open-editor" title="Ouvre solve.py du challenge actif dans ton éditeur">📝 Ouvrir solve.py</button>
-      <button type="button" class="btn-open-terminal" title="Ouvre un terminal dans le dossier du challenge actif">⌨ Terminal ici</button>
-    </div>
+  <div class="handoff-row">
+    <span class="muted">Besoin de plus (pwntools avancé, exploit à la main) ?</span>
+    <button type="button" class="btn-open-editor" title="Ouvre solve.py du challenge actif dans ton éditeur">📝 Ouvrir solve.py</button>
+    <button type="button" class="btn-open-terminal" title="Ouvre un terminal dans le dossier du challenge actif">⌨ Terminal ici</button>
   </div>
 </section>
 

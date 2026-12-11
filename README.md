@@ -146,11 +146,22 @@ Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
    - **JWT** : décodage, forge `alg=none`, cassage de secret HS256 par
      dictionnaire (rockyou).
 6. **Pwn / Prog** : indique l'host:port du challenge, connecte-toi depuis le
-   navigateur (WebSocket ↔ socket TCP brut), lis/filtre ce qui revient
-   (extraction par regex), renvoie des octets (texte/hex/base64). Dès que
-   ça dépasse l'outil : **📝 solve.py** ouvre le script pwntools déjà pointé
-   sur le binaire du challenge dans ton éditeur, **⌨ terminal** ouvre un
-   terminal dans le dossier du challenge.
+   navigateur (WebSocket ↔ socket TCP brut), renvoie des octets
+   (texte/hex/base64).
+   - **Sélectionne à la souris** un nombre (ou un mot) dans ce que le serveur
+     envoie : il devient une variable (`a`, `b`…) avec sa regex générée
+     toute seule (le contexte autour est gardé, les autres nombres sont
+     généralisés), modifiable à la main.
+   - **Formule** : `a*b`, `sqrt(a)`, `isqrt(a)`, `hex(a+b)`, `(a+b)%c`,
+     `pow(a,b,m)`, `rev(s)`, `b64(s)`… calculée côté serveur en entiers
+     Python (exacts même au-delà de 2^53), avec aperçu en direct.
+   - **Répondre automatiquement** : à chaque nouvelle question, variables
+     relues, formule recalculée, réponse renvoyée, jusqu'au flag (regex
+     d'arrêt), à la fermeture du socket ou au nombre maximal de tours. La
+     boucle tourne dans le backend : tient les challenges chronométrés.
+   Dès que ça dépasse l'outil : **📝 solve.py** ouvre le script pwntools déjà
+   pointé sur le binaire du challenge dans ton éditeur, **⌨ terminal** ouvre
+   un terminal dans le dossier du challenge.
 7. **Reverse** : checksec, strings, désassemblage (objdump), liste des
    fonctions, ROPgadget, one_gadget, motif cyclique (offset de débordement,
    en Python pur, pas besoin de pwntools côté serveur).

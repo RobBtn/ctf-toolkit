@@ -154,6 +154,7 @@ function renderChallenge(detail) {
   const summary = $("#challenge-summary");
   const flagBox = $("#flag-box");
   renderActiveBadge();
+  if (typeof pwnLoad === "function") pwnLoad();
   $("#dash-handoff").style.display = detail ? "" : "none";
   if (!detail) {
     summary.textContent = "Aucun challenge actif : clique « Changer » en haut à droite.";
@@ -2087,64 +2088,395 @@ $("#btn-catcher-stop").addEventListener("click", async () => {
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
-// ── PWN ──────────────────────────────────────────────────────────────
+// ── PWN / PROG ───────────────────────────────────────────────────────
+// Terminal ligne par ligne (une ligne reçue = un élément, pour pouvoir y
+// sélectionner un nombre à la souris), variables extraites par regex
+// (générées depuis la sélection), formule calculée côté serveur (entiers
+// exacts, cf. calc.py) et réponse automatique pilotée côté serveur.
+const pwn = {
+  vars: [],            // [{ name, regex }]
+  sinceSend: "",       // reçu depuis la dernière réponse envoyée
+  lastBlock: "",       // bloc précédent (si rien de neuf depuis l'envoi)
+  curLine: null,       // ligne reçue en cours (pas encore terminée par \n)
+  auto: false,
+  previewTimer: null,
+  lastResult: null,
+};
+const PWN_VAR_NAMES = "abcdefghijklmnopqrstuvwxyz".split("");
+
+function pwnScrollIfNeeded(term, wasAtBottom) {
+  if (wasAtBottom) term.scrollTop = term.scrollHeight;
+  while (term.childElementCount > 3000) term.firstElementChild.remove();
+}
 function pwnLog(cls, text) {
   const term = $("#pwn-terminal");
+  const atBottom = term.scrollHeight - term.scrollTop - term.clientHeight < 40;
+  pwn.curLine = null;
   const line = document.createElement("div");
   line.className = cls;
   line.textContent = text;
   term.appendChild(line);
-  term.scrollTop = term.scrollHeight;
+  pwnScrollIfNeeded(term, atBottom);
+}
+function pwnAppendRecv(text) {
+  const term = $("#pwn-terminal");
+  const atBottom = term.scrollHeight - term.scrollTop - term.clientHeight < 40;
+  const parts = text.replace(/\r/g, "").split("\n");
+  parts.forEach((part, idx) => {
+    if (!pwn.curLine) {
+      pwn.curLine = document.createElement("div");
+      pwn.curLine.className = "recv";
+      term.appendChild(pwn.curLine);
+    }
+    pwn.curLine.textContent += part;
+    if (idx < parts.length - 1) pwn.curLine = null;
+  });
+  pwnScrollIfNeeded(term, atBottom);
 }
 function setPwnStatus(cls, text) {
   const el = $("#pwn-status");
   el.className = "status " + cls;
   el.textContent = text;
 }
+function pwnSource() { return pwn.sinceSend.trim() ? pwn.sinceSend : pwn.lastBlock; }
+function pwnConnected() { return state.pwnWs && state.pwnWs.readyState === WebSocket.OPEN && state.pwnConnected; }
+function pwnSendWs(obj) {
+  if (!pwnConnected()) { showToast("Pas connecté : clique <b>Connecter</b> d'abord.", 4000, "fail"); return false; }
+  state.pwnWs.send(JSON.stringify(obj));
+  return true;
+}
 
-$("#btn-pwn-connect").addEventListener("click", () => {
-  if (state.pwnWs) { state.pwnWs.close(); }
+// ── sauvegarde par challenge (variables, formule, host/port) ──
+function pwnStoreKey() { return state.chall ? `ctftk-pwn:${state.ctf}/${state.cat}/${state.chall}` : "ctftk-pwn:_"; }
+function pwnSave() {
+  try {
+    localStorage.setItem(pwnStoreKey(), JSON.stringify({
+      vars: pwn.vars, formula: $("#pwn-formula").value, stop: $("#pwn-stop").value,
+      host: $("#pwn-host").value, port: $("#pwn-port").value,
+    }));
+  } catch { /* stockage plein ou interdit : pas grave */ }
+}
+function pwnLoad() {
+  let c = null;
+  try { c = JSON.parse(localStorage.getItem(pwnStoreKey()) || "null"); } catch { c = null; }
+  pwn.vars = (c && c.vars) || [];
+  $("#pwn-formula").value = (c && c.formula) || "";
+  if (c && c.stop) $("#pwn-stop").value = c.stop;
+  if (c && c.host) $("#pwn-host").value = c.host;
+  if (c && c.port) $("#pwn-port").value = c.port;
+  renderPwnVars();
+}
+
+// ── connexion ──
+$("#btn-pwn-connect").addEventListener("click", (e) => {
+  if (state.pwnWs) { try { state.pwnWs.close(); } catch { /* déjà fermé */ } }
+  const btn = e.currentTarget;
+  setBtnPhase(btn, "busy");
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/api/pwn/ws`);
-  state.pwnWs = ws;
-  ws.onopen = () => ws.send(JSON.stringify({ action: "connect", host: $("#pwn-host").value, port: parseInt($("#pwn-port").value, 10) }));
+  state.pwnWs = ws; state.pwnConnected = false;
+  pwnSave();
+  ws.onopen = () => ws.send(JSON.stringify({ action: "connect", host: $("#pwn-host").value.trim(), port: parseInt($("#pwn-port").value, 10) }));
   ws.onmessage = (ev) => {
+    if (ws !== state.pwnWs) return;
     const msg = JSON.parse(ev.data);
     if (msg.type === "status") {
-      if (msg.connected) { setPwnStatus("connected", `connecté ${msg.host}:${msg.port}`); }
-      else { setPwnStatus("error", "déconnecté — " + (msg.reason || "")); }
-      pwnLog("status-line", `[status] ${JSON.stringify(msg)}`);
+      state.pwnConnected = !!msg.connected;
+      if (msg.connected) {
+        setPwnStatus("connected", `connecté ${msg.host}:${msg.port}`);
+        pwnLog("status-line", `── connecté à ${msg.host}:${msg.port} ──`);
+        pwn.sinceSend = ""; pwn.lastBlock = "";
+        setBtnPhase(btn, "ok");
+      } else {
+        setPwnStatus("error", "déconnecté");
+        pwnLog("status-line", `── déconnecté : ${msg.reason || ""} ──`);
+        if (btn.classList.contains("is-busy")) {
+          setBtnPhase(btn, "fail");
+          showToast(`Connexion impossible : ${escapeHtml(msg.reason || "?")}`, 6000, "fail");
+        }
+      }
     } else if (msg.type === "recv") {
-      const bytes = hexToBytes(msg.data);
-      const text = bytesToPrintable(bytes);
+      const text = bytesToPrintable(hexToBytes(msg.data));
       state.pwnLastRecv = text;
-      pwnLog("recv", text);
+      pwn.sinceSend += text;
+      pwnAppendRecv(text);
+      if (!pwn.auto) schedulePwnPreview();
     } else if (msg.type === "sent") {
-      pwnLog("sent", `[sent ${msg.bytes} octets]`);
+      pwnLog("sent", `>> ${msg.text}`);
+      if (pwn.sinceSend.trim()) pwn.lastBlock = pwn.sinceSend;
+      pwn.sinceSend = "";
+    } else if (msg.type === "auto") {
+      onPwnAuto(msg);
     } else if (msg.type === "error") {
       pwnLog("status-line", "[erreur] " + msg.message);
+      showToast(escapeHtml(msg.message), 5000, "fail");
     }
   };
-  ws.onclose = () => setPwnStatus("", "déconnecté");
+  ws.onclose = () => {
+    if (ws !== state.pwnWs) return;
+    state.pwnConnected = false;
+    setPwnStatus("", "déconnecté");
+    if (pwn.auto) onPwnAuto({ state: "stopped", reason: "connexion perdue" });
+  };
 });
-$("#btn-pwn-close").addEventListener("click", () => {
-  if (state.pwnWs) state.pwnWs.send(JSON.stringify({ action: "close" }));
-});
-$("#btn-pwn-send").addEventListener("click", () => {
-  if (!state.pwnWs) { alert("Pas connecté."); return; }
+$("#btn-pwn-close").addEventListener("click", () => { pwnSendWs({ action: "close" }); });
+$("#btn-pwn-clear").addEventListener("click", () => { $("#pwn-terminal").innerHTML = ""; pwn.curLine = null; });
+
+function pwnSendTyped() {
   const data = $("#pwn-send-data").value;
-  const encoding = $("#pwn-encoding").value;
-  const newline = $("#pwn-newline").checked;
-  state.pwnWs.send(JSON.stringify({ action: "send", data, encoding, newline }));
-  pwnLog("sent", `>> ${data}`);
+  const ok = pwnSendWs({ action: "send", data, encoding: $("#pwn-encoding").value, newline: $("#pwn-newline").checked });
+  if (ok) { $("#pwn-send-data").select(); setBtnPhase($("#btn-pwn-send"), "ok"); }
+}
+$("#btn-pwn-send").addEventListener("click", pwnSendTyped);
+$("#pwn-send-data").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); pwnSendTyped(); } });
+
+// ── sélection -> variable ──
+function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&"); }
+// Contexte générique : les nombres deviennent \d+ (ils changent à chaque
+// question) et les espaces \s+ ; le reste est littéral.
+function genericRe(s) {
+  return s.split(/(-?\d+)/).map((p, i) => i % 2 ? "-?\\d+" : escapeRe(p).replace(/\s+/g, "\\s+")).join("");
+}
+function buildVarRegex(line, start, end) {
+  // un double-clic sélectionne souvent l'espace qui suit : on le retire
+  while (start < end && /\s/.test(line[start])) start++;
+  while (end > start && /\s/.test(line[end - 1])) end--;
+  // un nombre sélectionné à moitié : on prend le nombre entier
+  const isDigit = (c) => c >= "0" && c <= "9";
+  if (/^\d/.test(line.slice(start, end)) || isDigit(line[start - 1] || "")) {
+    while (start > 0 && isDigit(line[start - 1])) start--;
+    while (end < line.length && isDigit(line[end])) end++;
+    if (line[start - 1] === "-" && !isDigit(line[start - 2] || "")) start--;
+  }
+  const sel = line.slice(start, end).trim();
+  let core;
+  if (/^-?\d+$/.test(sel)) core = "(-?\\d+)";
+  else if (/^-?\d*\.\d+$/.test(sel)) core = "(-?\\d+(?:\\.\\d+)?)";
+  else if (/^(0x)?[0-9a-fA-F]+$/.test(sel)) core = "((?:0x)?[0-9a-fA-F]+)";
+  else if (/^\S+$/.test(sel)) core = "(\\S+)";
+  else core = "(.+?)";
+  let pre = line.slice(Math.max(0, start - 24), start);
+  if (start > 24) pre = pre.replace(/^\S*\s/, "");       // commence sur un mot entier
+  let post = line.slice(end, end + 12);
+  if (end + 12 < line.length) post = post.replace(/\s\S*$/, "");
+  // pas de contexte du tout après un groupe paresseux : il ne prendrait rien
+  if (core === "(.+?)" && !post) core = "(.+)";
+  return { regex: genericRe(pre) + core + genericRe(post), value: sel };
+}
+function selectionInLine() {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+  const range = sel.getRangeAt(0);
+  const term = $("#pwn-terminal");
+  const startEl = (range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement)?.closest(".recv");
+  const endEl = (range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentElement)?.closest(".recv");
+  if (!startEl || startEl !== endEl || !term.contains(startEl)) return null;
+  const pre = document.createRange();
+  pre.selectNodeContents(startEl);
+  pre.setEnd(range.startContainer, range.startOffset);
+  const start = pre.toString().length;
+  const text = sel.toString();
+  if (!text.trim() || text.includes("\n")) return null;
+  return { line: startEl.textContent, start, end: start + text.length, rect: range.getBoundingClientRect() };
+}
+function nextVarName() { return PWN_VAR_NAMES.find(n => !pwn.vars.some(v => v.name === n)) || `v${pwn.vars.length}`; }
+let pwnPending = null;
+$("#pwn-terminal").addEventListener("mouseup", () => {
+  setTimeout(() => {
+    const pop = $("#pwn-sel-pop");
+    const s = selectionInLine();
+    if (!s) { pop.style.display = "none"; pwnPending = null; return; }
+    pwnPending = buildVarRegex(s.line, s.start, s.end);
+    const name = nextVarName();
+    pop.innerHTML = `➕ en faire la variable <b>${name}</b> <span class="muted">= ${escapeHtml(pwnPending.value.slice(0, 30))}</span>`;
+    pop.style.display = "block";
+    pop.style.left = Math.min(window.innerWidth - 320, Math.max(8, s.rect.left)) + "px";
+    pop.style.top = (s.rect.bottom + 8) + "px";
+  }, 0);
 });
+document.addEventListener("mousedown", (e) => {
+  if (!e.target.closest("#pwn-sel-pop") && !e.target.closest("#pwn-terminal")) $("#pwn-sel-pop").style.display = "none";
+});
+document.addEventListener("scroll", () => { $("#pwn-sel-pop").style.display = "none"; }, true);
+$("#pwn-sel-pop").addEventListener("click", () => {
+  if (!pwnPending) return;
+  const name = nextVarName();
+  pwn.vars.push({ name, regex: pwnPending.regex });
+  const f = $("#pwn-formula");
+  if (!f.value.trim()) f.value = name;
+  else if (pwn.vars.length === 2 && f.value.trim() === pwn.vars[0].name) f.value = `${pwn.vars[0].name}*${name}`;
+  $("#pwn-sel-pop").style.display = "none";
+  window.getSelection()?.removeAllRanges();
+  pwnPending = null;
+  renderPwnVars(); pwnSave(); schedulePwnPreview();
+  showToast(`Variable <b>${name}</b> ajoutée : ajuste la formule à droite.`, 2500, "ok");
+});
+$("#btn-pwn-add-var").addEventListener("click", () => {
+  pwn.vars.push({ name: nextVarName(), regex: "" });
+  renderPwnVars(); pwnSave();
+  $$("#pwn-vars .pv-regex").pop()?.focus();
+});
+
+function jsLastMatch(regex, text) {
+  if (!regex) return { error: "regex vide" };
+  let re;
+  try { re = new RegExp(regex, "g"); } catch (e) { return { error: "regex invalide" }; }
+  let m, last = null, guard = 0;
+  while ((m = re.exec(text)) && guard++ < 100000) { last = m; if (m[0] === "") re.lastIndex++; }
+  if (!last) return { none: true };
+  return { value: last.length > 1 ? last[1] : last[0] };
+}
+function renderPwnVars() {
+  const box = $("#pwn-vars");
+  if (!pwn.vars.length) {
+    box.innerHTML = `<div class="muted pwn-vars-empty">Aucune variable. Sélectionne un nombre dans le terminal à gauche.</div>`;
+    return;
+  }
+  box.innerHTML = pwn.vars.map((v, i) => `
+    <div class="pwn-var" data-i="${i}">
+      <input class="pv-name" value="${escapeHtml(v.name)}" maxlength="12" spellcheck="false" title="nom de la variable, utilisable dans la formule">
+      <input class="pv-regex" value="${escapeHtml(v.regex)}" placeholder="regex avec un groupe ( )" spellcheck="false">
+      <span class="pv-val muted">…</span>
+      <button type="button" class="pv-del btn-link" title="supprimer">✕</button>
+    </div>`).join("");
+  box.querySelectorAll(".pwn-var").forEach(row => {
+    const i = parseInt(row.dataset.i, 10);
+    row.querySelector(".pv-name").addEventListener("input", (e) => { pwn.vars[i].name = e.target.value.trim(); pwnSave(); schedulePwnPreview(); });
+    row.querySelector(".pv-regex").addEventListener("input", (e) => { pwn.vars[i].regex = e.target.value; pwnSave(); updatePwnVarValues(); schedulePwnPreview(); });
+    row.querySelector(".pv-del").addEventListener("click", () => { pwn.vars.splice(i, 1); renderPwnVars(); pwnSave(); schedulePwnPreview(); });
+  });
+  updatePwnVarValues();
+}
+function updatePwnVarValues() {
+  const text = pwnSource();
+  $$("#pwn-vars .pwn-var").forEach(row => {
+    const v = pwn.vars[parseInt(row.dataset.i, 10)];
+    const el = row.querySelector(".pv-val");
+    const r = jsLastMatch(v.regex, text);
+    el.classList.toggle("bad", !!(r.error || r.none));
+    el.textContent = r.error ? r.error : r.none ? "pas trouvé" : r.value.length > 40 ? r.value.slice(0, 40) + "…" : r.value;
+    el.title = r.value || "";
+  });
+}
+
+// ── formule ──
+const PWN_CHIPS = [
+  ["a*b", "a*b"], ["+", "+"], ["-", "-"], ["//", "//"], ["%", "%"], ["**", "**"],
+  ["sqrt()", "sqrt("], ["isqrt()", "isqrt("], ["cbrt()", "cbrt("], ["abs()", "abs("], ["round()", "round("],
+  ["hex()", "hex("], ["bin()", "bin("], ["int(x,16)", "int("], ["chr()", "chr("], ["ord()", "ord("],
+  ["rev()", "rev("], ["b64()", "b64("], ["unb64()", "unb64("], ["gcd()", "gcd("], ["pow(x,y,m)", "pow("],
+  ["invmod()", "invmod("], ["factorial()", "factorial("], ["digits()", "digits("],
+];
+$("#pwn-chips").innerHTML = PWN_CHIPS.map(([label, ins]) =>
+  `<button type="button" class="pwn-chip" data-ins="${escapeHtml(ins)}">${escapeHtml(label)}</button>`).join("");
+$$("#pwn-chips .pwn-chip").forEach(b => b.addEventListener("click", () => {
+  const f = $("#pwn-formula");
+  let ins = b.dataset.ins;
+  if (ins === "a*b") ins = pwn.vars.length >= 2 ? `${pwn.vars[0].name}*${pwn.vars[1].name}` : "*";
+  const st = f.selectionStart ?? f.value.length, en = f.selectionEnd ?? f.value.length;
+  const inner = f.value.slice(st, en);
+  const close = ins.endsWith("(") ? ")" : "";
+  f.value = f.value.slice(0, st) + ins + inner + close + f.value.slice(en);
+  const pos = st + ins.length + inner.length;
+  f.focus(); f.setSelectionRange(pos, pos);
+  pwnSave(); schedulePwnPreview();
+}));
+$("#pwn-formula").addEventListener("input", () => { pwnSave(); schedulePwnPreview(); });
+$("#pwn-formula").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#btn-pwn-send-result").click(); } });
+$("#pwn-stop").addEventListener("input", pwnSave);
+
+async function pwnEval() {
+  return API.post("/api/pwn/eval", { formula: $("#pwn-formula").value, text: pwnSource(), vars: pwn.vars.filter(v => v.name && v.regex) });
+}
+function schedulePwnPreview() {
+  updatePwnVarValues();
+  clearTimeout(pwn.previewTimer);
+  pwn.previewTimer = setTimeout(renderPwnPreview, 150);
+}
+async function renderPwnPreview() {
+  const box = $("#pwn-preview");
+  if (!$("#pwn-formula").value.trim()) { box.innerHTML = `<span class="muted">Écris une formule (ex : a*b).</span>`; pwn.lastResult = null; return; }
+  try {
+    const r = await pwnEval();
+    if (r.ok) {
+      pwn.lastResult = r.result;
+      box.innerHTML = `<span class="pp-label">= </span><span class="pp-result">${escapeHtml(r.result)}</span>`;
+      box.className = "pwn-preview ok";
+    } else {
+      pwn.lastResult = null;
+      box.innerHTML = `<span class="pp-err">${escapeHtml(r.error)}</span>`;
+      box.className = "pwn-preview err";
+    }
+  } catch (e) {
+    box.innerHTML = `<span class="pp-err">${escapeHtml(e.message)}</span>`;
+    box.className = "pwn-preview err";
+  }
+}
+$("#btn-pwn-send-result").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  if (!pwnConnected()) { pwnSendWs({}); return; }
+  const r = await pwnEval();
+  if (!r.ok) { setBtnPhase(btn, "fail"); showToast(escapeHtml(r.error), 5000, "fail"); return; }
+  pwnSendWs({ action: "send", data: r.result, encoding: "utf8", newline: $("#pwn-newline").checked });
+  setBtnPhase(btn, "ok");
+});
+
+// ── réponse automatique ──
+$("#btn-pwn-auto").addEventListener("click", () => {
+  if (pwn.auto) { pwnSendWs({ action: "auto_stop" }); return; }
+  const vars = pwn.vars.filter(v => v.name && v.regex);
+  if (!vars.length) { showToast("Ajoute d'abord au moins une variable (sélectionne un nombre dans le terminal).", 5000, "fail"); return; }
+  if (!$("#pwn-formula").value.trim()) { showToast("Écris d'abord la formule.", 4000, "fail"); return; }
+  pwnSendWs({
+    action: "auto_start", vars, formula: $("#pwn-formula").value,
+    stop: $("#pwn-stop").value, max: parseInt($("#pwn-max").value, 10) || 1000,
+    newline: $("#pwn-newline").checked,
+  });
+});
+function onPwnAuto(msg) {
+  const st = $("#pwn-auto-status");
+  const btn = $("#btn-pwn-auto");
+  if (msg.state === "running") {
+    pwn.auto = true;
+    btn.textContent = "■ Arrêter la réponse automatique";
+    btn.classList.add("running");
+    st.className = "pwn-auto-status running";
+    st.innerHTML = `<b>En cours…</b> en attente de la première question`;
+  } else if (msg.state === "sent") {
+    const vals = Object.entries(msg.values || {}).map(([k, v]) => `${escapeHtml(k)}=${escapeHtml(String(v).slice(0, 24))}`).join(", ");
+    st.innerHTML = `<b>Tour ${msg.iter}</b> · ${vals} → <code>${escapeHtml(String(msg.result).slice(0, 60))}</code>`;
+  } else if (msg.state === "stopped") {
+    pwn.auto = false;
+    btn.textContent = "▶ Répondre automatiquement";
+    schedulePwnPreview();
+    btn.classList.remove("running");
+    const found = msg.reason === "flag trouvé" && msg.match;
+    st.className = "pwn-auto-status " + (found ? "found" : "stopped");
+    st.innerHTML = found
+      ? `<b>🏁 Flag trouvé après ${msg.iter} tour(s)</b><div class="pwn-flag">${escapeHtml(msg.match)}</div>
+         <button type="button" id="btn-pwn-save-flag">Enregistrer comme flag du challenge</button>`
+      : `<b>Arrêté</b> après ${msg.iter ?? 0} tour(s) : ${escapeHtml(msg.reason || "")}` +
+        (msg.tail ? `<pre class="output">${escapeHtml(msg.tail)}</pre>` : "");
+    if (found) {
+      showToast(`🏁 Flag : <b>${escapeHtml(msg.match)}</b>`, 8000, "ok");
+      $("#btn-pwn-save-flag").addEventListener("click", async () => {
+        if (!requireChallenge()) return;
+        await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/flag`, { flag: msg.match });
+        await refreshChallenge();
+        showToast("Flag enregistré dans notes.md", 3000, "ok");
+      });
+    }
+  }
+}
+
 $("#btn-pwn-extract").addEventListener("click", () => {
   try {
-    const re = new RegExp($("#pwn-regex").value);
-    const m = state.pwnLastRecv.match(re);
-    $("#pwn-extract-output").textContent = m ? JSON.stringify(m, null, 2) : "(aucune correspondance)";
+    const re = new RegExp($("#pwn-regex").value, "g");
+    const all = [...pwnSource().matchAll(re)].map(m => m.length > 1 ? m.slice(1).join(" | ") : m[0]);
+    $("#pwn-extract-output").textContent = all.length ? all.join("\n") : "(aucune correspondance)";
   } catch (e) { $("#pwn-extract-output").textContent = "Regex invalide: " + e.message; }
 });
+renderPwnVars();
 
 function hexToBytes(hex) {
   const out = new Uint8Array(hex.length / 2);
