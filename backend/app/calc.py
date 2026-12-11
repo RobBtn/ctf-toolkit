@@ -17,6 +17,8 @@ import math
 import operator
 import re
 
+from .calc_helpers import HELPERS
+
 MAX_POW_EXP = 100_000
 MAX_INT_BITS = 1_000_000
 MAX_FACT = 5_000
@@ -45,6 +47,8 @@ def _iroot(n: int, k: int) -> int:
 
 def _num(v):
     """Convertit une valeur extraite (texte) en nombre quand c'est possible."""
+    if isinstance(v, (list, tuple)):
+        return [_num(x) for x in v]
     if isinstance(v, str):
         t = v.strip().replace("_", "")
         if re.fullmatch(r"[+-]?\d+", t):
@@ -98,7 +102,17 @@ FUNCS = {
     "rev": lambda s: str(s)[::-1], "upper": lambda s: str(s).upper(), "lower": lambda s: str(s).lower(),
     "b64": lambda s: base64.b64encode(str(s).encode("latin1")).decode(), "unb64": _b64d,
     "digits": lambda x: sum(int(c) for c in str(abs(int(x)))),
+    "sorted": lambda x, rev=0: sorted(x, reverse=bool(rev)),
+    "reversed": lambda x: list(x)[::-1] if isinstance(x, (list, tuple)) else str(x)[::-1],
+    "list": list, "range": lambda *a: list(range(*a)) if len(range(*a)) <= 1_000_000 else (_ for _ in ()).throw(CalcError("range trop grand")),
+    "split": lambda s, sep=None: str(s).split(sep), "replace": lambda s, a, b: str(s).replace(str(a), str(b)),
+    "strip": lambda s, chars=None: str(s).strip(chars), "title": lambda s: str(s).title(),
+    "zfill": lambda s, n: str(s).zfill(int(n)), "num": lambda s: _num(s),
+    "bytes": lambda x: bytes(x) if isinstance(x, (list, tuple)) else str(x).encode("latin1"),
 }
+# fonctions de calc_helpers (texte, crypto, premiers, octets...) ; celles
+# définies ci-dessus gardent la priorité
+FUNCS = {**HELPERS, **FUNCS}
 CONSTS = {"pi": math.pi, "e": math.e, "tau": math.tau}
 
 
@@ -112,9 +126,9 @@ def _pow(a, b):
 
 
 def _mul(a, b):
-    if isinstance(a, str) or isinstance(b, str):
-        n = b if isinstance(a, str) else a
-        if isinstance(n, int) and n * len(a if isinstance(a, str) else b) > MAX_STR:
+    if isinstance(a, (str, bytes, list)) or isinstance(b, (str, bytes, list)):
+        n = b if isinstance(a, (str, bytes, list)) else a
+        if isinstance(n, int) and n * len(a if isinstance(a, (str, bytes, list)) else b) > MAX_STR:
             raise CalcError("chaîne trop longue")
     return operator.mul(a, b)
 
@@ -149,7 +163,7 @@ def evaluate(expr: str, variables: dict | None = None):
     env = {k: _num(v) for k, v in (variables or {}).items()}
     # ^ écrit par habitude pour « puissance » : on le traite comme ** (le
     # xor reste accessible via xor(a, b))
-    expr_py = expr.replace("^", "**")
+    expr_py = re.sub(r"""("[^"]*"|'[^']*')|\^""", lambda m: m.group(1) or "**", expr)
     try:
         tree = ast.parse(expr_py, mode="eval")
     except SyntaxError as e:
@@ -158,8 +172,21 @@ def evaluate(expr: str, variables: dict | None = None):
     def ev(node):
         if isinstance(node, ast.Expression):
             return ev(node.body)
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float, str)):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float, str, bytes)):
             return node.value
+        if isinstance(node, ast.Subscript):
+            base = ev(node.value)
+            sl = node.slice
+            if isinstance(sl, ast.Slice):
+                return base[slice(ev(sl.lower) if sl.lower else None,
+                                  ev(sl.upper) if sl.upper else None,
+                                  ev(sl.step) if sl.step else None)]
+            return base[ev(sl)]
+        if isinstance(node, ast.BoolOp):
+            vals = [ev(v) for v in node.values]
+            if isinstance(node.op, ast.And):
+                return all(vals) and vals[-1]
+            return next((v for v in vals if v), vals[-1])
         if isinstance(node, ast.Name):
             if node.id in env:
                 return env[node.id]
@@ -196,7 +223,10 @@ def evaluate(expr: str, variables: dict | None = None):
 
 def format_result(v) -> str:
     """Le texte envoyé au serveur : entier tel quel, flottant sans zéros
-    inutiles (5.0 -> 5), liste séparée par des espaces."""
+    inutiles (5.0 -> 5), liste séparée par des espaces, octets en latin1
+    (to_wire() les envoie tels quels)."""
+    if isinstance(v, bytes):
+        return v.decode("latin1")
     if isinstance(v, bool):
         return str(v)
     if isinstance(v, float):
@@ -206,3 +236,15 @@ def format_result(v) -> str:
     if isinstance(v, (list, tuple)):
         return " ".join(format_result(x) for x in v)
     return str(v)
+
+
+def to_wire(v) -> bytes:
+    """Ce qui part réellement sur le socket : octets tels quels, le reste
+    en texte (latin1 si possible, sinon UTF-8)."""
+    if isinstance(v, (bytes, bytearray)):
+        return bytes(v)
+    t = format_result(v)
+    try:
+        return t.encode("latin1")
+    except UnicodeEncodeError:
+        return t.encode("utf-8")
