@@ -114,7 +114,7 @@
 </div>
 
 <div id="toast-container"></div>
-<button type="button" id="pwn-sel-pop" class="pwn-sel-pop" style="display:none"></button>
+<div id="pwn-sel-pop" class="pwn-sel-pop" style="display:none"></div>
 
 <header class="topbar">
   <div class="brand">CTF Toolkit</div>
@@ -1063,7 +1063,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
       <div class="pwn-terminal" id="pwn-terminal" aria-live="polite"></div>
       <p class="muted pwn-hint">Sélectionne à la souris un nombre ou un mot dans ce que le serveur envoie : un bouton propose d'en faire une <b>variable</b> (a, b, c…), la regex est générée toute seule.</p>
       <div class="pwn-send-row">
-        <select id="pwn-encoding"><option value="utf8">texte</option><option value="hex">hex</option><option value="base64">base64</option></select>
+        <select id="pwn-encoding" title="expression : p64(0x401196), b&quot;A&quot;*72 + p64(...), cyclic(200), unhex(...)"><option value="utf8">texte</option><option value="hex">hex</option><option value="base64">base64</option><option value="expr">expression (p64, cyclic…)</option></select>
         <input type="text" id="pwn-send-data" placeholder="données à envoyer (Entrée)">
         <label class="inline-check"><input type="checkbox" id="pwn-newline" checked> + \n</label>
         <button type="button" id="btn-pwn-send">Envoyer</button>
@@ -1071,27 +1071,36 @@ POST|http://cible/generate.php|text=hello"></textarea>
     </div>
 
     <div class="card pwn-side">
-      <h2>Calcul &amp; réponse</h2>
-      <h3>Variables <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">(valeur = dernière correspondance depuis ta dernière réponse)</span></h3>
-      <div id="pwn-vars" class="pwn-vars"></div>
-      <button type="button" id="btn-pwn-add-var" class="btn-link">+ ajouter une variable avec une regex écrite à la main</button>
+      <h2>Règles de réponse</h2>
+      <p class="muted" style="margin-top:0">Une règle par type de question : <b>déclencheur</b> (regex qui reconnaît la question, vide = toujours), <b>variables</b> (sélectionne-les dans le terminal), puis une <b>formule</b> ou un <b>script Python</b>. La première règle qui correspond répond.</p>
+      <div id="pwn-rules" class="pwn-rules"></div>
+      <button type="button" id="btn-pwn-add-rule" class="btn-link">+ ajouter un autre type de question (nouvelle règle)</button>
 
-      <h3>Formule</h3>
-      <input type="text" id="pwn-formula" placeholder="ex : a*b   sqrt(a)   hex(a+b)   (a+b)%c" autocomplete="off" spellcheck="false">
-      <div class="pwn-chips" id="pwn-chips"></div>
-      <div class="pwn-preview" id="pwn-preview"><span class="muted">Le résultat s'affiche ici en direct.</span></div>
-      <button type="button" id="btn-pwn-send-result" class="primary">Envoyer le résultat</button>
+      <div class="pwn-preview" id="pwn-preview"><span class="muted">Ce qui serait répondu à la dernière question s'affiche ici.</span></div>
+      <button type="button" id="btn-pwn-send-result" class="primary">Envoyer cette réponse</button>
 
       <h3>Réponse automatique</h3>
-      <p class="muted" style="margin-top:0">Pour les « réponds à 100 calculs en 30 s » : à chaque nouvelle question, les variables sont relues, la formule recalculée et la réponse renvoyée, jusqu'au flag.</p>
+      <p class="muted" style="margin-top:0">Pour les « réponds à 100 questions en 30 s » : à chaque nouvelle question, la bonne règle répond toute seule, jusqu'au flag.</p>
       <div class="pwn-auto-opts">
+        <label>Envoyer d'abord (menu, « start »…)
+          <input type="text" id="pwn-initial" placeholder="vide = rien" spellcheck="false"></label>
+        <label>Tours max <input type="number" id="pwn-max" value="1000" min="1"></label>
         <label>S'arrêter dès que ça apparaît (regex du flag)
           <input type="text" id="pwn-stop" value="[A-Za-z0-9_]{2,}\{[^}\n]+\}" spellcheck="false"></label>
-        <label>Tours max <input type="number" id="pwn-max" value="1000" min="1"></label>
+        <label title="attente après le dernier paquet reçu avant de répondre (questions envoyées en plusieurs morceaux)">Attente (ms) <input type="number" id="pwn-debounce" value="80" min="0" max="5000"></label>
       </div>
       <button type="button" id="btn-pwn-auto" class="primary pwn-auto-btn">▶ Répondre automatiquement</button>
       <div id="pwn-auto-status" class="pwn-auto-status"></div>
 
+      <div class="button-row">
+        <button type="button" id="btn-pwn-export" title="Écrit solve_prog.py (pwntools) dans le dossier du challenge, qui rejoue ces règles">💾 Exporter en solve_prog.py</button>
+        <button type="button" id="btn-pwn-transcript" title="Sauve tout ce qui est affiché dans loot/">📄 Sauver le transcript</button>
+      </div>
+
+      <details class="pwn-free-regex">
+        <summary>Toutes les fonctions disponibles (formules et scripts)</summary>
+        <div id="pwn-func-help" class="pwn-func-help"></div>
+      </details>
       <details class="pwn-free-regex">
         <summary>Extraire avec une regex libre</summary>
         <div class="button-row">

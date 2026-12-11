@@ -2090,19 +2090,35 @@ $("#btn-catcher-stop").addEventListener("click", async () => {
 
 // ── PWN / PROG ───────────────────────────────────────────────────────
 // Terminal ligne par ligne (une ligne reçue = un élément, pour pouvoir y
-// sélectionner un nombre à la souris), variables extraites par regex
-// (générées depuis la sélection), formule calculée côté serveur (entiers
-// exacts, cf. calc.py) et réponse automatique pilotée côté serveur.
+// sélectionner un nombre à la souris) et RÈGLES de réponse : chacune a un
+// déclencheur (regex), des variables extraites par regex (générées depuis
+// la sélection) et une formule (calc.py, entiers exacts) ou un script
+// Python. La première règle qui correspond répond ; le mode automatique
+// tourne côté serveur (cf. routers/pwn.py, prog_rules.py).
+const PWN_SCRIPT_TEMPLATE = `def reponse(q, v):
+    # q : tout ce que le serveur a envoyé depuis ta dernière réponse
+    # v : les variables de cette règle (dict), ex. v["a"]
+    # Renvoie la réponse (texte, nombre, liste ou octets),
+    # ou None pour attendre la suite de la question.
+    n = nums(q)            # tous les entiers du texte
+    return sum(n)
+`;
 const pwn = {
-  vars: [],            // [{ name, regex }]
+  rules: [],           // [{ trigger, vars:[{name, regex, all}], mode, formula, script, newline, enabled }]
+  active: 0,
   sinceSend: "",       // reçu depuis la dernière réponse envoyée
   lastBlock: "",       // bloc précédent (si rien de neuf depuis l'envoi)
   curLine: null,       // ligne reçue en cours (pas encore terminée par \n)
   auto: false,
   previewTimer: null,
-  lastResult: null,
 };
 const PWN_VAR_NAMES = "abcdefghijklmnopqrstuvwxyz".split("");
+function newPwnRule() { return { trigger: "", vars: [], mode: "formula", formula: "", script: PWN_SCRIPT_TEMPLATE, newline: true, enabled: true }; }
+function activeRule() {
+  if (!pwn.rules.length) pwn.rules.push(newPwnRule());
+  pwn.active = Math.max(0, Math.min(pwn.active, pwn.rules.length - 1));
+  return pwn.rules[pwn.active];
+}
 
 function pwnScrollIfNeeded(term, wasAtBottom) {
   if (wasAtBottom) term.scrollTop = term.scrollHeight;
@@ -2146,25 +2162,31 @@ function pwnSendWs(obj) {
   return true;
 }
 
-// ── sauvegarde par challenge (variables, formule, host/port) ──
+// ── sauvegarde par challenge (règles, options, host/port) ──
+const PWN_OPT_IDS = ["pwn-stop", "pwn-initial", "pwn-max", "pwn-debounce", "pwn-host", "pwn-port"];
 function pwnStoreKey() { return state.chall ? `ctftk-pwn:${state.ctf}/${state.cat}/${state.chall}` : "ctftk-pwn:_"; }
 function pwnSave() {
   try {
-    localStorage.setItem(pwnStoreKey(), JSON.stringify({
-      vars: pwn.vars, formula: $("#pwn-formula").value, stop: $("#pwn-stop").value,
-      host: $("#pwn-host").value, port: $("#pwn-port").value,
-    }));
+    const opts = Object.fromEntries(PWN_OPT_IDS.map(id => [id, $("#" + id).value]));
+    localStorage.setItem(pwnStoreKey(), JSON.stringify({ v: 2, rules: pwn.rules, active: pwn.active, opts }));
   } catch { /* stockage plein ou interdit : pas grave */ }
 }
 function pwnLoad() {
   let c = null;
   try { c = JSON.parse(localStorage.getItem(pwnStoreKey()) || "null"); } catch { c = null; }
-  pwn.vars = (c && c.vars) || [];
-  $("#pwn-formula").value = (c && c.formula) || "";
-  if (c && c.stop) $("#pwn-stop").value = c.stop;
-  if (c && c.host) $("#pwn-host").value = c.host;
-  if (c && c.port) $("#pwn-port").value = c.port;
-  renderPwnVars();
+  if (c && c.v === 2) {
+    pwn.rules = c.rules || []; pwn.active = c.active || 0;
+    for (const [id, val] of Object.entries(c.opts || {})) if ($("#" + id) && val !== undefined && val !== "") $("#" + id).value = val;
+  } else if (c && (c.vars || c.formula)) {       // ancien format : une seule règle
+    pwn.rules = [{ ...newPwnRule(), vars: c.vars || [], formula: c.formula || "" }];
+    pwn.active = 0;
+    if (c.host) $("#pwn-host").value = c.host;
+    if (c.port) $("#pwn-port").value = c.port;
+  } else {
+    pwn.rules = []; pwn.active = 0;
+  }
+  activeRule();
+  renderPwnRules();
 }
 
 // ── connexion ──
@@ -2202,7 +2224,7 @@ $("#btn-pwn-connect").addEventListener("click", (e) => {
       pwnAppendRecv(text);
       if (!pwn.auto) schedulePwnPreview();
     } else if (msg.type === "sent") {
-      pwnLog("sent", `>> ${msg.text}`);
+      pwnLog("sent", `>> ${msg.text}` + (msg.auto && msg.rule >= 0 ? `   (règle ${msg.rule + 1})` : ""));
       if (pwn.sinceSend.trim()) pwn.lastBlock = pwn.sinceSend;
       pwn.sinceSend = "";
     } else if (msg.type === "auto") {
@@ -2230,7 +2252,7 @@ function pwnSendTyped() {
 $("#btn-pwn-send").addEventListener("click", pwnSendTyped);
 $("#pwn-send-data").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); pwnSendTyped(); } });
 
-// ── sélection -> variable ──
+// ── sélection -> variable / déclencheur ──
 function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&"); }
 // Contexte générique : les nombres deviennent \d+ (ils changent à chaque
 // question) et les espaces \s+ ; le reste est littéral.
@@ -2248,20 +2270,21 @@ function buildVarRegex(line, start, end) {
     while (end < line.length && isDigit(line[end])) end++;
     if (line[start - 1] === "-" && !isDigit(line[start - 2] || "")) start--;
   }
-  const sel = line.slice(start, end).trim();
+  const sel = line.slice(start, end);
   let core;
   if (/^-?\d+$/.test(sel)) core = "(-?\\d+)";
   else if (/^-?\d*\.\d+$/.test(sel)) core = "(-?\\d+(?:\\.\\d+)?)";
   else if (/^(0x)?[0-9a-fA-F]+$/.test(sel)) core = "((?:0x)?[0-9a-fA-F]+)";
+  else if (/^[-+*/x×÷%^]$/.test(sel)) core = "([-+*/x×÷%^])";
   else if (/^\S+$/.test(sel)) core = "(\\S+)";
   else core = "(.+?)";
   let pre = line.slice(Math.max(0, start - 24), start);
   if (start > 24) pre = pre.replace(/^\S*\s/, "");       // commence sur un mot entier
   let post = line.slice(end, end + 12);
   if (end + 12 < line.length) post = post.replace(/\s\S*$/, "");
-  // pas de contexte du tout après un groupe paresseux : il ne prendrait rien
+  // pas de contexte après un groupe paresseux : il ne prendrait rien
   if (core === "(.+?)" && !post) core = "(.+)";
-  return { regex: genericRe(pre) + core + genericRe(post), value: sel };
+  return { regex: genericRe(pre) + core + genericRe(post), value: sel, trigger: genericRe(sel) };
 }
 function selectionInLine() {
   const sel = window.getSelection();
@@ -2279,7 +2302,7 @@ function selectionInLine() {
   if (!text.trim() || text.includes("\n")) return null;
   return { line: startEl.textContent, start, end: start + text.length, rect: range.getBoundingClientRect() };
 }
-function nextVarName() { return PWN_VAR_NAMES.find(n => !pwn.vars.some(v => v.name === n)) || `v${pwn.vars.length}`; }
+function nextVarName(rule) { return PWN_VAR_NAMES.find(n => !rule.vars.some(v => v.name === n)) || `v${rule.vars.length}`; }
 let pwnPending = null;
 $("#pwn-terminal").addEventListener("mouseup", () => {
   setTimeout(() => {
@@ -2287,150 +2310,260 @@ $("#pwn-terminal").addEventListener("mouseup", () => {
     const s = selectionInLine();
     if (!s) { pop.style.display = "none"; pwnPending = null; return; }
     pwnPending = buildVarRegex(s.line, s.start, s.end);
-    const name = nextVarName();
-    pop.innerHTML = `➕ en faire la variable <b>${name}</b> <span class="muted">= ${escapeHtml(pwnPending.value.slice(0, 30))}</span>`;
-    pop.style.display = "block";
-    pop.style.left = Math.min(window.innerWidth - 320, Math.max(8, s.rect.left)) + "px";
-    pop.style.top = (s.rect.bottom + 8) + "px";
+    const rule = activeRule();
+    const n = pwn.active + 1;
+    pop.innerHTML = `
+      <button type="button" data-act="var">➕ variable <b>${nextVarName(rule)}</b> <span class="muted">= ${escapeHtml(pwnPending.value.slice(0, 28))}</span></button>
+      <button type="button" data-act="trigger">🎯 déclencheur de la règle ${n} <span class="muted">« ${escapeHtml(s.line.slice(s.start, s.end).trim().slice(0, 20))} »</span></button>
+      <button type="button" data-act="newrule">✚ nouvelle règle avec ce déclencheur</button>`;
+    pop.style.display = "flex";
+    pop.style.left = Math.min(window.innerWidth - 340, Math.max(8, s.rect.left)) + "px";
+    pop.style.top = Math.min(window.innerHeight - 130, s.rect.bottom + 8) + "px";
   }, 0);
 });
 document.addEventListener("mousedown", (e) => {
   if (!e.target.closest("#pwn-sel-pop") && !e.target.closest("#pwn-terminal")) $("#pwn-sel-pop").style.display = "none";
 });
-document.addEventListener("scroll", () => { $("#pwn-sel-pop").style.display = "none"; }, true);
-$("#pwn-sel-pop").addEventListener("click", () => {
-  if (!pwnPending) return;
-  const name = nextVarName();
-  pwn.vars.push({ name, regex: pwnPending.regex });
-  const f = $("#pwn-formula");
-  if (!f.value.trim()) f.value = name;
-  else if (pwn.vars.length === 2 && f.value.trim() === pwn.vars[0].name) f.value = `${pwn.vars[0].name}*${name}`;
+document.addEventListener("scroll", (e) => { if (!e.target.closest?.("#pwn-sel-pop")) $("#pwn-sel-pop").style.display = "none"; }, true);
+$("#pwn-sel-pop").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-act]");
+  if (!b || !pwnPending) return;
+  const act = b.dataset.act;
+  if (act === "newrule") { pwn.rules.push(newPwnRule()); pwn.active = pwn.rules.length - 1; }
+  const rule = activeRule();
+  if (act === "var") {
+    const name = nextVarName(rule);
+    rule.vars.push({ name, regex: pwnPending.regex, all: false });
+    if (!rule.formula.trim()) rule.formula = name;
+    else if (rule.vars.length === 2 && rule.formula.trim() === rule.vars[0].name) rule.formula = `${rule.vars[0].name}*${name}`;
+    showToast(`Variable <b>${name}</b> ajoutée à la règle ${pwn.active + 1}.`, 2200, "ok");
+  } else {
+    rule.trigger = pwnPending.trigger;
+    showToast(`Déclencheur de la règle ${pwn.active + 1} : <code>${escapeHtml(rule.trigger)}</code>`, 2500, "ok");
+  }
   $("#pwn-sel-pop").style.display = "none";
   window.getSelection()?.removeAllRanges();
   pwnPending = null;
-  renderPwnVars(); pwnSave(); schedulePwnPreview();
-  showToast(`Variable <b>${name}</b> ajoutée : ajuste la formule à droite.`, 2500, "ok");
-});
-$("#btn-pwn-add-var").addEventListener("click", () => {
-  pwn.vars.push({ name: nextVarName(), regex: "" });
-  renderPwnVars(); pwnSave();
-  $$("#pwn-vars .pv-regex").pop()?.focus();
+  renderPwnRules(); pwnSave(); schedulePwnPreview();
 });
 
-function jsLastMatch(regex, text) {
+// ── rendu des règles ──
+function jsMatches(regex, text, all) {
   if (!regex) return { error: "regex vide" };
   let re;
-  try { re = new RegExp(regex, "g"); } catch (e) { return { error: "regex invalide" }; }
-  let m, last = null, guard = 0;
-  while ((m = re.exec(text)) && guard++ < 100000) { last = m; if (m[0] === "") re.lastIndex++; }
-  if (!last) return { none: true };
-  return { value: last.length > 1 ? last[1] : last[0] };
+  try { re = new RegExp(regex, "g"); } catch (e) { return { error: "regex invalide (JS)" }; }
+  const out = [];
+  let m, guard = 0;
+  while ((m = re.exec(text)) && guard++ < 100000) { out.push(m.length > 1 ? m[1] : m[0]); if (m[0] === "") re.lastIndex++; }
+  if (!out.length) return { none: true };
+  return { value: all ? `[${out.length}] ` + out.join(", ") : out[out.length - 1] };
 }
-function renderPwnVars() {
-  const box = $("#pwn-vars");
-  if (!pwn.vars.length) {
-    box.innerHTML = `<div class="muted pwn-vars-empty">Aucune variable. Sélectionne un nombre dans le terminal à gauche.</div>`;
-    return;
-  }
-  box.innerHTML = pwn.vars.map((v, i) => `
-    <div class="pwn-var" data-i="${i}">
-      <input class="pv-name" value="${escapeHtml(v.name)}" maxlength="12" spellcheck="false" title="nom de la variable, utilisable dans la formule">
-      <input class="pv-regex" value="${escapeHtml(v.regex)}" placeholder="regex avec un groupe ( )" spellcheck="false">
-      <span class="pv-val muted">…</span>
-      <button type="button" class="pv-del btn-link" title="supprimer">✕</button>
+function renderPwnRules() {
+  activeRule();
+  const box = $("#pwn-rules");
+  box.innerHTML = pwn.rules.map((r, i) => `
+    <div class="pwn-rule${i === pwn.active ? " active" : ""}${r.enabled === false ? " disabled" : ""}" data-i="${i}">
+      <div class="pr-head">
+        <span class="pr-num">Règle ${i + 1}</span>
+        <input class="pr-trigger" value="${escapeHtml(r.trigger)}" placeholder="déclencheur (regex) -- vide = toujours" spellcheck="false" title="la règle ne s'applique que si le texte reçu contient ceci">
+        <span class="pr-match muted"></span>
+        <label class="inline-check" title="décocher pour ignorer cette règle"><input type="checkbox" class="pr-enabled" ${r.enabled === false ? "" : "checked"}></label>
+        ${pwn.rules.length > 1 ? `<button type="button" class="pr-up btn-link" title="monter (priorité)">↑</button><button type="button" class="pr-del btn-link" title="supprimer la règle">✕</button>` : ""}
+      </div>
+      <div class="pwn-vars">${r.vars.length ? r.vars.map((v, j) => `
+        <div class="pwn-var" data-j="${j}">
+          <input class="pv-name" value="${escapeHtml(v.name)}" maxlength="16" spellcheck="false" title="nom de la variable">
+          <input class="pv-regex" value="${escapeHtml(v.regex)}" placeholder="regex avec un groupe ( )" spellcheck="false">
+          <label class="inline-check pv-all" title="toutes les correspondances (liste) au lieu de la dernière"><input type="checkbox" class="pv-allbox" ${v.all ? "checked" : ""}>toutes</label>
+          <span class="pv-val muted">…</span>
+          <button type="button" class="pv-del btn-link" title="supprimer">✕</button>
+        </div>`).join("") : `<div class="muted pwn-vars-empty">Aucune variable : sélectionne un nombre ou un mot dans le terminal.</div>`}
+      </div>
+      <button type="button" class="pr-addvar btn-link">+ variable avec une regex écrite à la main</button>
+      <div class="pr-mode">
+        <button type="button" class="pr-mode-btn${r.mode !== "script" ? " on" : ""}" data-mode="formula">Formule</button>
+        <button type="button" class="pr-mode-btn${r.mode === "script" ? " on" : ""}" data-mode="script">Script Python</button>
+        <label class="inline-check" style="margin-left:auto" title="ajouter un retour à la ligne après la réponse"><input type="checkbox" class="pr-newline" ${r.newline === false ? "" : "checked"}> + \\n</label>
+      </div>
+      ${r.mode === "script"
+        ? `<textarea class="pr-script" rows="9" spellcheck="false">${escapeHtml(r.script || PWN_SCRIPT_TEMPLATE)}</textarea>`
+        : `<input class="pr-formula" value="${escapeHtml(r.formula)}" placeholder="ex : a*b   op(a,o,b)   calc(e)   rev(w)   hex(a)" autocomplete="off" spellcheck="false">`}
+      <div class="pr-chips-slot"></div>
     </div>`).join("");
-  box.querySelectorAll(".pwn-var").forEach(row => {
-    const i = parseInt(row.dataset.i, 10);
-    row.querySelector(".pv-name").addEventListener("input", (e) => { pwn.vars[i].name = e.target.value.trim(); pwnSave(); schedulePwnPreview(); });
-    row.querySelector(".pv-regex").addEventListener("input", (e) => { pwn.vars[i].regex = e.target.value; pwnSave(); updatePwnVarValues(); schedulePwnPreview(); });
-    row.querySelector(".pv-del").addEventListener("click", () => { pwn.vars.splice(i, 1); renderPwnVars(); pwnSave(); schedulePwnPreview(); });
+  box.querySelectorAll(".pwn-rule").forEach(card => {
+    const i = parseInt(card.dataset.i, 10);
+    const r = pwn.rules[i];
+    card.addEventListener("focusin", () => setActiveRule(i));
+    card.addEventListener("mousedown", () => setActiveRule(i));
+    const on = (sel, ev, fn) => card.querySelectorAll(sel).forEach(el => el.addEventListener(ev, fn));
+    on(".pr-trigger", "input", (e) => { r.trigger = e.target.value; pwnSave(); schedulePwnPreview(); });
+    on(".pr-enabled", "change", (e) => { r.enabled = e.target.checked; card.classList.toggle("disabled", !r.enabled); pwnSave(); schedulePwnPreview(); });
+    on(".pr-del", "click", () => { pwn.rules.splice(i, 1); pwn.active = Math.max(0, pwn.active - (pwn.active >= i ? 1 : 0)); renderPwnRules(); pwnSave(); schedulePwnPreview(); });
+    on(".pr-up", "click", () => { if (i > 0) { [pwn.rules[i - 1], pwn.rules[i]] = [pwn.rules[i], pwn.rules[i - 1]]; pwn.active = i - 1; renderPwnRules(); pwnSave(); schedulePwnPreview(); } });
+    on(".pr-addvar", "click", () => { r.vars.push({ name: nextVarName(r), regex: "", all: false }); renderPwnRules(); pwnSave(); $$(`.pwn-rule[data-i="${i}"] .pv-regex`).pop()?.focus(); });
+    on(".pr-mode-btn", "click", (e) => { r.mode = e.currentTarget.dataset.mode; renderPwnRules(); pwnSave(); schedulePwnPreview(); });
+    on(".pr-newline", "change", (e) => { r.newline = e.target.checked; pwnSave(); schedulePwnPreview(); });
+    on(".pr-formula", "input", (e) => { r.formula = e.target.value; pwnSave(); schedulePwnPreview(); });
+    on(".pr-formula", "keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#btn-pwn-send-result").click(); } });
+    on(".pr-script", "input", (e) => { r.script = e.target.value; pwnSave(); schedulePwnPreview(); });
+    on(".pr-script", "keydown", (e) => {      // Tab = 4 espaces dans le script
+      if (e.key === "Tab") { e.preventDefault(); const t = e.target, p = t.selectionStart; t.setRangeText("    ", p, t.selectionEnd, "end"); r.script = t.value; pwnSave(); }
+    });
+    card.querySelectorAll(".pwn-var").forEach(row => {
+      const j = parseInt(row.dataset.j, 10);
+      row.querySelector(".pv-name").addEventListener("input", (e) => { r.vars[j].name = e.target.value.trim(); pwnSave(); schedulePwnPreview(); });
+      row.querySelector(".pv-regex").addEventListener("input", (e) => { r.vars[j].regex = e.target.value; pwnSave(); schedulePwnPreview(); });
+      row.querySelector(".pv-allbox").addEventListener("change", (e) => { r.vars[j].all = e.target.checked; pwnSave(); schedulePwnPreview(); });
+      row.querySelector(".pv-del").addEventListener("click", () => { r.vars.splice(j, 1); renderPwnRules(); pwnSave(); schedulePwnPreview(); });
+    });
   });
-  updatePwnVarValues();
+  placePwnChips();
+  updatePwnRuleValues();
 }
-function updatePwnVarValues() {
+function setActiveRule(i) {
+  if (pwn.active === i) return;
+  pwn.active = i;
+  $$("#pwn-rules .pwn-rule").forEach(c => c.classList.toggle("active", parseInt(c.dataset.i, 10) === i));
+  placePwnChips();
+  pwnSave();
+}
+function updatePwnRuleValues() {
   const text = pwnSource();
-  $$("#pwn-vars .pwn-var").forEach(row => {
-    const v = pwn.vars[parseInt(row.dataset.i, 10)];
-    const el = row.querySelector(".pv-val");
-    const r = jsLastMatch(v.regex, text);
-    el.classList.toggle("bad", !!(r.error || r.none));
-    el.textContent = r.error ? r.error : r.none ? "pas trouvé" : r.value.length > 40 ? r.value.slice(0, 40) + "…" : r.value;
-    el.title = r.value || "";
+  $$("#pwn-rules .pwn-rule").forEach(card => {
+    const r = pwn.rules[parseInt(card.dataset.i, 10)];
+    if (!r) return;
+    const m = card.querySelector(".pr-match");
+    if (!r.trigger) { m.textContent = ""; m.className = "pr-match muted"; }
+    else {
+      let ok = false, bad = false;
+      try { ok = new RegExp(r.trigger).test(text); } catch { bad = true; }
+      m.textContent = bad ? "regex ?" : ok ? "✓" : "✗";
+      m.className = "pr-match " + (bad || !ok ? "bad" : "good");
+      m.title = bad ? "regex invalide" : ok ? "correspond à la dernière question" : "ne correspond pas à la dernière question";
+    }
+    card.querySelectorAll(".pwn-var").forEach(row => {
+      const v = r.vars[parseInt(row.dataset.j, 10)];
+      const el = row.querySelector(".pv-val");
+      const res = jsMatches(v.regex, text, v.all);
+      el.classList.toggle("bad", !!(res.error || res.none));
+      el.textContent = res.error ? res.error : res.none ? "pas trouvé" : res.value.length > 40 ? res.value.slice(0, 40) + "…" : res.value;
+      el.title = res.value || "";
+    });
   });
 }
 
-// ── formule ──
+// ── puces de fonctions (dans la règle active, mode formule) ──
 const PWN_CHIPS = [
   ["a*b", "a*b"], ["+", "+"], ["-", "-"], ["//", "//"], ["%", "%"], ["**", "**"],
-  ["sqrt()", "sqrt("], ["isqrt()", "isqrt("], ["cbrt()", "cbrt("], ["abs()", "abs("], ["round()", "round("],
-  ["hex()", "hex("], ["bin()", "bin("], ["int(x,16)", "int("], ["chr()", "chr("], ["ord()", "ord("],
-  ["rev()", "rev("], ["b64()", "b64("], ["unb64()", "unb64("], ["gcd()", "gcd("], ["pow(x,y,m)", "pow("],
-  ["invmod()", "invmod("], ["factorial()", "factorial("], ["digits()", "digits("],
+  ["calc(e)", "calc("], ["op(a,o,b)", "op("], ["sqrt()", "sqrt("], ["isqrt()", "isqrt("], ["abs()", "abs("], ["round()", "round("],
+  ["hex()", "hex("], ["bin()", "bin("], ["int(x,16)", "int("], ["tobase(n,b)", "tobase("], ["chr()", "chr("], ["ord()", "ord("],
+  ["rev()", "rev("], ["b64()", "b64("], ["unb64()", "unb64("], ["words2num()", "words2num("], ["unroman()", "unroman("],
+  ["unmorse()", "unmorse("], ["caesar(s,k)", "caesar("], ["md5()", "md5("], ["sum()", "sum("], ["sorted()", "sorted("],
+  ["join(l,' ')", "join("], ["nums()", "nums("], ["factor()", "factor("], ["isprime()", "isprime("], ["gcd()", "gcd("],
+  ["pow(x,y,m)", "pow("], ["invmod()", "invmod("], ["fib()", "fib("], ["p64()", "p64("],
 ];
-$("#pwn-chips").innerHTML = PWN_CHIPS.map(([label, ins]) =>
+const pwnChipsEl = document.createElement("div");
+pwnChipsEl.className = "pwn-chips";
+pwnChipsEl.innerHTML = PWN_CHIPS.map(([label, ins]) =>
   `<button type="button" class="pwn-chip" data-ins="${escapeHtml(ins)}">${escapeHtml(label)}</button>`).join("");
-$$("#pwn-chips .pwn-chip").forEach(b => b.addEventListener("click", () => {
-  const f = $("#pwn-formula");
+pwnChipsEl.addEventListener("mousedown", (e) => e.preventDefault()); // garde le focus dans la formule
+pwnChipsEl.addEventListener("click", (e) => {
+  const b = e.target.closest(".pwn-chip");
+  const f = $(`.pwn-rule[data-i="${pwn.active}"] .pr-formula`);
+  if (!b || !f) return;
+  const rule = activeRule();
   let ins = b.dataset.ins;
-  if (ins === "a*b") ins = pwn.vars.length >= 2 ? `${pwn.vars[0].name}*${pwn.vars[1].name}` : "*";
+  if (ins === "a*b") ins = rule.vars.length >= 2 ? `${rule.vars[0].name}*${rule.vars[1].name}` : "*";
   const st = f.selectionStart ?? f.value.length, en = f.selectionEnd ?? f.value.length;
   const inner = f.value.slice(st, en);
   const close = ins.endsWith("(") ? ")" : "";
   f.value = f.value.slice(0, st) + ins + inner + close + f.value.slice(en);
   const pos = st + ins.length + inner.length;
   f.focus(); f.setSelectionRange(pos, pos);
+  rule.formula = f.value;
   pwnSave(); schedulePwnPreview();
-}));
-$("#pwn-formula").addEventListener("input", () => { pwnSave(); schedulePwnPreview(); });
-$("#pwn-formula").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#btn-pwn-send-result").click(); } });
-$("#pwn-stop").addEventListener("input", pwnSave);
+});
+function placePwnChips() {
+  const slot = $(`.pwn-rule[data-i="${pwn.active}"] .pr-chips-slot`);
+  const r = pwn.rules[pwn.active];
+  if (slot && r && r.mode !== "script") slot.appendChild(pwnChipsEl);
+  else pwnChipsEl.remove();
+}
 
+// ── aide : toutes les fonctions ──
+const PWN_FUNC_HELP = [
+  ["Calcul", "+ - * / // % ** (ou ^), abs round floor ceil trunc, min max sum prod mean median, sqrt isqrt cbrt iroot(x,k), pow(x,y[,m]) invmod(a,m), gcd lcm, factorial comb perm, log log2 log10 exp, sin cos tan…, pi e"],
+  ["Question écrite", "calc(\"(3 + 4) × 12 − 7\") évalue une expression lue dans le texte · op(a, o, b) applique l'opérateur lu (+, x, times, fois, mod…) · words2num(\"forty two\" / \"quatre-vingt-dix\") · num2words(42)"],
+  ["Nombres", "isprime nextprime prevprime factor(n) (Pollard rho) phi divisors fib(n) crt([r…],[m…]) digits(n) (somme des chiffres) · roman(n) unroman(s)"],
+  ["Bases", "hex(n) bin(n) oct(n) tobase(n, b) frombase(s, b) fromhex(s) frombin(s) int(s, 16) zfill(s, n) · tobin8(s) frombin8(bits) texthex(s) unhextext(hex)"],
+  ["Texte", "rev upper lower title strip replace(s,a,b) split(s[,sep]) len count(s,sub) lcount · nums(s) floats(s) words(s) → listes · sorted(l[,1]) reversed unique join(l, sep) · l[0], l[-1], s[::-1]"],
+  ["Encodages / crypto", "b64 unb64 b32 unb32 b85 unb85 urlenc urldec · morse unmorse · rot13 rot47 caesar(s,k) atbash vigenere(s,clé[,1]) xorstr(s, clé) · md5 sha1 sha256 sha512 crc32"],
+  ["Octets (pwn)", "p8 p16 p32 p64(x[, \"big\"]) u32 u64 · unhex(s) enhex(b) tobytes text · cyclic(n) cyclic_find(x) · b\"A\"*72 + p64(0x401196) (un résultat en octets part tel quel)"],
+  ["Script Python", "def reponse(q, v): reçoit le texte q et les variables v ; toutes les fonctions ci-dessus + re math base64 hashlib itertools collections struct… ; print() s'affiche dans l'aperçu ; None = attendre la suite"],
+];
+$("#pwn-func-help").innerHTML = PWN_FUNC_HELP.map(([t, d]) => `<div><b>${escapeHtml(t)}</b><br><span class="muted">${escapeHtml(d)}</span></div>`).join("");
+
+// ── aperçu : ce que répondrait le mode automatique ──
+function pwnRulesPayload() { return pwn.rules.filter(r => r.enabled !== false); }
 async function pwnEval() {
-  return API.post("/api/pwn/eval", { formula: $("#pwn-formula").value, text: pwnSource(), vars: pwn.vars.filter(v => v.name && v.regex) });
+  return API.post("/api/pwn/eval", { text: pwnSource(), rules: pwnRulesPayload() });
 }
 function schedulePwnPreview() {
-  updatePwnVarValues();
+  updatePwnRuleValues();
   clearTimeout(pwn.previewTimer);
-  pwn.previewTimer = setTimeout(renderPwnPreview, 150);
+  pwn.previewTimer = setTimeout(renderPwnPreview, 200);
 }
 async function renderPwnPreview() {
   const box = $("#pwn-preview");
-  if (!$("#pwn-formula").value.trim()) { box.innerHTML = `<span class="muted">Écris une formule (ex : a*b).</span>`; pwn.lastResult = null; return; }
+  if (!pwnSource().trim()) { box.className = "pwn-preview"; box.innerHTML = `<span class="muted">Connecte-toi : la réponse à la dernière question s'affichera ici.</span>`; return; }
   try {
     const r = await pwnEval();
+    const logs = r.logs ? `<pre class="pp-logs">${escapeHtml(r.logs)}</pre>` : "";
     if (r.ok) {
-      pwn.lastResult = r.result;
-      box.innerHTML = `<span class="pp-label">= </span><span class="pp-result">${escapeHtml(r.result)}</span>`;
       box.className = "pwn-preview ok";
+      box.innerHTML = `<span class="pp-label">règle ${pwnRuleNumber(r.rule)} → </span><span class="pp-result">${escapeHtml(r.result)}</span>` + logs;
     } else {
-      pwn.lastResult = null;
-      box.innerHTML = `<span class="pp-err">${escapeHtml(r.error)}</span>`;
       box.className = "pwn-preview err";
+      box.innerHTML = `<span class="pp-err">${escapeHtml(r.error)}</span>` + logs;
     }
   } catch (e) {
-    box.innerHTML = `<span class="pp-err">${escapeHtml(e.message)}</span>`;
     box.className = "pwn-preview err";
+    box.innerHTML = `<span class="pp-err">${escapeHtml(e.message)}</span>`;
   }
+}
+// numéro affiché (les règles désactivées ne sont pas envoyées au serveur)
+function pwnRuleNumber(idxInEnabled) {
+  let k = -1;
+  for (let i = 0; i < pwn.rules.length; i++) if (pwn.rules[i].enabled !== false && ++k === idxInEnabled) return i + 1;
+  return idxInEnabled + 1;
 }
 $("#btn-pwn-send-result").addEventListener("click", async (e) => {
   const btn = e.currentTarget;
   if (!pwnConnected()) { pwnSendWs({}); return; }
   const r = await pwnEval();
   if (!r.ok) { setBtnPhase(btn, "fail"); showToast(escapeHtml(r.error), 5000, "fail"); return; }
-  pwnSendWs({ action: "send", data: r.result, encoding: "utf8", newline: $("#pwn-newline").checked });
+  if (!r.hex) { setBtnPhase(btn, "fail"); showToast("Réponse trop longue pour l'envoi manuel : utilise le mode automatique.", 5000, "fail"); return; }
+  pwnSendWs({ action: "send", data: r.hex, encoding: "hex", newline: false });
   setBtnPhase(btn, "ok");
 });
+$("#btn-pwn-add-rule").addEventListener("click", () => {
+  pwn.rules.push(newPwnRule()); pwn.active = pwn.rules.length - 1;
+  renderPwnRules(); pwnSave();
+  $(`.pwn-rule[data-i="${pwn.active}"] .pr-trigger`)?.focus();
+});
+PWN_OPT_IDS.forEach(id => $("#" + id).addEventListener("input", pwnSave));
 
 // ── réponse automatique ──
 $("#btn-pwn-auto").addEventListener("click", () => {
   if (pwn.auto) { pwnSendWs({ action: "auto_stop" }); return; }
-  const vars = pwn.vars.filter(v => v.name && v.regex);
-  if (!vars.length) { showToast("Ajoute d'abord au moins une variable (sélectionne un nombre dans le terminal).", 5000, "fail"); return; }
-  if (!$("#pwn-formula").value.trim()) { showToast("Écris d'abord la formule.", 4000, "fail"); return; }
+  const rules = pwnRulesPayload();
+  if (!rules.some(r => r.mode === "script" ? (r.script || "").trim() : (r.formula || "").trim())) {
+    showToast("Il faut au moins une règle avec une formule ou un script.", 5000, "fail"); return;
+  }
   pwnSendWs({
-    action: "auto_start", vars, formula: $("#pwn-formula").value,
+    action: "auto_start", rules,
     stop: $("#pwn-stop").value, max: parseInt($("#pwn-max").value, 10) || 1000,
-    newline: $("#pwn-newline").checked,
+    initial: $("#pwn-initial").value, debounce: (parseInt($("#pwn-debounce").value, 10) || 0) / 1000,
   });
 });
 function onPwnAuto(msg) {
@@ -2441,22 +2574,22 @@ function onPwnAuto(msg) {
     btn.textContent = "■ Arrêter la réponse automatique";
     btn.classList.add("running");
     st.className = "pwn-auto-status running";
-    st.innerHTML = `<b>En cours…</b> en attente de la première question`;
+    st.innerHTML = `<b>En cours…</b> ${msg.rules} règle(s), en attente de la première question`;
   } else if (msg.state === "sent") {
     const vals = Object.entries(msg.values || {}).map(([k, v]) => `${escapeHtml(k)}=${escapeHtml(String(v).slice(0, 24))}`).join(", ");
-    st.innerHTML = `<b>Tour ${msg.iter}</b> · ${vals} → <code>${escapeHtml(String(msg.result).slice(0, 60))}</code>`;
+    st.innerHTML = `<b>Tour ${msg.iter}</b> · règle ${pwnRuleNumber(msg.rule)} · ${vals || "(script)"} → <code>${escapeHtml(String(msg.result).slice(0, 60))}</code>`;
   } else if (msg.state === "stopped") {
     pwn.auto = false;
     btn.textContent = "▶ Répondre automatiquement";
-    schedulePwnPreview();
     btn.classList.remove("running");
+    schedulePwnPreview();
     const found = msg.reason === "flag trouvé" && msg.match;
     st.className = "pwn-auto-status " + (found ? "found" : "stopped");
     st.innerHTML = found
       ? `<b>🏁 Flag trouvé après ${msg.iter} tour(s)</b><div class="pwn-flag">${escapeHtml(msg.match)}</div>
          <button type="button" id="btn-pwn-save-flag">Enregistrer comme flag du challenge</button>`
       : `<b>Arrêté</b> après ${msg.iter ?? 0} tour(s) : ${escapeHtml(msg.reason || "")}` +
-        (msg.tail ? `<pre class="output">${escapeHtml(msg.tail)}</pre>` : "");
+        (msg.tail ? `<div class="muted" style="margin-top:6px">Dernier texte reçu :</div><pre class="output">${escapeHtml(msg.tail)}</pre>` : "");
     if (found) {
       showToast(`🏁 Flag : <b>${escapeHtml(msg.match)}</b>`, 8000, "ok");
       $("#btn-pwn-save-flag").addEventListener("click", async () => {
@@ -2469,6 +2602,28 @@ function onPwnAuto(msg) {
   }
 }
 
+// ── export solve_prog.py / transcript ──
+$("#btn-pwn-export").addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const r = await API.post("/api/pwn/export", {
+    ctf: state.ctf, cat: state.cat, chall: state.chall,
+    host: $("#pwn-host").value.trim(), port: parseInt($("#pwn-port").value, 10) || 0,
+    rules: pwnRulesPayload(), stop: $("#pwn-stop").value, initial: $("#pwn-initial").value,
+    max: parseInt($("#pwn-max").value, 10) || 100000,
+  });
+  showToast(`solve_prog.py écrit : <code>${escapeHtml(r.path)}</code><br><button type="button" class="toast-btn" id="toast-open-solve">Ouvrir dans l'éditeur</button>`, 9000, "ok");
+  $("#toast-open-solve")?.addEventListener("click", async () => {
+    const o = await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/open-editor`, null, { path: "solve_prog.py" });
+    if (!o.ok) showToast("Aucun éditeur détecté.", 4000, "fail");
+  });
+});
+$("#btn-pwn-transcript").addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const r = await API.post("/api/pwn/transcript", { ctf: state.ctf, cat: state.cat, chall: state.chall, text: $("#pwn-terminal").innerText });
+  showToast(`Transcript sauvé : <b>loot/${escapeHtml(r.name)}</b>`, 4000, "ok");
+  refreshChallenge().catch(() => {});
+});
+
 $("#btn-pwn-extract").addEventListener("click", () => {
   try {
     const re = new RegExp($("#pwn-regex").value, "g");
@@ -2476,7 +2631,8 @@ $("#btn-pwn-extract").addEventListener("click", () => {
     $("#pwn-extract-output").textContent = all.length ? all.join("\n") : "(aucune correspondance)";
   } catch (e) { $("#pwn-extract-output").textContent = "Regex invalide: " + e.message; }
 });
-renderPwnVars();
+activeRule();
+renderPwnRules();
 
 function hexToBytes(hex) {
   const out = new Uint8Array(hex.length / 2);

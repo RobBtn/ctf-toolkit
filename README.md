@@ -148,17 +148,34 @@ Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
 6. **Pwn / Prog** : indique l'host:port du challenge, connecte-toi depuis le
    navigateur (WebSocket ↔ socket TCP brut), renvoie des octets
    (texte/hex/base64).
-   - **Sélectionne à la souris** un nombre (ou un mot) dans ce que le serveur
-     envoie : il devient une variable (`a`, `b`…) avec sa regex générée
-     toute seule (le contexte autour est gardé, les autres nombres sont
-     généralisés), modifiable à la main.
-   - **Formule** : `a*b`, `sqrt(a)`, `isqrt(a)`, `hex(a+b)`, `(a+b)%c`,
-     `pow(a,b,m)`, `rev(s)`, `b64(s)`… calculée côté serveur en entiers
-     Python (exacts même au-delà de 2^53), avec aperçu en direct.
-   - **Répondre automatiquement** : à chaque nouvelle question, variables
-     relues, formule recalculée, réponse renvoyée, jusqu'au flag (regex
-     d'arrêt), à la fermeture du socket ou au nombre maximal de tours. La
+   - **Règles de réponse** : une règle par type de question. Chacune a un
+     **déclencheur** (regex qui reconnaît la question, vide = toujours), des
+     **variables** et une **formule** ou un **script Python**. La première
+     règle qui correspond répond : un même challenge peut mélanger calculs,
+     mots à inverser, base64, menus…
+   - **Sélectionne à la souris** un nombre, un mot ou un opérateur dans ce
+     que le serveur envoie : il devient une variable (`a`, `b`…) avec sa
+     regex générée (contexte gardé, autres nombres généralisés), ou le
+     déclencheur de la règle. Case « toutes » = liste de toutes les
+     correspondances.
+   - **Formules** (calculées côté serveur en entiers Python exacts) :
+     `a*b`, `op(a, o, b)` (opérateur lu dans la question : +, x, times,
+     fois, mod…), `calc(e)` (expression écrite : « (3 + 4) × 12 − 7 »),
+     `words2num`, `unroman`, `unmorse`, `caesar`, `vigenere`, `md5`,
+     `factor`, `isprime`, `crt`, `fib`, `sorted(nums(q))`, `join`, `p64`…
+     (liste complète dans l'onglet).
+   - **Script Python** par règle : `def reponse(q, v):` reçoit le texte et
+     les variables, renvoie la réponse (texte, nombre, liste ou octets) ou
+     `None` pour attendre. Exécuté dans un process à part, coupé après 5 s.
+   - **Répondre automatiquement** : envoi initial facultatif (menu), puis
+     la bonne règle répond à chaque question, jusqu'au flag (regex d'arrêt),
+     à la fermeture du socket ou au nombre maximal de tours ; si plus aucune
+     règle ne correspond, l'arrêt affiche la dernière question reçue. La
      boucle tourne dans le backend : tient les challenges chronométrés.
+   - **Exporter en solve_prog.py** : script pwntools autonome qui rejoue les
+     règles (à modifier librement) ; **Sauver le transcript** dans `loot/`.
+   - Envoi manuel en texte, hex, base64 ou **expression**
+     (`b"A"*72 + p64(0x401196)`, `cyclic(200)`).
    Dès que ça dépasse l'outil : **📝 solve.py** ouvre le script pwntools déjà
    pointé sur le binaire du challenge dans ton éditeur, **⌨ terminal** ouvre
    un terminal dans le dossier du challenge.
