@@ -221,6 +221,8 @@ def _run_recon(files_dir: Path, scans_dir: Path) -> tuple[str, Path | None]:
             elf_candidates.append((f, file_type))
             if tool_available("checksec"):
                 cs = run_cmd(["checksec", "--no-banner", "--no-warnings", "file", str(f)], timeout=15)
+                if not cs.stdout.strip():  # checksec 2.x (apt) : syntaxe --file=
+                    cs = run_cmd(["checksec", f"--file={f}"], timeout=15)
                 lines.append(cs.stdout.strip())
         lines.append("")
     text = "\n".join(lines)
