@@ -47,9 +47,17 @@ cd ~/ctf-toolkit
 ./scripts/setup.sh    # installe les paquets pacman/AUR + le venv Python
 ```
 
-`setup.sh` est écrit pour Arch/CachyOS (pacman + yay/paru pour l'AUR) ;
-les sections sont commentées pour s'adapter à une autre distro. Le
-dashboard de l'appli ("Outils détectés") indique ensuite ce qui manque.
+`setup.sh` détecte la distribution : **Arch/CachyOS** (pacman + yay/paru
+pour l'AUR) ou **Debian/Ubuntu**, y compris sous **WSL** (apt, plus pipx /
+go / binaire officiel pour ce qui n'est pas dans les dépôts : volatility3,
+nuclei, feroxbuster, SecLists). Un paquet introuvable n'empêche plus
+l'installation des autres, et la liste de ce qui a échoué s'affiche à la fin.
+
+Le dashboard (« Outils détectés ») regroupe les outils par usage, donne la
+commande exacte pour chaque outil manquant, se revérifie tout seul toutes
+les 10 s, et le bouton **Installer ce qui manque** ouvre un terminal qui
+lance `setup.sh` (le mot de passe sudo se tape dans ce terminal, l'appli ne
+le voit jamais).
 
 ### Lancer l'appli
 

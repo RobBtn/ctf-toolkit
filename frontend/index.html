@@ -164,8 +164,17 @@
       </div>
     </div>
     <div class="card">
-      <h2>Outils détectés sur la machine</h2>
-      <div id="tools-status" class="tools-grid"></div>
+      <div class="tools-head">
+        <h2>Outils détectés sur la machine</h2>
+        <span class="muted" id="tools-summary"></span>
+      </div>
+      <div class="button-row">
+        <button type="button" id="btn-tools-install" class="primary">Installer ce qui manque</button>
+        <button type="button" id="btn-tools-refresh">Revérifier</button>
+        <span class="muted" id="tools-refreshed" style="font-size:12px"></span>
+      </div>
+      <pre id="tools-install-cmd" class="output" style="display:none"></pre>
+      <div id="tools-status"></div>
     </div>
   </div>
 

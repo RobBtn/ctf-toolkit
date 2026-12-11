@@ -131,29 +131,11 @@ def detect_image_viewer() -> str | None:
     return None
 
 
-# Catalogue des outils externes utilisés par l'appli : nom -> binaire requis.
-# Sert à afficher sur le dashboard ce qui est installé / manquant, et pour
-# que setup.sh sache quoi installer.
+# Catalogue des outils externes : voir tool_catalog.py (nom -> paquet selon
+# la distribution). EXTERNAL_TOOLS reste exposé pour compatibilité.
+from .tool_catalog import TOOLS as _TOOLS, extend_path as _extend_path  # noqa: E402
+
+_extend_path()
 EXTERNAL_TOOLS: dict[str, str] = {
-    # commun / forensics / stego
-    "file": "file", "exiftool": "exiftool", "binwalk": "binwalk",
-    "foremost": "foremost", "strings": "binutils",
-    "steghide": "steghide", "stegseek": "stegseek", "zsteg": "zsteg",
-    "zbarimg": "zbar", "ffmpeg": "ffmpeg", "exiv2": "exiv2",
-    "tshark": "wireshark-cli", "vol": "volatility3",
-    # crypto
-    "hashid": "hashid", "john": "john", "hashcat": "hashcat",
-    "openssl": "openssl",
-    # web
-    "curl": "curl", "ffuf": "ffuf", "gobuster": "gobuster",
-    "feroxbuster": "feroxbuster", "sqlmap": "sqlmap", "nuclei": "nuclei",
-    "whatweb": "whatweb", "nikto": "nikto", "hydra": "hydra", "wfuzz": "wfuzz",
-    # pwn / rev
-    "gdb": "gdb", "checksec": "checksec", "objdump": "binutils",
-    "radare2": "radare2", "ghidra": "ghidra", "ROPgadget": "ropgadget",
-    "one_gadget": "one_gadget", "nc": "openbsd-netcat",
-    # archives
-    "unzip": "unzip", "7z": "p7zip", "unrar": "unrar",
-    # web (Caido)
-    "caido": "caido-desktop",
+    t["bins"][0]: (t.get("pacman") or t.get("aur") or t.get("apt") or "") for t in _TOOLS
 }

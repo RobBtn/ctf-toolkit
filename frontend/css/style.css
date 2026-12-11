@@ -342,6 +342,10 @@ button.tile.big .tile-title { font-size: 19px; font-weight: 800; }
   content: ""; width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; background: var(--border-strong);
 }
 .tool-chip:hover { transform: translateY(-1px); }
+.tools-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tools-group { margin: 12px 0 4px; }
+.tools-group-title { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--accent-2); margin-bottom: 6px; }
+#tools-install-cmd { font-size: 12px; max-height: 220px; }
 
 /* ── Aperçu immédiat de l'image choisie, avant même de lancer un outil --
    équivalent de la forme d'onde affichée dès qu'un fichier audio est

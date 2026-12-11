@@ -576,17 +576,57 @@ $("#btn-set-flag").addEventListener("click", async () => {
 });
 
 // ── Dashboard : outils installés ────────────────────────────────────
+// Regroupés par usage, avec pour chaque outil manquant la commande exacte
+// pour la distribution détectée. Revérifié tout seul toutes les 10 s quand
+// le Dashboard est affiché (et au retour sur la fenêtre) : un outil installé
+// pendant que l'appli tourne apparaît sans recharger la page.
+let toolsLast = null;
 async function loadToolsStatus() {
   const s = await API.get("/api/tools/status");
+  toolsLast = s;
   const el = $("#tools-status");
-  el.innerHTML = Object.entries(s.tools).map(([name, ok]) =>
-    `<div class="tool-chip ${ok ? "ok" : "missing"}">${name}<span>${ok ? "" : ""}</span></div>`
-  ).join("");
-  if (s.missing_packages.length) {
-    el.innerHTML += `<div class="muted" style="grid-column:1/-1;margin-top:8px">
-      Manquants : ${s.missing_packages.join(", ")} — lance scripts/setup.sh</div>`;
+  const groups = {};
+  for (const t of s.tools) (groups[t.group] ||= []).push(t);
+  el.innerHTML = Object.entries(groups).map(([g, ts]) => {
+    const ok = ts.filter(t => t.ok).length;
+    return `<div class="tools-group">
+      <div class="tools-group-title">${escapeHtml(g)} <span class="muted">${ok}/${ts.length}</span></div>
+      <div class="tools-grid">${ts.map(t =>
+        `<div class="tool-chip ${t.ok ? "ok" : "missing"}" title="${t.ok ? "installé" : "manquant -- " + escapeHtml(t.install)}">${escapeHtml(t.name)}</div>`
+      ).join("")}</div></div>`;
+  }).join("");
+  const total = s.tools.length, missing = s.missing_count;
+  const distroName = { arch: "Arch / CachyOS", debian: "Debian / Ubuntu", other: "distribution non reconnue" }[s.distro] || s.distro;
+  $("#tools-summary").textContent = `${total - missing}/${total} installés · ${distroName}`;
+  $("#btn-tools-install").style.display = missing ? "" : "none";
+  $("#tools-refreshed").textContent = "vérifié à " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const cmdBox = $("#tools-install-cmd");
+  if (missing) {
+    const lines = [];
+    if (s.bulk_install) lines.push("# paquets des dépôts, en une commande :", s.bulk_install, "");
+    const extras = s.tools.filter(t => !t.ok && t.install && !s.bulk_install.includes(t.install.split(" ").pop()));
+    if (extras.length) { lines.push("# le reste :"); for (const t of extras) lines.push(`${t.name.padEnd(13)} ${t.install}`); }
+    lines.push("", `# ou tout d'un coup : bash ${s.setup_script}`);
+    cmdBox.textContent = lines.join("\n");
   }
+  cmdBox.style.display = missing ? "" : "none";
 }
+$("#btn-tools-refresh").addEventListener("click", loadToolsStatus);
+$("#btn-tools-install").addEventListener("click", async () => {
+  const r = await API.post("/api/tools/install");
+  if (r.ok) {
+    showToast(`Installation lancée dans <b>${escapeHtml(r.terminal)}</b> : tape ton mot de passe sudo dans ce terminal. La liste se met à jour toute seule.`, 7000, "ok");
+  } else {
+    showToast(`${escapeHtml(r.reason)}<br><code>${escapeHtml(r.command)}</code>`, 9000, "fail");
+    $("#tools-install-cmd").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+});
+setInterval(() => {
+  if (document.hidden || !$("#view-dashboard").classList.contains("active")) return;
+  if (document.body.classList.contains("onboarding-active")) return;
+  loadToolsStatus().catch(() => {});
+}, 10000);
+window.addEventListener("focus", () => { if (toolsLast) loadToolsStatus().catch(() => {}); });
 
 // ── STEGO ────────────────────────────────────────────────────────────
 function selectedStegoFile() { return $("#stego-file").value; }
