@@ -1313,3 +1313,16 @@ a { color: var(--accent); text-underline-offset: 2px; }
 
 /* Correctif : la modale cachée ne doit plus recouvrir la page (hidden > display:grid). */
 .theme-modal[hidden] { display: none !important; }
+
+/* ════ Test des regex : pastille de variable + surlignage dans le terminal ════ */
+.pv-color { width: 11px; height: 11px; border-radius: 3px; background: var(--rc); flex: 0 0 auto; box-shadow: inset 0 0 0 1px rgba(0,0,0,.3); }
+.rx-result {
+  margin: 12px 0 6px; padding: 11px 13px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  border-radius: 11px; background: color-mix(in srgb, var(--accent) 6%, var(--bg-code));
+}
+.rx-result-head { display: flex; align-items: center; gap: 6px; font-family: var(--font-ui); font-size: 12px; color: var(--text-2); margin-bottom: 10px; }
+.rx-result-head .ic { width: 15px; height: 15px; color: var(--accent); }
+.rx-result-body { font-family: var(--font-mono); font-size: 13px; white-space: pre-wrap; word-break: break-word; line-height: 2.3; color: var(--text-2); }
+.rx-chunk { display: inline-flex; flex-direction: column; align-items: center; vertical-align: bottom; margin: 0 1px; }
+.rx-hit { background: color-mix(in srgb, var(--rc) 28%, transparent); border-bottom: 2px solid var(--rc); border-radius: 4px 4px 0 0; padding: 0 3px; color: var(--text); }
+.rx-tag { font-family: var(--font-ui); font-size: 10px; font-weight: 700; color: var(--rc); line-height: 1.1; margin-top: 2px; letter-spacing: .01em; }

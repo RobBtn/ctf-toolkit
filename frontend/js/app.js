@@ -3202,6 +3202,34 @@ function jsMatches(regex, text, all) {
   if (!out.length) return { none: true };
   return { value: all ? `[${out.length}] ` + out.join(", ") : out[out.length - 1] };
 }
+// Couleur par variable (même ordre que les lignes de variables de la règle).
+const PWN_VAR_COLORS = ["var(--ink-blue)", "var(--ink-pink)", "var(--ink-orange)", "var(--ink-aqua)", "var(--ink-yellow)", "var(--accent-3)"];
+function pwnVarColor(i) { return PWN_VAR_COLORS[i % PWN_VAR_COLORS.length]; }
+// Surligne dans un texte ce que capturent les regex des variables, nom dessous.
+function highlightVars(text, vars) {
+  const hits = [];
+  vars.forEach((v, i) => {
+    if (!v.name || !v.regex) return;
+    let re; try { re = new RegExp(v.regex, "gd"); } catch { return; }
+    let m, guard = 0;
+    while ((m = re.exec(text)) && guard++ < 10000) {
+      const span = (m.indices && m.indices[1]) ? m.indices[1] : m.indices[0];
+      if (span && span[1] > span[0]) hits.push({ s: span[0], e: span[1], name: v.name, color: pwnVarColor(i) });
+      if (m[0] === "") re.lastIndex++;
+    }
+  });
+  hits.sort((a, b) => a.s - b.s || (b.e - b.s) - (a.e - a.s));
+  const chosen = []; let last = -1;
+  for (const h of hits) { if (h.s >= last) { chosen.push(h); last = h.e; } }
+  let html = "", pos = 0;
+  for (const h of chosen) {
+    html += escapeHtml(text.slice(pos, h.s));
+    html += `<span class="rx-chunk" style="--rc:${h.color}"><span class="rx-hit">${escapeHtml(text.slice(h.s, h.e))}</span><span class="rx-tag">${escapeHtml(h.name)}</span></span>`;
+    pos = h.e;
+  }
+  html += escapeHtml(text.slice(pos));
+  return { html, count: chosen.length };
+}
 function renderPwnRules() {
   activeRule();
   const box = $("#pwn-rules");
@@ -3216,6 +3244,7 @@ function renderPwnRules() {
       </div>
       <div class="pwn-vars">${r.vars.length ? r.vars.map((v, j) => `
         <div class="pwn-var" data-j="${j}">
+          <span class="pv-color" style="--rc:${pwnVarColor(j)}" title="couleur de la variable dans le terminal"></span>
           <input class="pv-name" value="${escapeHtml(v.name)}" maxlength="16" spellcheck="false" title="nom de la variable">
           <input class="pv-regex" value="${escapeHtml(v.regex)}" placeholder="regex avec un groupe ( )" spellcheck="false">
           <label class="inline-check pv-all" title="toutes les correspondances (liste) au lieu de la dernière"><input type="checkbox" class="pv-allbox" ${v.all ? "checked" : ""}>toutes</label>
@@ -3576,6 +3605,36 @@ $("#btn-pwn-auto").addEventListener("click", async () => {
     stop: $("#pwn-stop").value, max: parseInt($("#pwn-max").value, 10) || 1000,
     initial: $("#pwn-initial").value, debounce: (parseInt($("#pwn-debounce").value, 10) || 0) / 1000,
   });
+});
+// Tester les regex : relance une connexion fraîche, récupère ce que le serveur
+// envoie, et surligne dans le terminal ce que capture chaque variable.
+$("#btn-pwn-regtest").addEventListener("click", async () => {
+  if (pwn.auto) { showToast("Arrête d'abord la réponse automatique.", 4000, "fail"); return; }
+  const rule = activeRule();
+  if (!rule.vars.some(v => v.name && v.regex)) { showToast("Cette règle n'a pas de variable avec une regex.", 4500, "fail"); return; }
+  const btn = $("#btn-pwn-regtest");
+  setBtnPhase(btn, "busy");
+  // connexion fraîche (le service se ferme souvent après chaque essai)
+  if (state.pwnWs) { try { state.pwnWs.close(); } catch { /* déjà fermé */ } }
+  state.pwnWs = null; state.pwnConnected = false;
+  $("#btn-pwn-connect").click();
+  const ok = await waitPwnConnected();
+  if (!ok) { setBtnPhase(btn, "fail"); showToast("Connexion impossible pour le test.", 5000, "fail"); return; }
+  // laisse le serveur parler
+  pwn.sinceSend = "";
+  const t0 = Date.now();
+  while (Date.now() - t0 < 1600 && !pwn.sinceSend.trim()) await new Promise(r => setTimeout(r, 100));
+  const text = pwn.sinceSend || pwn.lastBlock || state.pwnLastRecv || "";
+  const { html, count } = highlightVars(text, rule.vars);
+  const term = $("#pwn-terminal");
+  const box = document.createElement("div");
+  box.className = "rx-result";
+  box.innerHTML = `<div class="rx-result-head">${ic("crosshair")}Test des regex — règle ${pwn.active + 1} : ${count} correspondance(s)</div>`
+    + `<div class="rx-result-body">${html || '<span class="muted">(rien reçu du serveur)</span>'}</div>`;
+  term.appendChild(box);
+  term.scrollTop = term.scrollHeight;
+  setBtnPhase(btn, count ? "ok" : "fail");
+  showToast(count ? `${count} correspondance(s) surlignée(s) dans le terminal.` : "Aucune de tes regex ne correspond à ce qui est reçu.", 4000, count ? "ok" : "fail");
 });
 function onPwnAuto(msg) {
   const st = $("#pwn-auto-status");

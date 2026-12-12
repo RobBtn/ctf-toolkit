@@ -1559,6 +1559,9 @@ POST|http://cible/generate.php|text=hello"></textarea>
           <input type="text" id="pwn-stop" value="[A-Za-z0-9_]{2,}\{[^}\n]+\}" spellcheck="false"></label>
         <label title="attente après le dernier paquet reçu avant de répondre (questions envoyées en plusieurs morceaux)">Attente (ms) <input type="number" id="pwn-debounce" value="80" min="0" max="5000"></label>
       </div>
+      <div class="button-row">
+        <button type="button" id="btn-pwn-regtest" title="Ouvre une nouvelle connexion, récupère ce que le serveur envoie et surligne dans le terminal ce que capturent tes regex, avec le nom de variable dessous"><svg class="ic" aria-hidden="true"><use href="#i-crosshair"></use></svg>Tester les regex (nouvelle connexion)</button>
+      </div>
       <button type="button" id="btn-pwn-auto" class="primary pwn-auto-btn"><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg>Répondre automatiquement</button>
       <div id="pwn-auto-status" class="pwn-auto-status"></div>
 
