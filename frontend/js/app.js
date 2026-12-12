@@ -3253,7 +3253,10 @@ function renderPwnRules() {
           <button type="button" class="pv-del btn-link" title="supprimer" aria-label="supprimer">${ic("x")}</button>
         </div>`).join("") : `<div class="muted pwn-vars-empty">Aucune variable : sélectionne un nombre ou un mot dans le terminal.</div>`}
       </div>
-      <button type="button" class="pr-addvar btn-link">+ variable avec une regex écrite à la main</button>
+      <div class="pr-var-actions">
+        <button type="button" class="pr-regtest" title="Ouvre une nouvelle connexion, récupère ce que le serveur envoie et surligne dans le terminal ce que capturent les regex de cette règle">${ic("crosshair")}Tester les regex</button>
+        <button type="button" class="pr-addvar btn-link">+ variable avec une regex écrite à la main</button>
+      </div>
       <div class="pr-mode">
         <button type="button" class="pr-mode-btn${r.mode !== "script" ? " on" : ""}" data-mode="formula">Formule</button>
         <button type="button" class="pr-mode-btn${r.mode === "script" ? " on" : ""}" data-mode="script">Script Python</button>
@@ -3281,7 +3284,8 @@ function renderPwnRules() {
     on(".pr-del", "click", () => { pwn.rules.splice(i, 1); pwn.active = Math.max(0, pwn.active - (pwn.active >= i ? 1 : 0)); renderPwnRules(); pwnSave(); schedulePwnPreview(); });
     on(".pr-up", "click", () => { if (i > 0) { [pwn.rules[i - 1], pwn.rules[i]] = [pwn.rules[i], pwn.rules[i - 1]]; pwn.active = i - 1; renderPwnRules(); pwnSave(); schedulePwnPreview(); } });
     on(".pr-addvar", "click", () => { r.vars.push({ name: nextVarName(r), regex: "", all: false }); renderPwnRules(); pwnSave(); $$(`.pwn-rule[data-i="${i}"] .pv-regex`).pop()?.focus(); });
-    on(".pr-mode-btn", "click", (e) => { r.mode = e.currentTarget.dataset.mode; renderPwnRules(); pwnSave(); schedulePwnPreview(); });
+    on(".pr-regtest", "click", (e) => { setActiveRule(i); pwnRegTest(e.currentTarget, i); });
+    on(".pr-mode-btn", "click",(e) => { r.mode = e.currentTarget.dataset.mode; renderPwnRules(); pwnSave(); schedulePwnPreview(); });
     on(".pr-build-btn", "click", (e) => { r.useBlocks = e.currentTarget.dataset.build === "blocks"; renderPwnRules(); pwnSave(); schedulePwnPreview(); });
     on(".pr-newline", "change", (e) => { r.newline = e.target.checked; pwnSave(); schedulePwnPreview(); });
     on(".pr-formula", "input", (e) => { r.formula = e.target.value; pwnSave(); schedulePwnPreview(); });
@@ -3368,22 +3372,79 @@ function updatePwnRuleValues() {
 }
 
 // ══ Blocs façon Scratch : on compose la formule en emboîtant des blocs ══
-// Opérateurs (binaires) : symbole affiché -> opérateur Python.
-const BLK_OPS = [["+", "+"], ["-", "−"], ["*", "×"], ["//", "÷ entier"], ["%", "modulo"], ["**", "puissance"]];
-// Transformations à un seul trou (nom de la fonction du moteur -> libellé).
-const BLK_UNARY = [
-  ["rev", "inverser"], ["b64", "base64"], ["unb64", "dé-base64"], ["hex", "en hexa"], ["unhex", "dé-hexa"],
-  ["int", "en nombre"], ["chr", "code → caractère"], ["ord", "caractère → code"], ["sqrt", "racine carrée"],
-  ["abs", "valeur absolue"], ["md5", "md5"], ["sum", "somme"], ["sorted", "trier"], ["nums", "les nombres"],
-  ["words2num", "mots → nombre"], ["unroman", "romain → nombre"], ["unmorse", "morse → texte"],
+// Opérateurs binaires : [symbole Python, libellé, catégorie de la palette].
+// (« ^ » n'est pas proposé : le moteur le lit comme une puissance ; ou exclusif = bloc xor.)
+const BLK_OPS = [
+  ["+", "+", "calc"], ["-", "−", "calc"], ["*", "×", "calc"], ["/", "÷", "calc"], ["//", "÷ entier", "calc"],
+  ["%", "modulo", "calc"], ["**", "puissance", "calc"],
+  ["==", "égal", "logic"], ["!=", "différent", "logic"], ["<", "<", "logic"], [">", ">", "logic"],
+  ["<=", "≤", "logic"], [">=", "≥", "logic"], ["and", "et", "logic"], ["or", "ou", "logic"],
+  ["&", "et (bits)", "logic"], ["|", "ou (bits)", "logic"], ["<<", "décalage ←", "logic"], [">>", "décalage →", "logic"],
 ];
-// Transformations à plusieurs trous : fonction -> libellés des trous + libellé du bloc.
-const BLK_MULTI = [
-  ["caesar", ["texte", "décalage"], "césar"],
-  ["join", ["liste", "séparateur"], "joindre"],
-  ["tobase", ["nombre", "base"], "vers base"],
-  ["pow", ["x", "y", "modulo"], "x ^ y mod"],
+// Catégories de la palette (onglets façon Scratch).
+const BLK_CATS = [
+  ["base", "Variables"], ["calc", "Calcul"], ["nums", "Nombres"], ["bases", "Bases"],
+  ["text", "Texte & listes"], ["enc", "Encodage & crypto"], ["bytes", "Octets"], ["logic", "Logique"],
 ];
+// Fonctions du moteur (calc.py / calc_helpers.py) : [nom, trous, libellé, catégorie].
+// Un trou suffixé « ? » est facultatif : laissé vide, il n'est pas envoyé.
+const BLK_FUNCS = [
+  ["calc", ["texte"], "calculer le texte", "calc"], ["op", ["a", "opérateur", "b"], "opérateur lu", "calc"],
+  ["abs", ["x"], "valeur absolue", "calc"], ["round", ["x", "décimales?"], "arrondi", "calc"],
+  ["floor", ["x"], "partie entière ↓", "calc"], ["ceil", ["x"], "partie entière ↑", "calc"],
+  ["sqrt", ["x"], "racine carrée", "calc"], ["isqrt", ["x"], "racine entière", "calc"], ["cbrt", ["x"], "racine cubique", "calc"],
+  ["iroot", ["x", "k"], "racine k-ième", "calc"], ["pow", ["x", "y", "modulo?"], "puissance (mod)", "calc"],
+  ["invmod", ["a", "m"], "inverse modulaire", "calc"], ["gcd", ["a", "b"], "pgcd", "calc"], ["lcm", ["a", "b"], "ppcm", "calc"],
+  ["min", ["a", "b"], "min", "calc"], ["max", ["a", "b"], "max", "calc"], ["sum", ["liste"], "somme", "calc"],
+  ["prod", ["liste"], "produit", "calc"], ["mean", ["liste"], "moyenne", "calc"], ["median", ["liste"], "médiane", "calc"],
+  ["factorial", ["n"], "factorielle", "calc"], ["comb", ["n", "k"], "combinaisons", "calc"], ["perm", ["n", "k"], "arrangements", "calc"],
+  ["divmod", ["a", "b"], "quotient, reste", "calc"], ["log", ["x", "base?"], "log", "calc"], ["log2", ["x"], "log2", "calc"],
+  ["log10", ["x"], "log10", "calc"], ["exp", ["x"], "exp", "calc"],
+
+  ["isprime", ["n"], "est premier ?", "nums"], ["nextprime", ["n"], "premier suivant", "nums"], ["prevprime", ["n"], "premier précédent", "nums"],
+  ["factor", ["n"], "facteurs premiers", "nums"], ["phi", ["n"], "indicatrice d'Euler", "nums"], ["divisors", ["n"], "diviseurs", "nums"],
+  ["fib", ["n"], "fibonacci", "nums"], ["digits", ["n"], "somme des chiffres", "nums"], ["crt", ["restes", "modules"], "restes chinois", "nums"],
+  ["words2num", ["texte"], "mots → nombre", "nums"], ["num2words", ["n"], "nombre → mots", "nums"],
+  ["roman", ["n"], "nombre → romain", "nums"], ["unroman", ["texte"], "romain → nombre", "nums"],
+
+  ["hex", ["n"], "en hexa", "bases"], ["bin", ["n"], "en binaire", "bases"], ["oct", ["n"], "en octal", "bases"],
+  ["tobase", ["n", "base"], "vers base", "bases"], ["frombase", ["texte", "base"], "depuis base", "bases"],
+  ["fromhex", ["texte"], "hexa → nombre", "bases"], ["frombin", ["texte"], "binaire → nombre", "bases"],
+  ["int", ["x", "base?"], "en nombre", "bases"], ["zfill", ["texte", "longueur"], "compléter de 0", "bases"],
+  ["chr", ["code"], "code → caractère", "bases"], ["ord", ["caractère"], "caractère → code", "bases"],
+  ["tobin8", ["texte"], "texte → binaire 8 bits", "bases"], ["frombin8", ["bits"], "binaire 8 bits → texte", "bases"],
+  ["texthex", ["texte"], "texte → hexa", "bases"], ["unhextext", ["hexa"], "hexa → texte", "bases"],
+
+  ["nums", ["texte"], "les nombres", "text"], ["floats", ["texte"], "les décimaux", "text"], ["words", ["texte"], "les mots", "text"],
+  ["__idx", ["liste", "position"], "élément n°", "text"], ["len", ["x"], "longueur", "text"],
+  ["rev", ["texte"], "inverser", "text"], ["upper", ["texte"], "MAJUSCULES", "text"], ["lower", ["texte"], "minuscules", "text"],
+  ["title", ["texte"], "Capitales", "text"], ["strip", ["texte"], "sans espaces autour", "text"],
+  ["replace", ["texte", "chercher", "remplacer"], "remplacer", "text"], ["split", ["texte", "séparateur?"], "découper", "text"],
+  ["join", ["liste", "séparateur?"], "joindre", "text"], ["count", ["texte", "motif"], "compter", "text"],
+  ["sorted", ["liste", "décroissant?"], "trier", "text"], ["reversed", ["liste"], "liste inversée", "text"],
+  ["unique", ["liste"], "sans doublons", "text"], ["mode", ["liste"], "le plus fréquent", "text"],
+  ["str", ["x"], "en texte", "text"], ["num", ["texte"], "texte → nombre", "text"],
+
+  ["b64", ["texte"], "base64", "enc"], ["unb64", ["texte"], "dé-base64", "enc"], ["b32", ["texte"], "base32", "enc"],
+  ["unb32", ["texte"], "dé-base32", "enc"], ["b85", ["texte"], "base85", "enc"], ["unb85", ["texte"], "dé-base85", "enc"],
+  ["urlenc", ["texte"], "URL encode", "enc"], ["urldec", ["texte"], "URL decode", "enc"],
+  ["morse", ["texte"], "texte → morse", "enc"], ["unmorse", ["morse"], "morse → texte", "enc"],
+  ["rot13", ["texte"], "rot13", "enc"], ["rot47", ["texte"], "rot47", "enc"], ["caesar", ["texte", "décalage"], "césar", "enc"],
+  ["atbash", ["texte"], "atbash", "enc"], ["vigenere", ["texte", "clé", "déchiffrer?"], "vigenère", "enc"],
+  ["xorstr", ["texte", "clé"], "xor texte", "enc"],
+  ["md5", ["texte"], "md5", "enc"], ["sha1", ["texte"], "sha1", "enc"], ["sha256", ["texte"], "sha256", "enc"],
+  ["sha512", ["texte"], "sha512", "enc"], ["crc32", ["texte"], "crc32", "enc"],
+
+  ["p8", ["x", "endian?"], "p8", "bytes"], ["p16", ["x", "endian?"], "p16", "bytes"], ["p32", ["x", "endian?"], "p32", "bytes"],
+  ["p64", ["x", "endian?"], "p64", "bytes"], ["u32", ["octets", "endian?"], "u32", "bytes"], ["u64", ["octets", "endian?"], "u64", "bytes"],
+  ["unhex", ["hexa"], "hexa → octets", "bytes"], ["enhex", ["octets"], "octets → hexa", "bytes"],
+  ["tobytes", ["texte"], "texte → octets", "bytes"], ["text", ["octets"], "octets → texte", "bytes"],
+  ["cyclic", ["n"], "motif cyclique", "bytes"], ["cyclic_find", ["x"], "position dans le motif", "bytes"],
+
+  ["xor", ["a", "b"], "ou exclusif (xor)", "logic"], ["__if", ["condition", "alors", "sinon"], "si … alors … sinon", "logic"],
+];
+const BLK_FUNC_BY = Object.fromEntries(BLK_FUNCS.map(f => [f[0], f]));
+const BLK_OP_SYMS = new Set(BLK_OPS.map(o => o[0]));
 
 // Arbre de blocs -> chaîne de formule (celle que le moteur Python évalue).
 function compileBlock(node) {
@@ -3391,15 +3452,42 @@ function compileBlock(node) {
   if (node.t === "var") return node.name ? { ok: true, s: node.name } : { ok: false };
   if (node.t === "num") { const v = String(node.val ?? "").trim(); return (v !== "" && !isNaN(Number(v))) ? { ok: true, s: v } : { ok: false }; }
   if (node.t === "str") return { ok: true, s: JSON.stringify(node.val ?? "") };
-  if (node.t === "op") { const a = compileBlock(node.a), b = compileBlock(node.b); return (a.ok && b.ok) ? { ok: true, s: `(${a.s} ${node.op} ${b.s})` } : { ok: false }; }
-  if (node.t === "fn") { const p = (node.args || []).map(compileBlock); return p.every(x => x.ok) ? { ok: true, s: `${node.fn}(${p.map(x => x.s).join(", ")})` } : { ok: false }; }
+  if (node.t === "op") {
+    if (!BLK_OP_SYMS.has(node.op)) return { ok: false };
+    const a = compileBlock(node.a), b = compileBlock(node.b);
+    return (a.ok && b.ok) ? { ok: true, s: `(${a.s} ${node.op} ${b.s})` } : { ok: false };
+  }
+  if (node.t === "fn") {
+    const def = BLK_FUNC_BY[node.fn];
+    const labels = def ? def[1] : [];
+    const args = (node.args || []).slice();
+    // trous facultatifs vides en fin de liste : on ne les envoie pas
+    while (args.length && !args[args.length - 1] && String(labels[args.length - 1] || "").endsWith("?")) args.pop();
+    const p = args.map(compileBlock);
+    if (!p.every(x => x.ok)) return { ok: false };
+    const s = p.map(x => x.s);
+    if (node.fn === "__idx") return s.length === 2 ? { ok: true, s: `${s[0]}[${s[1]}]` } : { ok: false };
+    if (node.fn === "__if") return s.length === 3 ? { ok: true, s: `(${s[1]} if ${s[0]} else ${s[2]})` } : { ok: false };
+    if (!/^[A-Za-z_]\w*$/.test(node.fn || "")) return { ok: false };
+    return { ok: true, s: `${node.fn}(${s.join(", ")})` };
+  }
   return { ok: false };
 }
-// Navigation par chemin (liste de segments "a"/"b" pour op, index pour fn).
-function blkNodeAt(root, path) { let n = root; for (const seg of path) { if (!n) return null; n = n.t === "op" ? (seg === "a" ? n.a : n.b) : n.t === "fn" ? n.args[+seg] : null; } return n; }
-function blkSetAt(rule, path, val) {
-  if (!path.length) { rule.blockTree = val; return; }
-  const parent = blkNodeAt(rule.blockTree, path.slice(0, -1)), seg = path[path.length - 1];
+// Un chemin = [racine, segments...] ; racine "M" = la réponse, "L3" = le 4e bloc
+// posé à côté (établi). Segments : "a"/"b" pour un opérateur, index pour une fonction.
+function blkRoot(r, key) { return key === "M" ? r.blockTree : (r.blockLoose || [])[+String(key).slice(1)]; }
+function blkNodeAt(r, path) {
+  let n = blkRoot(r, path[0]);
+  for (const seg of path.slice(1)) { if (!n) return null; n = n.t === "op" ? (seg === "a" ? n.a : n.b) : n.t === "fn" ? n.args[+seg] : null; }
+  return n;
+}
+function blkSetAt(r, path, val) {
+  if (path.length === 1) {
+    if (path[0] === "M") r.blockTree = val;
+    else { r.blockLoose = r.blockLoose || []; r.blockLoose[+String(path[0]).slice(1)] = val; }
+    return;
+  }
+  const parent = blkNodeAt(r, path.slice(0, -1)), seg = path[path.length - 1];
   if (!parent) return;
   if (parent.t === "op") { if (seg === "a") parent.a = val; else parent.b = val; }
   else if (parent.t === "fn") parent.args[+seg] = val;
@@ -3410,118 +3498,197 @@ function blkMake(kind) {
   if (kind === "num") return { t: "num", val: "" };
   if (kind === "str") return { t: "str", val: "" };
   if (kind.startsWith("op:")) return { t: "op", op: kind.slice(3), a: null, b: null };
-  if (kind.startsWith("fn1:")) return { t: "fn", fn: kind.slice(4), args: [null] };
-  if (kind.startsWith("fn:")) { const f = kind.slice(3); const d = BLK_MULTI.find(m => m[0] === f); return { t: "fn", fn: f, args: (d ? d[1] : [""]).map(() => null) }; }
+  if (kind === "fnfree") return { t: "fn", fn: "", free: true, args: [null] };
+  if (kind.startsWith("fn:") || kind.startsWith("fn1:")) {
+    const f = kind.slice(kind.indexOf(":") + 1); const d = BLK_FUNC_BY[f];
+    return { t: "fn", fn: f, args: (d ? d[1] : [""]).map(() => null) };
+  }
   return null;
 }
-function blkLabel(fn) { const u = BLK_UNARY.find(x => x[0] === fn); if (u) return u[1]; const m = BLK_MULTI.find(x => x[0] === fn); return m ? m[2] : fn; }
+function blkLabel(fn) { const d = BLK_FUNC_BY[fn]; return d ? d[2] : fn; }
 
 // Rendu d'un nœud (ou d'un trou vide) en HTML, avec son chemin encodé.
-function renderBlockNode(node, path) {
+function renderBlockNode(node, path, slotLabel = "") {
   const p = JSON.stringify(path).replace(/"/g, "&quot;");
-  if (!node) return `<button type="button" class="blk-slot" data-path="${p}" title="ajouter un bloc">+</button>`;
+  if (!node) {
+    const opt = slotLabel.endsWith("?");
+    const txt = slotLabel ? escapeHtml(slotLabel.replace(/\?$/, "")) : "+";
+    return `<button type="button" class="blk-slot${slotLabel ? " named" : ""}${opt ? " opt" : ""}" data-path="${p}" title="${opt ? "facultatif : " : ""}glisse un bloc ici, ou clique">${txt}</button>`;
+  }
   const del = `<button type="button" class="blk-del" data-path="${p}" title="enlever ce bloc" aria-label="enlever">×</button>`;
   const drag = `draggable="true" data-bpath="${p}"`;
   if (node.t === "var") return `<span class="blk blk-var" ${drag}>${escapeHtml(node.name || "?")}${del}</span>`;
   if (node.t === "num") return `<span class="blk blk-num" ${drag}><input class="blk-in" data-path="${p}" inputmode="numeric" value="${escapeHtml(String(node.val ?? ""))}" placeholder="0">${del}</span>`;
   if (node.t === "str") return `<span class="blk blk-str" ${drag}>“<input class="blk-in" data-path="${p}" value="${escapeHtml(String(node.val ?? ""))}" placeholder="texte">”${del}</span>`;
   if (node.t === "op") {
-    const sel = `<select class="blk-op-sel" data-path="${p}">${BLK_OPS.map(([v, l]) => `<option value="${v}"${v === node.op ? " selected" : ""}>${v}</option>`).join("")}</select>`;
+    const sel = `<select class="blk-op-sel" data-path="${p}" title="changer l'opérateur">${BLK_OPS.map(([v, l]) => `<option value="${escapeHtml(v)}"${v === node.op ? " selected" : ""} title="${escapeHtml(l)}">${escapeHtml(v)}</option>`).join("")}</select>`;
     return `<span class="blk blk-op" ${drag}>${renderBlockNode(node.a, path.concat("a"))}${sel}${renderBlockNode(node.b, path.concat("b"))}${del}</span>`;
   }
   if (node.t === "fn") {
-    const inner = (node.args || []).map((c, i) => renderBlockNode(c, path.concat(String(i)))).join('<span class="blk-comma">,</span>');
-    return `<span class="blk blk-fn" ${drag}><span class="blk-fn-name">${escapeHtml(blkLabel(node.fn))}</span><span class="blk-paren">(</span>${inner}<span class="blk-paren">)</span>${del}</span>`;
+    const def = BLK_FUNC_BY[node.fn];
+    const labels = def ? def[1] : [];
+    const many = (node.args || []).length > 1;
+    const inner = (node.args || []).map((c, i) => renderBlockNode(c, path.concat(String(i)), many || node.free ? (labels[i] || `arg ${i + 1}`) : "")).join('<span class="blk-comma">,</span>');
+    if (node.fn === "__if" || node.fn === "__idx") {
+      const [c0, c1, c2] = (node.args || []).map((c, i) => renderBlockNode(c, path.concat(String(i)), labels[i]));
+      const body = node.fn === "__if"
+        ? `<span class="blk-fn-name">si</span>${c0}<span class="blk-fn-name">alors</span>${c1}<span class="blk-fn-name">sinon</span>${c2}`
+        : `<span class="blk-fn-name">élément</span>${c1}<span class="blk-fn-name">de</span>${c0}`;
+      return `<span class="blk blk-fn" ${drag}>${body}${del}</span>`;
+    }
+    const name = node.free
+      ? `<input class="blk-in blk-fname" data-path="${p}" value="${escapeHtml(node.fn || "")}" placeholder="fonction" spellcheck="false" title="nom d'une fonction du moteur (voir « Toutes les fonctions »)">`
+      : `<span class="blk-fn-name" title="${escapeHtml(node.fn)}()">${escapeHtml(blkLabel(node.fn))}</span>`;
+    const arity = node.free ? `<span class="blk-arity"><button type="button" class="blk-argm" data-path="${p}" title="un trou de moins">−</button><button type="button" class="blk-argp" data-path="${p}" title="un trou de plus">+</button></span>` : "";
+    return `<span class="blk blk-fn" ${drag}>${name}<span class="blk-paren">(</span>${inner}<span class="blk-paren">)</span>${arity}${del}</span>`;
   }
   return "";
 }
 
-// Palette permanente (chips à glisser dans les trous), façon Scratch.
-function blkPaletteHTML(r) {
+// Palette permanente façon Scratch : onglets de catégories + recherche.
+function blkPaletteItems(r) {
   const names = r.vars.map(v => v.name).filter(Boolean);
-  const grp = (title, items) => items.length ? `<div class="blk-pal-grp"><span class="blk-pal-t">${title}</span><div class="blk-pal-row">${items.join("")}</div></div>` : "";
-  const chip = (kind, label, cls) => `<span class="blk-pal-chip ${cls}" draggable="true" data-kind="${escapeHtml(kind)}" title="glisse dans un trou (ou clique un trou)">${escapeHtml(label)}</span>`;
-  return grp("Variables", names.length ? names.map(n => chip("var:" + n, n, "blk-var")) : [`<span class="blk-pal-empty">ajoute une variable plus haut</span>`])
-    + grp("Valeurs", [chip("num", "nombre", "blk-num"), chip("str", "texte", "blk-str")])
-    + grp("Opérations", BLK_OPS.map(([v]) => chip("op:" + v, `a ${v} b`, "blk-op")))
-    + grp("Transformations", BLK_UNARY.map(([f, l]) => chip("fn1:" + f, l, "blk-fn")).concat(BLK_MULTI.map(([f, a, l]) => chip("fn:" + f, l, "blk-fn"))));
+  const items = names.map(n => ({ kind: "var:" + n, label: n, cls: "blk-var", cat: "base", find: n }));
+  items.push({ kind: "num", label: "nombre", cls: "blk-num", cat: "base", find: "nombre number" },
+             { kind: "str", label: "texte", cls: "blk-str", cat: "base", find: "texte string" },
+             { kind: "fnfree", label: "fonction libre…", cls: "blk-fn", cat: "base", find: "fonction libre autre" });
+  BLK_OPS.forEach(([v, l, cat]) => items.push({ kind: "op:" + v, label: `a ${v} b`, cls: "blk-op", cat, find: `${v} ${l}`, title: l }));
+  BLK_FUNCS.forEach(([f, args, l, cat]) => items.push({ kind: "fn:" + f, label: l, cls: "blk-fn", cat, find: `${f} ${l}`, title: f.startsWith("__") ? l : `${f}(${args.join(", ")})` }));
+  return items;
 }
+function blkPaletteHTML(r, chipTag = "span") {
+  const cur = r.blkCat || "base";
+  const tabs = BLK_CATS.map(([k, l]) => `<button type="button" class="blk-cat${k === cur ? " on" : ""}" data-cat="${k}">${escapeHtml(l)}</button>`).join("");
+  const chips = blkPaletteItems(r).map(it =>
+    `<${chipTag} ${chipTag === "button" ? 'type="button" ' : ""}class="blk-pal-chip ${it.cls}" draggable="true" data-kind="${escapeHtml(it.kind)}" data-cat="${it.cat}" data-find="${escapeHtml(it.find.toLowerCase())}" title="${escapeHtml(it.title || "glisse-le dans un trou ou sur l'établi")}"${it.cat === cur ? "" : " hidden"}>${escapeHtml(it.label)}</${chipTag}>`).join("");
+  const noVar = !r.vars.some(v => v.name) ? `<span class="blk-pal-empty" data-cat="base"${cur === "base" ? "" : " hidden"}>pas encore de variable : sélectionne un nombre dans le terminal</span>` : "";
+  return `<div class="blk-pal-top"><div class="blk-cats" role="tablist">${tabs}</div><input type="search" class="blk-search" placeholder="chercher un bloc…" spellcheck="false" aria-label="chercher un bloc"></div>
+    <div class="blk-pal-chips">${noVar}${chips}<span class="blk-pal-none" hidden>aucun bloc ne correspond</span></div>`;
+}
+// Filtre des puces sans re-rendu (garde le focus dans la recherche).
+function blkWirePalette(pal, r) {
+  const apply = () => {
+    const q = pal.querySelector(".blk-search").value.trim().toLowerCase();
+    const cur = r.blkCat || "base";
+    let shown = 0;
+    pal.querySelectorAll(".blk-pal-chip, .blk-pal-empty").forEach(c => {
+      const vis = q ? (c.dataset.find || "").includes(q) : c.dataset.cat === cur;
+      c.hidden = !vis; if (vis && c.classList.contains("blk-pal-chip")) shown++;
+    });
+    pal.querySelector(".blk-pal-none").hidden = shown > 0 || !q;
+    pal.querySelectorAll(".blk-cat").forEach(b => b.classList.toggle("on", !q && b.dataset.cat === cur));
+  };
+  pal.querySelectorAll(".blk-cat").forEach(b => b.addEventListener("click", () => { r.blkCat = b.dataset.cat; pal.querySelector(".blk-search").value = ""; apply(); }));
+  pal.querySelector(".blk-search").addEventListener("input", apply);
+  pal.querySelector(".blk-search").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.target.value = ""; apply(); } });
+  return apply;
+}
+
 // Remplit l'éditeur de blocs d'une règle et branche ses interactions.
 function renderBlockEditor(card, r) {
   const host = card.querySelector(".pr-blocks-editor");
   if (!host) return;
+  r.blockLoose = (r.blockLoose || []).filter(Boolean);
   const comp = compileBlock(r.blockTree);
   if (comp.ok) r.formula = comp.s;
+  const search = host.querySelector(".blk-search")?.value || "";
   host.innerHTML = `
     <div class="blk-palette">${blkPaletteHTML(r)}</div>
-    <div class="blk-canvas" data-path="[]">${renderBlockNode(r.blockTree, [])}</div>
+    <div class="blk-canvas" data-drop="bench">
+      <div class="blk-answer"><span class="blk-answer-t">réponse =</span>${renderBlockNode(r.blockTree, ["M"])}</div>
+      <div class="blk-bench" data-drop="bench">
+        ${r.blockLoose.length ? r.blockLoose.map((n, i) => `<div class="blk-loose">${renderBlockNode(n, ["L" + i])}</div>`).join("")
+          : `<span class="blk-bench-hint">Établi : dépose ici des blocs pour les préparer côte à côte, puis glisse-les dans la réponse.</span>`}
+      </div>
+    </div>
     <div class="blk-foot">
       <span class="blk-eq">réponse envoyée =</span>
       <code class="blk-formula${comp.ok ? "" : " bad"}">${comp.ok ? escapeHtml(comp.s) : "bloc incomplet…"}</code>
+      ${r.blockLoose.length ? `<button type="button" class="btn-link blk-clear-bench" title="supprime les blocs de l'établi (pas la réponse)">vider l'établi</button>` : ""}
     </div>`;
+  const pal = host.querySelector(".blk-palette");
+  const applyFilter = blkWirePalette(pal, r);
+  if (search) { pal.querySelector(".blk-search").value = search; applyFilter(); }
   const refresh = () => { renderBlockEditor(card, r); pwnSave(); schedulePwnPreview(); };
-  host.querySelectorAll(".blk-slot").forEach(b => b.addEventListener("click", (e) => openBlockPalette(e.currentTarget, r, JSON.parse(e.currentTarget.dataset.path), refresh)));
-  host.querySelectorAll(".blk-del").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); blkSetAt(r, JSON.parse(e.currentTarget.dataset.path), null); refresh(); }));
-  host.querySelectorAll(".blk-op-sel").forEach(s => s.addEventListener("change", (e) => { blkNodeAt(r.blockTree, JSON.parse(e.currentTarget.dataset.path)).op = e.currentTarget.value; refresh(); }));
+  const pathOf = (el) => JSON.parse(el.dataset.path);
+  host.querySelectorAll(".blk-slot").forEach(b => b.addEventListener("click", (e) => openBlockPalette(e.currentTarget, r, pathOf(e.currentTarget), refresh)));
+  host.querySelectorAll(".blk-del").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); blkSetAt(r, pathOf(e.currentTarget), null); refresh(); }));
+  host.querySelectorAll(".blk-op-sel").forEach(s => s.addEventListener("change", (e) => { const n = blkNodeAt(r, pathOf(e.currentTarget)); if (n) n.op = e.currentTarget.value; refresh(); }));
+  host.querySelectorAll(".blk-argp, .blk-argm").forEach(b => b.addEventListener("click", (e) => {
+    const n = blkNodeAt(r, pathOf(e.currentTarget)); if (!n) return;
+    if (e.currentTarget.classList.contains("blk-argp")) n.args.push(null); else if (n.args.length) n.args.pop();
+    refresh();
+  }));
+  host.querySelector(".blk-clear-bench")?.addEventListener("click", () => { r.blockLoose = []; refresh(); });
   host.querySelectorAll(".blk-in").forEach(inp => inp.addEventListener("input", (e) => {
-    const n = blkNodeAt(r.blockTree, JSON.parse(e.currentTarget.dataset.path)); if (n) n.val = e.currentTarget.value;
+    const n = blkNodeAt(r, pathOf(e.currentTarget)); if (!n) return;
+    if (e.currentTarget.classList.contains("blk-fname")) n.fn = e.currentTarget.value.trim(); else n.val = e.currentTarget.value;
     const comp2 = compileBlock(r.blockTree); if (comp2.ok) r.formula = comp2.s;
     const code = host.querySelector(".blk-formula"); if (code) { code.textContent = comp2.ok ? comp2.s : "bloc incomplet…"; code.classList.toggle("bad", !comp2.ok); }
     pwnSave(); schedulePwnPreview();
   }));
   // ── glisser-déposer façon Scratch ──
   host.querySelectorAll(".blk-pal-chip").forEach(c => c.addEventListener("dragstart", (e) => {
-    e.dataTransfer.setData("text/plain", "new:" + c.dataset.kind); e.dataTransfer.effectAllowed = "copy";
+    e.dataTransfer.setData("text/plain", "new:" + c.dataset.kind); e.dataTransfer.effectAllowed = "copyMove";
   }));
   host.querySelectorAll(".blk[data-bpath]").forEach(b => b.addEventListener("dragstart", (e) => {
     if (e.target.closest("input, select, .blk-del")) { e.preventDefault(); return; }
     e.stopPropagation();
-    e.dataTransfer.setData("text/plain", "move:" + b.dataset.bpath); e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", "move:" + b.dataset.bpath); e.dataTransfer.effectAllowed = "copyMove";
   }));
-  const dropTargets = (sel) => host.querySelectorAll(sel).forEach(t => {
-    t.addEventListener("dragover", (e) => { e.preventDefault(); t.classList.add("drop-over"); });
+  // Lit ce qui est glissé : un nouveau bloc, ou un bloc retiré de sa place.
+  const take = (data, target) => {
+    if (data.startsWith("new:")) return blkMake(data.slice(4));
+    if (!data.startsWith("move:")) return null;
+    const src = JSON.parse(data.slice(5));
+    if (target && src.length <= target.length && src.every((s, i) => String(target[i]) === String(s))) return null;  // pas dans lui-même
+    const node = blkNodeAt(r, src); if (!node) return null;
+    blkSetAt(r, src, null);
+    return node;
+  };
+  host.querySelectorAll(".blk-slot").forEach(t => {
+    t.addEventListener("dragover", (e) => { e.preventDefault(); e.stopPropagation(); t.classList.add("drop-over"); });
     t.addEventListener("dragleave", () => t.classList.remove("drop-over"));
     t.addEventListener("drop", (e) => {
       e.preventDefault(); e.stopPropagation(); t.classList.remove("drop-over");
-      const data = e.dataTransfer.getData("text/plain"); if (!data) return;
-      const target = JSON.parse(t.dataset.path);
-      if (data.startsWith("new:")) { blkSetAt(r, target, blkMake(data.slice(4))); refresh(); }
-      else if (data.startsWith("move:")) {
-        const src = JSON.parse(data.slice(5));
-        const inside = src.length <= target.length && src.every((s, i) => String(target[i]) === String(s));
-        if (inside) return;                       // on ne glisse pas un bloc dans lui-même
-        const node = blkNodeAt(r.blockTree, src); if (!node) return;
-        blkSetAt(r, src, null); blkSetAt(r, target, node); refresh();
-      }
+      const target = pathOf(t);
+      const node = take(e.dataTransfer.getData("text/plain") || "", target); if (!node) return;
+      blkSetAt(r, target, node); refresh();
     });
   });
-  dropTargets(".blk-slot");
-  // la zone vide (racine) accepte aussi un dépôt quand l'arbre est vide
-  if (!r.blockTree) dropTargets(".blk-canvas");
+  // Tout le reste du plan de travail = l'établi : le bloc s'y pose à côté des autres.
+  const canvas = host.querySelector(".blk-canvas");
+  canvas.addEventListener("dragover", (e) => { e.preventDefault(); canvas.classList.add("drop-over"); });
+  canvas.addEventListener("dragleave", (e) => { if (!canvas.contains(e.relatedTarget)) canvas.classList.remove("drop-over"); });
+  canvas.addEventListener("drop", (e) => {
+    e.preventDefault(); canvas.classList.remove("drop-over");
+    const data = e.dataTransfer.getData("text/plain") || "";
+    if (/^move:\[\s*"L\d+"\s*\]$/.test(data)) return;              // déjà posé seul sur l'établi
+    // réponse vide : un dépôt sur sa ligne la remplit directement
+    const onAnswer = !!e.target.closest(".blk-answer") && !r.blockTree;
+    const node = take(data, null); if (!node) return;
+    if (onAnswer) r.blockTree = node; else { r.blockLoose = (r.blockLoose || []).filter(Boolean); r.blockLoose.push(node); }
+    refresh();
+  });
 }
 
-// Palette flottante : liste les blocs qu'on peut poser dans un trou.
+// Palette flottante (clic sur un trou) : mêmes blocs, avec recherche.
 let blkPopEl = null;
 function closeBlockPalette() { if (blkPopEl) { blkPopEl.remove(); blkPopEl = null; document.removeEventListener("pointerdown", blkPopOutside, true); } }
 function blkPopOutside(e) { if (blkPopEl && !blkPopEl.contains(e.target) && !e.target.classList.contains("blk-slot")) closeBlockPalette(); }
 function openBlockPalette(anchor, r, path, done) {
   closeBlockPalette();
-  const names = r.vars.map(v => v.name).filter(Boolean);
-  const group = (title, items) => items.length ? `<div class="blk-pop-grp"><span class="blk-pop-t">${title}</span><div class="blk-pop-row">${items.join("")}</div></div>` : "";
-  const btn = (kind, label, cls) => `<button type="button" class="blk-pop-b ${cls}" data-kind="${escapeHtml(kind)}">${escapeHtml(label)}</button>`;
   const pop = document.createElement("div");
-  pop.className = "blk-pop";
-  pop.innerHTML =
-    group("Variables", names.map(n => btn("var:" + n, n, "blk-var"))) +
-    group("Valeurs", [btn("num", "nombre", "blk-num"), btn("str", "texte", "blk-str")]) +
-    group("Opérations", BLK_OPS.map(([v, l]) => btn("op:" + v, `a ${v} b`, "blk-op"))) +
-    group("Transformations", BLK_UNARY.map(([f, l]) => btn("fn1:" + f, l, "blk-fn")).concat(BLK_MULTI.map(([f, a, l]) => btn("fn:" + f, l, "blk-fn"))));
+  pop.className = "blk-pop blk-palette";
+  pop.innerHTML = blkPaletteHTML(r, "button");
   document.body.appendChild(pop);
   blkPopEl = pop;
+  blkWirePalette(pop, r);
   const rc = anchor.getBoundingClientRect();
-  pop.style.left = Math.min(rc.left, window.innerWidth - pop.offsetWidth - 12) + "px";
-  pop.style.top = (rc.bottom + 6) + "px";
-  pop.querySelectorAll(".blk-pop-b").forEach(b => b.addEventListener("click", () => { blkSetAt(r, path, blkMake(b.dataset.kind)); closeBlockPalette(); done(); }));
+  pop.style.left = Math.max(8, Math.min(rc.left, window.innerWidth - pop.offsetWidth - 12)) + "px";
+  pop.style.top = (rc.bottom + pop.offsetHeight + 12 > window.innerHeight ? Math.max(8, rc.top - pop.offsetHeight - 6) : rc.bottom + 6) + "px";
+  pop.querySelectorAll(".blk-pal-chip").forEach(b => { b.draggable = false; b.addEventListener("click", () => { blkSetAt(r, path, blkMake(b.dataset.kind)); closeBlockPalette(); done(); }); });
+  pop.querySelector(".blk-search").focus();
   setTimeout(() => document.addEventListener("pointerdown", blkPopOutside, true), 0);
 }
 
@@ -3559,7 +3726,7 @@ pwnChipsEl.addEventListener("click", (e) => {
 function placePwnChips() {
   const slot = $(`.pwn-rule[data-i="${pwn.active}"] .pr-chips-slot`);
   const r = pwn.rules[pwn.active];
-  if (slot && r && r.mode !== "script") slot.appendChild(pwnChipsEl);
+  if (slot && r && r.mode !== "script" && r.useBlocks === false) slot.appendChild(pwnChipsEl);
   else pwnChipsEl.remove();
 }
 
@@ -3649,11 +3816,11 @@ $("#btn-pwn-auto").addEventListener("click", async () => {
 });
 // Tester les regex : relance une connexion fraîche, récupère ce que le serveur
 // envoie, et surligne dans le terminal ce que capture chaque variable.
-$("#btn-pwn-regtest").addEventListener("click", async () => {
+// Le bouton est dans chaque règle (à côté de ses variables).
+async function pwnRegTest(btn, ruleIndex) {
   if (pwn.auto) { showToast("Arrête d'abord la réponse automatique.", 4000, "fail"); return; }
-  const rule = activeRule();
-  if (!rule.vars.some(v => v.name && v.regex)) { showToast("Cette règle n'a pas de variable avec une regex.", 4500, "fail"); return; }
-  const btn = $("#btn-pwn-regtest");
+  const rule = pwn.rules[ruleIndex] || activeRule();
+  if (!rule.vars.some(v => v.name && v.regex)) { showToast("Cette règle n'a pas de variable avec une regex : sélectionne un nombre dans le terminal.", 4500, "fail"); return; }
   setBtnPhase(btn, "busy");
   // connexion fraîche (le service se ferme souvent après chaque essai)
   if (state.pwnWs) { try { state.pwnWs.close(); } catch { /* déjà fermé */ } }
@@ -3670,13 +3837,16 @@ $("#btn-pwn-regtest").addEventListener("click", async () => {
   const term = $("#pwn-terminal");
   const box = document.createElement("div");
   box.className = "rx-result";
-  box.innerHTML = `<div class="rx-result-head">${ic("crosshair")}Test des regex — règle ${pwn.active + 1} : ${count} correspondance(s)</div>`
+  box.innerHTML = `<div class="rx-result-head">${ic("crosshair")}Test des regex — règle ${pwn.rules.indexOf(rule) + 1} : ${count} correspondance(s)</div>`
     + `<div class="rx-result-body">${html || '<span class="muted">(rien reçu du serveur)</span>'}</div>`;
   term.appendChild(box);
   term.scrollTop = term.scrollHeight;
+  // le résultat s'affiche dans le terminal : on le ramène à l'écran s'il est hors champ
+  const tr = term.getBoundingClientRect();
+  if (tr.bottom < 0 || tr.top > window.innerHeight) term.scrollIntoView({ behavior: "smooth", block: "center" });
   setBtnPhase(btn, count ? "ok" : "fail");
   showToast(count ? `${count} correspondance(s) surlignée(s) dans le terminal.` : "Aucune de tes regex ne correspond à ce qui est reçu.", 4000, count ? "ok" : "fail");
-});
+}
 function onPwnAuto(msg) {
   const st = $("#pwn-auto-status");
   const btn = $("#btn-pwn-auto");

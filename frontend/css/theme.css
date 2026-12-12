@@ -1328,14 +1328,52 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .rx-tag { font-family: var(--font-ui); font-size: 10px; font-weight: 700; color: var(--rc); line-height: 1.1; margin-top: 2px; letter-spacing: .01em; }
 
 /* ════ Blocs façon Scratch : palette permanente + glisser-déposer ════ */
-.blk-palette { display: flex; flex-wrap: wrap; gap: 12px 18px; padding: 12px 14px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, #fff 2%, var(--bg-card)); }
-.blk-pal-grp { display: flex; flex-direction: column; gap: 6px; }
-.blk-pal-t { font-size: 11px; color: var(--muted); }
-.blk-pal-row { display: flex; flex-wrap: wrap; gap: 6px; max-width: 430px; }
-.blk-pal-chip { cursor: grab; user-select: none; font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; padding: 5px 10px; border-radius: 8px; }
+.blk-palette { padding: 10px 12px 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, #fff 2%, var(--bg-card)); }
+.blk-pal-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.blk-cats { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; }
+.blk-cat {
+  font-family: var(--font-ui); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+  background: transparent; color: var(--text-2); border: 1px solid var(--border);
+  transition: color var(--dur-micro), border-color var(--dur-micro), background var(--dur-micro);
+}
+.blk-cat:hover { color: var(--text); border-color: var(--border-strong); }
+.blk-cat.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); border-color: var(--accent); }
+.view .blk-search { flex: 0 1 190px; min-width: 130px; padding: 5px 10px; font-size: 12.5px; }
+.blk-pal-chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 66px; max-height: 136px; overflow-y: auto; align-content: flex-start; padding-right: 2px; }
+.blk-pop .blk-pal-chips { max-height: 46vh; }
+.blk-pal-chip { cursor: grab; user-select: none; font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; padding: 5px 10px; border-radius: 8px; border: 1.5px solid transparent; }
+.blk-pal-chip[hidden], .blk-pal-empty[hidden], .blk-pal-none[hidden] { display: none; }
 .blk-pal-chip:active { cursor: grabbing; }
 .blk-pal-chip.blk-var { color: #fff; }
-.blk-pal-empty { font-size: 12px; color: var(--muted); font-style: italic; }
+.blk-pal-empty, .blk-pal-none { font-size: 12px; color: var(--muted); font-style: italic; align-self: center; }
+.blk-pop.blk-palette { margin: 0; width: min(520px, 94vw); }
+.blk-pop .blk-pal-chip { cursor: pointer; }
+
+/* Plan de travail : ligne « réponse = » + établi où les blocs attendent côte à côte. */
+.blk-canvas { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.blk-answer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.blk-answer-t { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.blk-bench {
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; min-height: 46px;
+  padding: 10px; border-top: 1px dashed var(--border); margin: 0 -4px -4px;
+}
+.blk-loose { display: inline-flex; }
+.blk-loose > .blk { box-shadow: 0 2px 0 color-mix(in srgb, #000 28%, transparent), 0 0 0 1px color-mix(in srgb, #fff 6%, transparent); }
+.blk-bench-hint { font-size: 12px; color: var(--muted); font-style: italic; align-self: center; }
+.blk-slot.named { width: auto; min-width: 30px; padding: 0 8px; font-size: 11.5px; font-weight: 600; font-family: var(--font-ui); }
+.blk-slot.opt { opacity: .6; border-style: dotted; }
+.blk-fname { width: 9ch; color: var(--ink-pink); }
+.blk-arity { display: inline-flex; gap: 2px; }
+.blk-argp, .blk-argm {
+  width: 18px; height: 18px; padding: 0; border-radius: 5px; cursor: pointer; font-size: 12px; line-height: 1;
+  background: color-mix(in srgb, #000 22%, transparent); color: inherit; border: 1px solid var(--border);
+}
+.blk-argp:hover, .blk-argm:hover { border-color: var(--ink-pink); }
+
+/* Règle : test des regex à côté des variables. */
+.pr-var-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 6px 0 4px; }
+.pr-regtest { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 5px 11px; }
+.pr-regtest .ic { width: 14px; height: 14px; color: var(--accent); }
 .blk[data-bpath] { cursor: grab; }
 .blk[data-bpath]:active { cursor: grabbing; }
 .blk-slot.drop-over, .blk-canvas.drop-over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); border-style: solid; }
