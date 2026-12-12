@@ -15,3 +15,6 @@ ctf-data/
 .DS_Store
 .env
 *.log
+
+# Hallmark (outil de design) : état local
+.hallmark/

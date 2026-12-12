@@ -6,11 +6,56 @@
 <title>CTF Toolkit</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/theme.css">
 </head>
 <body class="onboarding-active">
+<!-- Icônes : Lucide (https://lucide.dev), licence ISC -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+<symbol id="i-terminal" viewBox="0 0 24 24"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
+<symbol id="i-file-code" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 12.5 8 15l2 2.5"/><path d="m14 12.5 2 2.5-2 2.5"/></symbol>
+<symbol id="i-rotate-cw" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+<symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-external-link" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></symbol>
+<symbol id="i-music" viewBox="0 0 24 24"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19"/><circle cx="18" cy="16" r="3"/><circle cx="6" cy="19" r="3"/></symbol>
+<symbol id="i-music-2" viewBox="0 0 24 24"><path d="m19 6-5.2-3.9a.5.5 0 0 0-.8.4V18"/><circle cx="9" cy="18" r="4"/></symbol>
+<symbol id="i-turtle" viewBox="0 0 24 24"><path d="m12 10 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a8 8 0 1 0-16 0v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3l2-4z"/><path d="M4.82 7.9 8 10"/><path d="M15.18 7.9 12 10"/><path d="M16.93 10H20a2 2 0 0 1 0 4H2"/></symbol>
+<symbol id="i-rabbit" viewBox="0 0 24 24"><path d="M13 16a3 3 0 0 1 2.24 5"/><path d="M18 12h.01"/><path d="M18 21h-8a4 4 0 0 1-4-4 7 7 0 0 1 7-7h.2L9.6 6.4a1 1 0 1 1 2.8-2.8L15.8 7h.2c3.3 0 6 2.7 6 6v1a2 2 0 0 1-2 2h-1a3 3 0 0 0-3 3"/><path d="M20 8.54V4a2 2 0 1 0-4 0v3"/><path d="M7.612 12.524a3 3 0 1 0-1.6 4.3"/></symbol>
+<symbol id="i-volume-1" viewBox="0 0 24 24"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/></symbol>
+<symbol id="i-volume-2" viewBox="0 0 24 24"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></symbol>
+<symbol id="i-cassette-tape" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><circle cx="8" cy="10" r="2"/><path d="M8 12h8"/><circle cx="16" cy="10" r="2"/><path d="m6 20 .7-2.9A1.4 1.4 0 0 1 8.1 16h7.8a1.4 1.4 0 0 1 1.4 1l.7 3"/></symbol>
+<symbol id="i-rewind" viewBox="0 0 24 24"><path d="M12 6a2 2 0 0 0-3.414-1.414l-6 6a2 2 0 0 0 0 2.828l6 6A2 2 0 0 0 12 18z"/><path d="M22 6a2 2 0 0 0-3.414-1.414l-6 6a2 2 0 0 0 0 2.828l6 6A2 2 0 0 0 22 18z"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+<symbol id="i-key-round" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+<symbol id="i-syringe" viewBox="0 0 24 24"><path d="m18 2 4 4"/><path d="m17 7 3-3"/><path d="M19 9 8.7 19.3c-1 1-2.5 1-3.4 0l-.6-.6c-1-1-1-2.5 0-3.4L15 5"/><path d="m9 11 4 4"/><path d="m5 19-3 3"/><path d="m14 4 6 6"/></symbol>
+<symbol id="i-dna" viewBox="0 0 24 24"><path d="m10 16 1.5 1.5"/><path d="m14 8-1.5-1.5"/><path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993"/><path d="m16.5 10.5 1 1"/><path d="m17 6-2.891-2.891"/><path d="M2 15c6.667-6 13.333 0 20-6"/><path d="m20 9 .891.891"/><path d="M3.109 14.109 4 15"/><path d="m6.5 12.5 1 1"/><path d="m7 18 2.891 2.891"/><path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993"/></symbol>
+<symbol id="i-id-card" viewBox="0 0 24 24"><path d="M13 19a4 4 0 0 0-8 0"/><path d="M16 10h2"/><path d="M16 14h2"/><circle cx="9" cy="12" r="3"/><rect x="2" y="5" width="20" height="14" rx="2"/></symbol>
+<symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></symbol>
+<symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/></symbol>
+<symbol id="i-zap" viewBox="0 0 24 24"><path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13"/><path d="m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11"/><path d="m9 15 6-6"/></symbol>
+<symbol id="i-crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></symbol>
+<symbol id="i-file-text" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-loader-circle" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></symbol>
+<symbol id="i-package" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/></symbol>
+<symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+<symbol id="i-square" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/></symbol>
+<symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+<symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="i-variable" viewBox="0 0 24 24"><path d="M8 21s-4-3-4-9 4-9 4-9"/><path d="M16 3s4 3 4 9-4 9-4 9"/><line x1="15" x2="9" y1="9" y2="15"/><line x1="9" x2="15" y1="9" y2="15"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol><symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol><symbol id="i-list-plus" viewBox="0 0 24 24"><path d="M16 5H3"/><path d="M11 12H3"/><path d="M16 19H3"/><path d="M18 9v6"/><path d="M21 12h-6"/></symbol>
+</svg>
 
 <div id="onboarding">
   <button type="button" id="ob-back" class="ob-back" style="display:none">&larr; retour</button>
@@ -85,7 +130,7 @@
       <div class="tile-grid cols-2" style="margin-top:14px">
         <button type="button" id="ob-btn-create" class="tile primary big">
           <span class="tile-title">Créer et continuer</span>
-          <span class="tile-sub">extraction + recon automatiques, puis direction la section -- ou Entrée</span>
+          <span class="tile-sub">extraction + recon automatiques, puis direction la section : ou Entrée</span>
         </button>
       </div>
       <pre id="ob-create-output" class="output"></pre>
@@ -121,7 +166,7 @@
   <div class="brand">CTF Toolkit</div>
   <!-- Challenge actif : un seul, fixe, quel que soit l'onglet ouvert.
        Les onglets ne sont que des boîtes à outils, ils ne changent jamais
-       de challenge -- on en change uniquement via « Changer ». -->
+       de challenge : on en change uniquement via « Changer ». -->
   <div class="active-chall" id="active-chall">
     <span class="ac-dot" id="ac-dot"></span>
     <div class="ac-text">
@@ -157,8 +202,8 @@
       <h2>Challenge sélectionné</h2>
       <div id="challenge-summary" class="muted">Aucun challenge actif : clique « Changer » en haut à droite.</div>
       <div class="handoff-row" id="dash-handoff" style="display:none">
-        <button type="button" class="btn-open-terminal">⌨ Terminal dans ce dossier</button>
-        <button type="button" class="btn-open-editor">📝 Ouvrir solve.py</button>
+        <button type="button" class="btn-open-terminal"><svg class="ic" aria-hidden="true"><use href="#i-terminal"></use></svg>Terminal dans ce dossier</button>
+        <button type="button" class="btn-open-editor"><svg class="ic" aria-hidden="true"><use href="#i-file-code"></use></svg>Ouvrir solve.py</button>
       </div>
       <div id="flag-box" style="display:none">
         <label>Flag <input type="text" id="flag-input" placeholder="CTF{...}"></label>
@@ -194,7 +239,7 @@
 
   <div class="card">
     <h2>Journal des actions</h2>
-    <p class="muted">Rempli automatiquement à chaque action menée depuis l'outil sur ce challenge — utile en y revenant plus tard.</p>
+    <p class="muted">Rempli automatiquement à chaque action menée depuis l'outil sur ce challenge, utile en y revenant plus tard.</p>
     <pre id="journal-output" class="output"></pre>
   </div>
 </section>
@@ -205,7 +250,7 @@
       <span class="stego-file-label">Fichier</span>
       <select id="stego-file"></select>
       <span id="stego-file-type" class="stego-type-badge"></span>
-      <button type="button" id="btn-stego-rerun" title="Refait toutes les analyses automatiques de ce fichier">↻ Relancer l'analyse</button>
+      <button type="button" id="btn-stego-rerun" title="Refait toutes les analyses automatiques de ce fichier"><svg class="ic" aria-hidden="true"><use href="#i-rotate-cw"></use></svg>Relancer l'analyse</button>
     </div>
     <p class="muted" id="stego-filetype-note" style="margin:8px 0 0"></p>
     <div id="stego-image-preview" style="display:none"><img id="stego-image-preview-img" alt=""><span id="stego-image-preview-dims"></span></div>
@@ -220,18 +265,18 @@
     <div class="stego-lab">
       <div class="lab-viewer">
         <div class="lab-toolbar">
-          <button type="button" id="lab-prev" title="vue précédente (←)">◀</button>
-          <span class="lab-view-name" id="lab-view-name">—</span>
-          <button type="button" id="lab-next" title="vue suivante (→)">▶</button>
+          <button type="button" id="lab-prev" title="vue précédente (←)" aria-label="vue précédente"><svg class="ic" aria-hidden="true"><use href="#i-chevron-left"></use></svg></button>
+          <span class="lab-view-name" id="lab-view-name">Aucune vue</span>
+          <button type="button" id="lab-next" title="vue suivante (→)" aria-label="vue suivante"><svg class="ic" aria-hidden="true"><use href="#i-chevron-right"></use></svg></button>
           <span class="lab-sep"></span>
           <span class="lab-zoom" id="lab-zoom">
             <button type="button" data-zoom="fit" class="on">Ajuster</button><button type="button" data-zoom="1">1×</button><button type="button" data-zoom="2">2×</button><button type="button" data-zoom="4">4×</button><button type="button" data-zoom="8">8×</button>
           </span>
           <span class="lab-sep"></span>
-          <a id="lab-open" target="_blank" title="ouvrir dans un onglet">↗</a>
-          <a id="lab-dl" download title="télécharger cette vue">⤓</a>
+          <a id="lab-open" target="_blank" title="ouvrir dans un onglet" aria-label="ouvrir dans un onglet"><svg class="ic" aria-hidden="true"><use href="#i-external-link"></use></svg></a>
+          <a id="lab-dl" download title="télécharger cette vue" aria-label="télécharger cette vue"><svg class="ic" aria-hidden="true"><use href="#i-download"></use></svg></a>
         </div>
-        <div class="lab-stage" id="lab-stage"><img id="lab-img" alt="vue sélectionnée"><div class="lab-empty muted" id="lab-empty">Choisis une image : toutes les vues apparaissent à droite.</div></div>
+        <div class="lab-stage" id="lab-stage"><img id="lab-img" alt="vue sélectionnée" data-slot="vue choisie"><div class="lab-empty muted" id="lab-empty">Choisis une image : toutes les vues apparaissent à droite.</div></div>
         <div class="lab-pixel" id="lab-pixel"><span class="muted">Survole l'image : position et valeurs du pixel (original).</span></div>
         <details class="lab-filters">
           <summary>Réglages en direct (luminosité, contraste, teinte…)</summary>
@@ -281,56 +326,56 @@
         <div class="audio-workbench">
           <div class="audio-wave-panel">
             <div class="audio-wave-toolbar">
-              <button type="button" id="audio-play-toggle" class="audio-play-btn" title="Lecture / pause">▶</button>
+              <button type="button" id="audio-play-toggle" class="audio-play-btn" title="Lecture / pause" aria-label="Lecture / pause"><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg></button>
               <div class="audio-wave-time"><span id="audio-wave-cur">0:00</span> / <span id="audio-wave-dur">0:00</span></div>
               <span class="audio-wave-label" id="audio-orig-label">Fichier original</span>
             </div>
-            <canvas id="audio-wave-canvas" class="audio-wave-canvas" height="120"></canvas>
+            <canvas id="audio-wave-canvas" class="audio-wave-canvas" height="120" aria-label="Forme d'onde du fichier original"></canvas>
             <audio id="audio-wave-audio" preload="metadata"></audio>
           </div>
 
           <div class="audio-wave-panel" id="audio-result-panel">
             <div class="audio-wave-toolbar">
-              <button type="button" id="audio-result-play-toggle" class="audio-play-btn" title="Lecture / pause">▶</button>
+              <button type="button" id="audio-result-play-toggle" class="audio-play-btn" title="Lecture / pause" aria-label="Lecture / pause"><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg></button>
               <div class="audio-wave-time"><span id="audio-result-cur">0:00</span> / <span id="audio-result-dur">0:00</span></div>
               <span class="audio-wave-label" id="audio-result-label">Résultat : clique un filtre ci-dessous, il s'affiche ici</span>
             </div>
-            <canvas id="audio-result-canvas" class="audio-wave-canvas" height="120"></canvas>
+            <canvas id="audio-result-canvas" class="audio-wave-canvas" height="120" aria-label="Forme d'onde du résultat"></canvas>
             <audio id="audio-result-audio" preload="metadata"></audio>
           </div>
 
           <div class="audio-presets">
-            <div class="step-flag"><span class="num">♪</span><span class="txt">Filtres -- un clic, sans Audacity</span></div>
+            <div class="step-flag"><span class="num"><svg class="ic" aria-hidden="true"><use href="#i-music"></use></svg></span><span class="txt">Filtres : un clic, sans Audacity</span></div>
             <div class="tile-grid audio-preset-grid">
               <button type="button" class="tile audio-preset" data-mode="tempo" data-value="0.5">
-                <span class="tile-title">🐢 Ralentir ×0.5</span>
+                <span class="tile-title"><svg class="ic" aria-hidden="true"><use href="#i-turtle"></use></svg>Ralentir ×0.5</span>
                 <span class="tile-sub">hauteur conservée</span>
               </button>
               <button type="button" class="tile audio-preset" data-mode="tempo" data-value="2">
-                <span class="tile-title">🐇 Accélérer ×2</span>
+                <span class="tile-title"><svg class="ic" aria-hidden="true"><use href="#i-rabbit"></use></svg>Accélérer ×2</span>
                 <span class="tile-sub">hauteur conservée</span>
               </button>
               <button type="button" class="tile audio-preset" data-mode="pitch" data-value="-6">
-                <span class="tile-title">🔉 Plus grave</span>
+                <span class="tile-title"><svg class="ic" aria-hidden="true"><use href="#i-volume-1"></use></svg>Plus grave</span>
                 <span class="tile-sub">-6 demi-tons, vitesse conservée</span>
               </button>
               <button type="button" class="tile audio-preset" data-mode="pitch" data-value="6">
-                <span class="tile-title">🔊 Plus aigu</span>
+                <span class="tile-title"><svg class="ic" aria-hidden="true"><use href="#i-volume-2"></use></svg>Plus aigu</span>
                 <span class="tile-sub">+6 demi-tons, vitesse conservée</span>
               </button>
               <button type="button" class="tile audio-preset" data-mode="speed" data-value="0.5">
-                <span class="tile-title">📼 Ralenti façon bande</span>
-                <span class="tile-sub">×0.5 -- change aussi la hauteur</span>
+                <span class="tile-title"><svg class="ic" aria-hidden="true"><use href="#i-cassette-tape"></use></svg>Ralenti façon bande</span>
+                <span class="tile-sub">×0.5 : change aussi la hauteur</span>
               </button>
               <button type="button" class="tile audio-preset" data-mode="reverse" data-value="0">
-                <span class="tile-title">⏪ Inverser le sens</span>
-                <span class="tile-sub">lu à rebours -- message caché à l'envers ?</span>
+                <span class="tile-title"><svg class="ic" aria-hidden="true"><use href="#i-rewind"></use></svg>Inverser le sens</span>
+                <span class="tile-sub">lu à rebours : message caché à l'envers ?</span>
               </button>
             </div>
 
             <div class="audio-bpm-box">
-              <div class="step-flag"><span class="num">♫</span><span class="txt">Caler le tempo sur un BPM précis</span></div>
-              <p class="muted" style="margin:0 0 10px">Plus fiable qu'un facteur approximatif pour retrouver un tempo rond (ex: un message ralenti depuis 140 vers 70 BPM) -- le BPM d'origine est détecté automatiquement, pas besoin de le connaître.</p>
+              <div class="step-flag"><span class="num"><svg class="ic" aria-hidden="true"><use href="#i-music-2"></use></svg></span><span class="txt">Caler le tempo sur un BPM précis</span></div>
+              <p class="muted" style="margin:0 0 10px">Plus fiable qu'un facteur approximatif pour retrouver un tempo rond (ex: un message ralenti depuis 140 vers 70 BPM) : le BPM d'origine est détecté automatiquement, pas besoin de le connaître.</p>
               <div class="button-row audio-bpm-row">
                 <button type="button" id="btn-audio-bpm-detect" class="tile" style="flex:0 0 auto">Détecter le BPM</button>
                 <span id="audio-bpm-detected" class="muted">BPM non détecté pour l'instant.</span>
@@ -405,7 +450,7 @@
         </button>
         <button data-stego="fix-png-dimensions" class="tile">
           <span class="tile-title">Réparer dimensions PNG</span>
-          <span class="tile-sub">déjà relancé automatiquement par Identifier -- ce bouton sert à le refaire après coup</span>
+          <span class="tile-sub">déjà relancé automatiquement par Identifier : ce bouton sert à le refaire après coup</span>
         </button>
         <button data-stego="bitplanes" class="tile">
           <span class="tile-title">Plans de bits LSB</span>
@@ -413,7 +458,7 @@
         </button>
         <button data-stego="channels" class="tile">
           <span class="tile-title">Split canaux</span>
-          <span class="tile-sub">isole R / G / B -- utile si un message n'apparaît que sur un seul canal</span>
+          <span class="tile-sub">isole R / G / B : utile si un message n'apparaît que sur un seul canal</span>
         </button>
         <button data-stego="zsteg" class="tile">
           <span class="tile-title">zsteg</span>
@@ -421,7 +466,7 @@
         </button>
         <button data-stego="png-chunks" class="tile">
           <span class="tile-title">Chunks PNG</span>
-          <span class="tile-sub">liste tous les chunks, même non standards -- un flag s'y cache parfois tel quel</span>
+          <span class="tile-sub">liste tous les chunks, même non standards : un flag s'y cache parfois tel quel</span>
         </button>
         <button data-stego="lsb-quick" class="tile">
           <span class="tile-title">LSB rapide</span>
@@ -458,7 +503,7 @@
 
   <div class="card">
     <h2>Découper un fichier concaténé</h2>
-    <p class="muted">Quand "Identifier" ou binwalk repère plusieurs signatures dans le même fichier (ex: deux images collées bout à bout), le résultat apparaît ici -- clique pour découper directement au bon offset, sans recopier les nombres à la main.</p>
+    <p class="muted">Quand "Identifier" ou binwalk repère plusieurs signatures dans le même fichier (ex: deux images collées bout à bout), le résultat apparaît ici : clique pour découper directement au bon offset, sans recopier les nombres à la main.</p>
     <div id="binwalk-signatures" class="muted">Lance "Identifier" ci-dessus pour voir les signatures détectées.</div>
     <div class="button-row">
       <input type="number" id="carve-start" placeholder="offset de début">
@@ -553,7 +598,7 @@
       <div class="tile-grid cols-2">
         <button id="btn-decode-attempts" class="tile primary big">
           <span class="tile-title">Essayer tous les décodages</span>
-          <span class="tile-sub">base64 / hex / rot13 / césar / binaire en un seul clic -- pour un texte bizarre sans contexte</span>
+          <span class="tile-sub">base64 / hex / rot13 / césar / binaire en un seul clic : pour un texte bizarre sans contexte</span>
         </button>
       </div>
     </div>
@@ -571,7 +616,7 @@
         </button>
         <button id="btn-xor-keylen" class="tile">
           <span class="tile-title">Deviner longueur clé XOR</span>
-          <span class="tile-sub">XOR avec clé répétée -- lance ça avant le bruteforce</span>
+          <span class="tile-sub">XOR avec clé répétée : lance ça avant le bruteforce</span>
         </button>
         <button id="btn-xor-brute" class="tile">
           <span class="tile-title">XOR mono-octet bruteforce</span>
@@ -583,7 +628,7 @@
         </button>
         <button id="btn-hash-calc" class="tile">
           <span class="tile-title">Calculer un hash (texte → hash)</span>
-          <span class="tile-sub">le sens inverse de "Identifier" : tu as une valeur, tu veux md5/sha1/sha256/sha512/crc32 -- pour fabriquer un paramètre signé (ex: ?url=X&amp;h=md5(X) genre open redirect)</span>
+          <span class="tile-sub">le sens inverse de "Identifier" : tu as une valeur, tu veux md5/sha1/sha256/sha512/crc32 : pour fabriquer un paramètre signé (ex: ?url=X&amp;h=md5(X) genre open redirect)</span>
         </button>
       </div>
     </div>
@@ -592,7 +637,7 @@
 
   <div class="card">
     <h2>RSA rapide (RsaCtfTool)</h2>
-    <p class="muted">Tu as <code>n</code>, <code>e</code>, <code>c</code> ? Essaie ça en premier -- automatique, couvre beaucoup de cas. Pas suffisant ? La carte "Attaques RSA classiques" juste en dessous couvre les cas précis (clé privée petite, p et q proches...).</p>
+    <p class="muted">Tu as <code>n</code>, <code>e</code>, <code>c</code> ? Essaie ça en premier : automatique, couvre beaucoup de cas. Pas suffisant ? La carte "Attaques RSA classiques" juste en dessous couvre les cas précis (clé privée petite, p et q proches...).</p>
     <div class="button-row">
       <input type="text" id="rsa-n" placeholder="n">
       <input type="text" id="rsa-e" placeholder="e (défaut 65537)">
@@ -683,35 +728,35 @@
       <button id="btn-copy-curl-url" type="button" title="Copier en commande curl">Copier en curl</button>
     </div>
     <div class="step-flag" style="margin:18px 0 10px">
-      <span class="num">2</span><span class="txt">Choisis un outil ci-dessous -- dans n'importe quel ordre, rien n'est obligatoire</span>
+      <span class="num">2</span><span class="txt">Choisis un outil ci-dessous : dans n'importe quel ordre, rien n'est obligatoire</span>
     </div>
   </div>
 
   <div class="web-tool-switcher">
     <div class="web-tool-list" id="web-tool-list">
       <button type="button" class="web-tool-btn active" data-tool="scan">
-        <span class="wt-icon">🔎</span><span class="wt-label">Analyser & choisir un point</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg></span><span class="wt-label">Analyser & choisir un point</span>
       </button>
       <button type="button" class="web-tool-btn" data-tool="headers">
-        <span class="wt-icon">🔑</span><span class="wt-label">En-têtes, cookies, auth</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-key-round"></use></svg></span><span class="wt-label">En-têtes, cookies, auth</span>
       </button>
       <button type="button" class="web-tool-btn" data-tool="injections">
-        <span class="wt-icon">💉</span><span class="wt-label">Injections avancées</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-syringe"></use></svg></span><span class="wt-label">Injections avancées</span>
       </button>
       <button type="button" class="web-tool-btn" data-tool="xsschain">
-        <span class="wt-icon">🧬</span><span class="wt-label">XSS stockée → fichier / SSRF</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-dna"></use></svg></span><span class="wt-label">XSS stockée → fichier / SSRF</span>
       </button>
       <button type="button" class="web-tool-btn" data-tool="jwt">
-        <span class="wt-icon">🪪</span><span class="wt-label">JWT</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-id-card"></use></svg></span><span class="wt-label">JWT</span>
       </button>
       <button type="button" class="web-tool-btn" data-tool="catcher">
-        <span class="wt-icon">🤖</span><span class="wt-label">Bot admin / catcher</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg></span><span class="wt-label">Bot admin / catcher</span>
       </button>
       <button type="button" class="web-tool-btn" data-tool="advanced">
-        <span class="wt-icon">🛠️</span><span class="wt-label">Recon, fuzzing, sqlmap, hydra, nuclei, Caido</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-wrench"></use></svg></span><span class="wt-label">Recon, fuzzing, sqlmap, hydra, nuclei, Caido</span>
       </button>
       <button type="button" class="web-tool-btn primary" data-tool="auto">
-        <span class="wt-icon">⚡</span><span class="wt-label">Attaque automatique</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-zap"></use></svg></span><span class="wt-label">Attaque automatique</span>
       </button>
     </div>
 
@@ -733,7 +778,7 @@
         <div id="web-scan-summary" class="muted" style="margin:0 0 10px"></div>
         <div id="web-candidates" class="tile-grid"></div>
         <p class="muted" id="web-no-candidates" style="display:none">
-          Aucun paramètre ni formulaire détecté automatiquement sur cette page -- regarde plutôt
+          Aucun paramètre ni formulaire détecté automatiquement sur cette page : regarde plutôt
           <b>Recon, fuzzing, sqlmap...</b> à gauche : <b>Recon</b> pour la techno utilisée, <b>Fuzzing</b>
           pour chercher d'autres pages (souvent un paramètre apparaît ailleurs).
         </p>
@@ -756,7 +801,7 @@
           </button>
           <button id="btn-probe-cmdi" class="tile">
             <span class="tile-title">Tester injection de commande</span>
-            <span class="tile-sub">time-based (ping/sleep) -- pas inclus dans le test groupé ci-dessus (~15s, délibérément lent)</span>
+            <span class="tile-sub">time-based (ping/sleep) : pas inclus dans le test groupé ci-dessus (~15s, délibérément lent)</span>
           </button>
         </div>
         <pre id="web-probe-output" class="output"></pre>
@@ -770,7 +815,7 @@
             pages du site (liens trouvés + pages courantes + celles que tu indiques) pour voir s'il ressort.
           </p>
           <div id="web-sink-hints" class="muted" style="margin:0 0 8px"></div>
-          <textarea id="xss-echo-urls" rows="2" style="width:100%" placeholder="URLs à vérifier en plus après soumission, une par ligne (optionnel -- ex: panel admin, export...)"></textarea>
+          <textarea id="xss-echo-urls" rows="2" style="width:100%" placeholder="URLs à vérifier en plus après soumission, une par ligne (optionnel : ex: panel admin, export...)"></textarea>
           <div class="button-row">
             <button id="btn-xss-probe-stored" class="tile primary" style="flex:0 0 auto">Chercher une XSS stockée (revisite plusieurs pages)</button>
             <button id="btn-ssti-probe-stored" class="tile" style="flex:0 0 auto">Chercher une SSTI stockée (idem, 6 moteurs)</button>
@@ -813,7 +858,7 @@
         <button id="btn-send-headers" class="tile primary" style="flex:0 0 auto">Envoyer</button>
       </div>
       <div class="button-row">
-        <input type="text" id="hdr-save-as" placeholder="nom de fichier pour sauvegarder la réponse brute (optionnel, ex: out.pdf) -- utile si la réponse est un PDF/zip/image, pas du HTML lisible" style="flex:1">
+        <input type="text" id="hdr-save-as" placeholder="nom de fichier pour sauvegarder la réponse brute (optionnel, ex: out.pdf) : utile si la réponse est un PDF/zip/image, pas du HTML lisible" style="flex:1">
       </div>
       <pre id="headers-output" class="output"></pre>
     </div>
@@ -842,7 +887,7 @@
 
       <p class="muted" style="margin:10px 0">
         Choisis un outil : ses paramètres s'affichent avec une courte explication, pour les remplir
-        vite sans deviner ce que chacun veut dire, aussi librement que dans un terminal -- tous
+        vite sans deviner ce que chacun veut dire, aussi librement que dans un terminal : tous
         travaillent sur l'URL donnée en haut de page.
       </p>
       <div class="button-row">
@@ -872,7 +917,7 @@
       <button id="btn-copy-curl-sqli" type="button" title="Copier en commande curl">Copier en curl</button>
     </div>
 
-    <h3>0. Automatique -- essaie ça en premier</h3>
+    <h3>0. Automatique : essaie ça en premier</h3>
     <p class="muted" style="margin:0 0 10px">
       Pas besoin de choisir le wrapper/l'oracle à la main : ça essaie une signature d'erreur SQL,
       puis chaque wrapper booléen connu (AND/OR, entier/chaîne, avec/sans commentaire) jusqu'à en
@@ -884,7 +929,7 @@
     </div>
     <pre id="sqli-auto-output" class="output"></pre>
 
-    <h3>1. Calibration manuelle -- si l'automatique ne trouve rien</h3>
+    <h3>1. Calibration manuelle : si l'automatique ne trouve rien</h3>
     <div class="button-row">
       <input type="text" id="sqli-true-payload" placeholder="payload VRAI, ex: 1 AND 1=1" value="1 AND 1=1">
       <input type="text" id="sqli-false-payload" placeholder="payload FAUX, ex: 1 AND 1=2" value="1 AND 1=2">
@@ -943,8 +988,8 @@
     </div>
     <pre id="sqli-extract-output" class="output"></pre>
 
-    <h3>Autres injections -- manuel (XSS, SSTI, LFI, commande)</h3>
-    <p class="muted" style="margin-top:14px">Réutilise l'URL/données/cookie ci-dessus (avec <code>{PAYLOAD}</code>) -- déjà fait automatiquement par "Tester les injections courantes" dans "Analyser".</p>
+    <h3>Autres injections : manuel (XSS, SSTI, LFI, commande)</h3>
+    <p class="muted" style="margin-top:14px">Réutilise l'URL/données/cookie ci-dessus (avec <code>{PAYLOAD}</code>) : déjà fait automatiquement par "Tester les injections courantes" dans "Analyser".</p>
     <div class="button-row">
       <button id="btn-xss-test">Tester XSS (réflexion)</button>
       <button id="btn-ssti-test">Tester SSTI (moteur de template)</button>
@@ -961,16 +1006,16 @@
       <p class="muted">
         Pour les cas où un champ stocké (profil, nom, signature...) finit sans échappement dans un
         document généré côté serveur (export PDF, badge, rapport...) par un moteur qui a accès au
-        disque/réseau local -- le payload s'exécute alors côté <b>serveur</b> au moment du rendu, pas
+        disque/réseau local : le payload s'exécute alors côté <b>serveur</b> au moment du rendu, pas
         dans ton navigateur.
       </p>
 
       <div class="step-block">
-        <p class="muted" style="margin:0 0 10px"><b>Automatique -- essaie ça en premier.</b>
+        <p class="muted" style="margin:0 0 10px"><b>Automatique : essaie ça en premier.</b>
           Donne juste l'URL où le champ doit ressortir (export, profil, generate.php...) : l'outil
           crawle le site tout seul pour trouver le formulaire d'inscription et celui de connexion,
           crée un compte jetable, place le payload dans le premier champ "profil" trouvé, déclenche
-          la page donnée, et garde les cookies de bout en bout -- aucune étape à écrire à la main.
+          la page donnée, et garde les cookies de bout en bout : aucune étape à écrire à la main.
         </p>
         <div class="button-row">
           <input type="text" id="xss-chain-auto-url" placeholder="URL où le champ stocké ressort (ex: http://cible/generate.php ou juste l'accueil)" style="flex:1">
@@ -986,10 +1031,10 @@
       </div>
 
       <details class="step-block" style="margin-top:14px">
-        <summary style="cursor:pointer">Manuel -- si l'automatique ne trouve pas le bon schéma</summary>
+        <summary style="cursor:pointer">Manuel : si l'automatique ne trouve pas le bon schéma</summary>
         <p class="muted" style="margin:10px 0">
           Décris toi-même la suite de requêtes (les cookies sont gardés d'une étape à l'autre), avec
-          <code>{XSS_PAYLOAD}</code> à la place du champ vulnérable -- il est remplacé par le payload
+          <code>{XSS_PAYLOAD}</code> à la place du champ vulnérable : il est remplacé par le payload
           généré automatiquement (généré et encodé pour toi).
         </p>
         <textarea id="xss-chain-steps" rows="4" style="width:100%" placeholder="une étape par ligne : METHODE|URL|DONNEES_POST (optionnel)
@@ -1048,18 +1093,18 @@ POST|http://cible/generate.php|text=hello"></textarea>
       <span class="muted" id="web-live-empty">Rien en cours.</span>
     </div>
     <div class="browser-chrome">
-      <button id="btn-browser-back" title="Précédent">←</button>
-      <button id="btn-browser-fwd" title="Suivant">→</button>
-      <button id="btn-browser-reload" title="Recharger">⟳</button>
+      <button id="btn-browser-back" title="Précédent" aria-label="Précédent"><svg class="ic" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+      <button id="btn-browser-fwd" title="Suivant" aria-label="Suivant"><svg class="ic" aria-hidden="true"><use href="#i-arrow-right"></use></svg></button>
+      <button id="btn-browser-reload" title="Recharger" aria-label="Recharger"><svg class="ic" aria-hidden="true"><use href="#i-refresh-cw"></use></svg></button>
       <div class="browser-url">
-        <span class="lock" title="Servi via le proxy local">🔗</span>
+        <span class="lock" title="Servi via le proxy local"><svg class="ic" aria-hidden="true"><use href="#i-link"></use></svg></span>
         <input type="text" id="browser-address" placeholder="http://cible/page" spellcheck="false">
       </div>
       <button id="btn-browser-go" title="Aller à cette adresse">Aller</button>
-      <button id="btn-web-open-tab" title="Ouvrir dans un vrai onglet (hors proxy)">↗</button>
+      <button id="btn-web-open-tab" title="Ouvrir dans un vrai onglet (hors proxy)" aria-label="Ouvrir dans un vrai onglet"><svg class="ic" aria-hidden="true"><use href="#i-external-link"></use></svg></button>
     </div>
     <div class="button-row" style="margin:10px 0">
-      <button id="btn-pick-mode" type="button" class="tile" style="flex:0 0 auto">🎯 Clique un champ/lien dans la page pour le tester</button>
+      <button id="btn-pick-mode" type="button" class="tile" style="flex:0 0 auto"><svg class="ic" aria-hidden="true"><use href="#i-crosshair"></use></svg>Clique un champ/lien dans la page pour le tester</button>
       <span class="muted" id="pick-mode-status"></span>
     </div>
     <div class="web-target-picker">
@@ -1075,7 +1120,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
         La page passe par un <b>proxy local</b> (servie depuis cette appli, pas directement depuis la
         cible) : ça contourne le blocage d'affichage en cadre (<code>X-Frame-Options</code>/CSP) et
         permet le clic ci-dessus. Limite : les pages qui font leurs propres requêtes en JavaScript
-        (SPA) peuvent ne pas fonctionner parfaitement à travers le proxy -- utilise ↗ (vrai onglet)
+        (SPA) peuvent ne pas fonctionner parfaitement à travers le proxy : utilise <svg class="ic" aria-hidden="true"><use href="#i-external-link"></use></svg> (vrai onglet)
         si l'affichage pose problème.
       </p>
     </details>
@@ -1089,7 +1134,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
 <section id="view-pwn" class="view">
   <div class="pwn-layout">
     <div class="card pwn-main">
-      <h2>Pwn / Prog — connexion au service</h2>
+      <h2>Pwn / Prog : connexion au service</h2>
       <div class="button-row pwn-connect-row">
         <input type="text" id="pwn-host" placeholder="host" value="127.0.0.1">
         <input type="number" id="pwn-port" placeholder="port" value="1337">
@@ -1127,12 +1172,12 @@ POST|http://cible/generate.php|text=hello"></textarea>
           <input type="text" id="pwn-stop" value="[A-Za-z0-9_]{2,}\{[^}\n]+\}" spellcheck="false"></label>
         <label title="attente après le dernier paquet reçu avant de répondre (questions envoyées en plusieurs morceaux)">Attente (ms) <input type="number" id="pwn-debounce" value="80" min="0" max="5000"></label>
       </div>
-      <button type="button" id="btn-pwn-auto" class="primary pwn-auto-btn">▶ Répondre automatiquement</button>
+      <button type="button" id="btn-pwn-auto" class="primary pwn-auto-btn"><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg>Répondre automatiquement</button>
       <div id="pwn-auto-status" class="pwn-auto-status"></div>
 
       <div class="button-row">
-        <button type="button" id="btn-pwn-export" title="Écrit solve_prog.py (pwntools) dans le dossier du challenge, qui rejoue ces règles">💾 Exporter en solve_prog.py</button>
-        <button type="button" id="btn-pwn-transcript" title="Sauve tout ce qui est affiché dans loot/">📄 Sauver le transcript</button>
+        <button type="button" id="btn-pwn-export" title="Écrit solve_prog.py (pwntools) dans le dossier du challenge, qui rejoue ces règles"><svg class="ic" aria-hidden="true"><use href="#i-save"></use></svg>Exporter en solve_prog.py</button>
+        <button type="button" id="btn-pwn-transcript" title="Sauve tout ce qui est affiché dans loot/"><svg class="ic" aria-hidden="true"><use href="#i-file-text"></use></svg>Sauver le transcript</button>
       </div>
 
       <details class="pwn-free-regex">
@@ -1152,8 +1197,8 @@ POST|http://cible/generate.php|text=hello"></textarea>
 
   <div class="handoff-row">
     <span class="muted">Besoin de plus (pwntools avancé, exploit à la main) ?</span>
-    <button type="button" class="btn-open-editor" title="Ouvre solve.py du challenge actif dans ton éditeur">📝 Ouvrir solve.py</button>
-    <button type="button" class="btn-open-terminal" title="Ouvre un terminal dans le dossier du challenge actif">⌨ Terminal ici</button>
+    <button type="button" class="btn-open-editor" title="Ouvre solve.py du challenge actif dans ton éditeur"><svg class="ic" aria-hidden="true"><use href="#i-file-code"></use></svg>Ouvrir solve.py</button>
+    <button type="button" class="btn-open-terminal" title="Ouvre un terminal dans le dossier du challenge actif"><svg class="ic" aria-hidden="true"><use href="#i-terminal"></use></svg>Terminal ici</button>
   </div>
 </section>
 
@@ -1161,8 +1206,8 @@ POST|http://cible/generate.php|text=hello"></textarea>
   <div class="card">
     <h2>Reverse engineering</h2>
     <div class="handoff-row">
-      <button type="button" class="btn-open-editor">📝 Ouvrir solve.py</button>
-      <button type="button" class="btn-open-terminal">⌨ Terminal ici</button>
+      <button type="button" class="btn-open-editor"><svg class="ic" aria-hidden="true"><use href="#i-file-code"></use></svg>Ouvrir solve.py</button>
+      <button type="button" class="btn-open-terminal"><svg class="ic" aria-hidden="true"><use href="#i-terminal"></use></svg>Terminal ici</button>
     </div>
 
     <div class="step-block">
@@ -1175,7 +1220,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
       <div class="tile-grid">
         <button data-rev="checksec" class="tile primary">
           <span class="tile-title">checksec</span>
-          <span class="tile-sub">quelles protections sont actives (canary, PIE, NX...) -- dit quel exploit est possible</span>
+          <span class="tile-sub">quelles protections sont actives (canary, PIE, NX...) : dit quel exploit est possible</span>
         </button>
         <button data-rev="strings" class="tile">
           <span class="tile-title">strings + flags</span>
@@ -1226,7 +1271,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
 
   <div class="card">
     <h2>Motif cyclique (offset de débordement)</h2>
-    <p class="muted">Pas de canary et un <code>gets()</code>/<code>read()</code> sur un buffer trop petit ? Débordement de pile classique -- commence ici pour trouver l'offset exact avant d'utiliser ret2win/ret2libc ci-dessous. Pas besoin de pwntools, motif De Bruijn généré côté serveur.</p>
+    <p class="muted">Pas de canary et un <code>gets()</code>/<code>read()</code> sur un buffer trop petit ? Débordement de pile classique : commence ici pour trouver l'offset exact avant d'utiliser ret2win/ret2libc ci-dessous. Pas besoin de pwntools, motif De Bruijn généré côté serveur.</p>
     <div class="button-row">
       <input type="number" id="cyclic-length" value="200" placeholder="longueur">
     </div>
@@ -1276,7 +1321,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
     <div class="tile-grid cols-2">
       <button id="btn-libc-base" class="tile">
         <span class="tile-title">1. Calculer la base libc</span>
-        <span class="tile-sub">à partir de la fuite -- à faire avant de générer la chaîne</span>
+        <span class="tile-sub">à partir de la fuite : à faire avant de générer la chaîne</span>
       </button>
     </div>
     <div class="button-row">
@@ -1336,7 +1381,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
 
   <div class="card">
     <h2>DNS d'un domaine</h2>
-    <p class="muted">A / AAAA / MX / TXT / NS / CNAME / SOA -- un sous-domaine oublié ou un TXT peut cacher un indice (whois n'est pas installé sur cette machine, ceci s'en passe).</p>
+    <p class="muted">A / AAAA / MX / TXT / NS / CNAME / SOA : un sous-domaine oublié ou un TXT peut cacher un indice (whois n'est pas installé sur cette machine, ceci s'en passe).</p>
     <div class="button-row">
       <input type="text" id="osint-domain" placeholder="challenge01.root-me.org">
       <button id="btn-osint-dns" class="tile primary" style="width:auto">Résoudre</button>
@@ -1348,7 +1393,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
 </main>
 
 <div id="lightbox-overlay" class="lightbox-overlay" style="display:none">
-  <button type="button" id="lightbox-close" class="lightbox-close" title="Fermer (Échap)">✕</button>
+  <button type="button" id="lightbox-close" class="lightbox-close" title="Fermer (Échap)" aria-label="Fermer"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg></button>
   <img id="lightbox-img" class="lightbox-img" alt="">
 </div>
 

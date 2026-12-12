@@ -34,7 +34,7 @@
       const txt = el.textContent;
       const prev = seen.get(el);
       seen.set(el, txt);
-      if (isPlaceholder(txt) || txt === prev) continue;
+      if (isPlaceholder(txt) || txt === prev || el.querySelector(".ic-spin")) continue;
       if (el.matches(".gallery") && !el.children.length) continue;
       if (el.closest("#stego-auto-grid, .lab-thumbs, #pwn-terminal")) continue;  // gérés à part
       if (el.matches(".pwn-preview")) continue;                                  // mis à jour en continu

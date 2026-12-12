@@ -14,6 +14,11 @@ const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 // contenu n'est PAS fiable : on analyse des sites potentiellement
 // adversariaux (parfois des challenges XSS eux-mêmes), donc l'insérer tel
 // quel ouvrirait une DOM-XSS dans l'outil lui-même.
+// Icône du sprite Lucide déclaré en tête d'index.html (décorative : le
+// texte à côté porte le sens).
+function ic(name, cls = "") {
+  return `<svg class="ic${cls ? " " + cls : ""}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+}
 function escapeHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
@@ -539,7 +544,7 @@ API.listen((ev) => {
 // dans la console.
 window.addEventListener("unhandledrejection", (e) => {
   const msg = (e.reason && e.reason.message) || String(e.reason || "erreur inconnue");
-  showToast(`✕ ${escapeHtml(msg)}`, 6000, "fail");
+  showToast(`${ic("x")}${escapeHtml(msg)}`, 6000, "fail");
 });
 // Les anciennes alert() bloquaient la page ; une notification suffit.
 window.alert = (msg) => {
@@ -569,7 +574,7 @@ $("#ob-btn-resume").addEventListener("click", async () => {
       const challs = await API.get(`/api/ctfs/${enc(obResume.ctf)}/${enc(obResume.cat)}/_summary`);
       $("#ob-resume-chall-tiles").innerHTML = challs.length ? challs.map(ch => `
         <button type="button" class="tile big ob-pick-rchall" data-v="${ch.name}">
-          <span class="tile-title">${ch.solved ? "✓ " : ""}${ch.name}</span>
+          <span class="tile-title">${ch.solved ? ic("check", "ic-flag") : ""}${ch.name}</span>
           <span class="tile-sub${ch.solved ? " ob-chall-tile-solved" : ""}">${ch.solved ? `flag trouvé : ${ch.flag}` : "pas encore résolu"} -- dernière activité ${fmtTime(ch.mtime)}</span>
         </button>`).join("") : `<p class="muted">Aucun challenge dans cette catégorie.</p>`;
       $$(".ob-pick-rchall").forEach(chb => chb.addEventListener("click", async () => {
@@ -858,7 +863,7 @@ function makeWavePlayer({ canvasId, audioId, playBtnId, curId, durId }) {
   function loopDraw() { draw(); if (!audioEl.paused) raf = requestAnimationFrame(loopDraw); }
 
   async function load(url) {
-    peaks = null; audioEl.pause(); playBtn.textContent = "▶";
+    peaks = null; audioEl.pause(); playBtn.innerHTML = ic("play");
     curEl.textContent = "0:00"; durEl.textContent = "0:00";
     audioEl.src = url || "";
     draw();
@@ -883,9 +888,9 @@ function makeWavePlayer({ canvasId, audioId, playBtnId, curId, durId }) {
   }
 
   playBtn.addEventListener("click", () => { if (audioEl.paused) audioEl.play().catch(() => {}); else audioEl.pause(); });
-  audioEl.addEventListener("play", () => { playBtn.textContent = "⏸"; loopDraw(); });
-  audioEl.addEventListener("pause", () => { playBtn.textContent = "▶"; if (raf) cancelAnimationFrame(raf); draw(); });
-  audioEl.addEventListener("ended", () => { playBtn.textContent = "▶"; draw(); });
+  audioEl.addEventListener("play", () => { playBtn.innerHTML = ic("pause"); loopDraw(); });
+  audioEl.addEventListener("pause", () => { playBtn.innerHTML = ic("play"); if (raf) cancelAnimationFrame(raf); draw(); });
+  audioEl.addEventListener("ended", () => { playBtn.innerHTML = ic("play"); draw(); });
   audioEl.addEventListener("timeupdate", () => { curEl.textContent = fmtT(audioEl.currentTime); });
   audioEl.addEventListener("loadedmetadata", () => { durEl.textContent = fmtT(audioEl.duration); draw(); });
   canvas.addEventListener("click", (e) => {
@@ -926,7 +931,7 @@ function renderAudioChain() {
     return;
   }
   el.innerHTML = audioChain.map((step, i) =>
-    `<span class="chain-chip">${i + 1}. ${escapeHtml(audioStepLabel(step))}<button type="button" class="chain-remove" data-idx="${i}" title="Retirer de la chaîne">✕</button></span>`
+    `<span class="chain-chip">${i + 1}. ${escapeHtml(audioStepLabel(step))}<button type="button" class="chain-remove" data-idx="${i}" title="Retirer de la chaîne" aria-label="Retirer de la chaîne">${ic("x")}</button></span>`
   ).join("");
   el.querySelectorAll(".chain-remove").forEach(b => b.addEventListener("click", () => {
     audioChain.splice(parseInt(b.dataset.idx, 10), 1);
@@ -954,7 +959,7 @@ async function runAudioChain() {
   out.textContent = "";
   const panel = $("#audio-result-panel");
   panel.classList.add("is-loading");
-  $("#audio-result-label").textContent = `⏳ calcul : ${audioChain.map(audioStepLabel).join(" puis ")}…`;
+  $("#audio-result-label").innerHTML = ic("loader-circle", "ic-spin") + escapeHtml(`calcul : ${audioChain.map(audioStepLabel).join(" puis ")}…`);
   panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
   let relpath = audioWorkbenchRelpath, subdir = "files", r;
   try {
@@ -963,12 +968,12 @@ async function runAudioChain() {
       relpath = r.file.split("/").slice(1).join("/");
       subdir = "scans";
     }
-    $("#audio-result-label").textContent = `✓ Résultat : ${audioChain.map(audioStepLabel).join(" puis ")}`;
+    $("#audio-result-label").innerHTML = ic("check", "ic-flag") + escapeHtml(`Résultat : ${audioChain.map(audioStepLabel).join(" puis ")}`);
     await audioResultPlayer.load(fileUrl("scans", relpath));
     panel.classList.remove("is-loading", "flash"); void panel.offsetWidth; panel.classList.add("flash");
     await refreshChallenge();
   } catch (e) {
-    $("#audio-result-label").textContent = "✕ Échec : " + e.message;
+    $("#audio-result-label").innerHTML = ic("x", "ic-fail") + escapeHtml("Échec : " + e.message);
     showToast(escapeHtml(e.message), 6000, "fail");
   } finally { panel.classList.remove("is-loading"); }
 }
@@ -1170,7 +1175,7 @@ async function loadLab(path) {
   const key = stegoKey(path);
   lab.key = key;
   const cached = stegoCache.get(key)?.lab;
-  if (!cached) thumbs.innerHTML = `<div class="muted lab-loading">⏳ Génération des vues (canaux, palettes, 32 plans de bits)…</div>`;
+  if (!cached) thumbs.innerHTML = `<div class="muted lab-loading">${ic("loader-circle", "ic-spin")}Génération des vues (canaux, palettes, 32 plans de bits)…</div>`;
   let m = cached;
   try {
     if (!m) {
@@ -1309,19 +1314,19 @@ async function runBitsExtract(btn) {
   if (!relpath) return;
   const bits = $$("#bits-bits input").filter(c => c.checked).map(c => parseInt(c.value, 10));
   const box = $("#bits-result");
-  box.innerHTML = `<span class="muted">⏳ extraction…</span>`;
+  box.innerHTML = `<span class="muted">${ic("loader-circle", "ic-spin")} extraction…</span>`;
   const r = await API.post(`${stegoBase()}/extract-bits`, {
     channels: $("#bits-channels").value || "RGB", bits: bits.length ? bits : [0],
     scan: $("#bits-scan").value, bit_order: $("#bits-order").value,
   }, { relpath });
   box.className = "bits-result " + (r.flag ? "found" : r.type ? "typed" : "");
   box.innerHTML = `
-    <div class="bits-summary">${r.flag ? `🏁 <b>Flag : <code>${escapeHtml(r.flag)}</code></b> · ` : ""}${r.type ? `📦 fichier <b>${escapeHtml(r.type)}</b> reconnu · ` : ""}
+    <div class="bits-summary">${r.flag ? `${ic("flag", "ic-flag")}<b>Flag : <code>${escapeHtml(r.flag)}</code></b> · ` : ""}${r.type ? `${ic("package")}fichier <b>${escapeHtml(r.type)}</b> reconnu · ` : ""}
       ${r.length} octets · ${Math.round(r.printable_ratio * 100)} % imprimables ·
       <a href="${relToUrl(r.saved)}" target="_blank">${escapeHtml(r.saved)}</a></div>
     <div class="muted">Début en texte :</div><pre class="output">${escapeHtml(r.text_head || "(rien de lisible au début)")}</pre>
     <div class="muted">Début en hex :</div><pre class="output">${escapeHtml(r.hex_head)}</pre>`;
-  if (r.flag) showToast(`🏁 Flag dans les bits : <b>${escapeHtml(r.flag)}</b>`, 8000, "ok");
+  if (r.flag) showToast(`${ic("flag")}Flag dans les bits : <b>${escapeHtml(r.flag)}</b>`, 8000, "ok");
   refreshChallenge().catch(() => {});
 }
 
@@ -1356,8 +1361,8 @@ const STEGO_AUTO = [
 ];
 function autoCardHtml(a) {
   return `<div class="auto-card" id="auto-${a.id}" data-state="wait">
-    <div class="auto-head"><span class="auto-badge">⏳</span><span class="auto-title">${escapeHtml(a.title)}</span>
-      <button type="button" class="btn-link auto-rerun" title="relancer">↻</button></div>
+    <div class="auto-head"><span class="auto-badge"></span><span class="auto-title">${escapeHtml(a.title)}</span>
+      <button type="button" class="btn-link auto-rerun" title="relancer" aria-label="relancer">${ic("rotate-cw")}</button></div>
     <div class="auto-summary muted">en cours…</div>
     <details class="auto-details"><summary>détails</summary><pre class="output auto-out"></pre></details>
     <div class="gallery auto-gallery"></div>
@@ -1367,8 +1372,8 @@ function setAutoCard(a, st) {
   const card = $(`#auto-${a.id}`);
   if (!card) return;
   card.dataset.state = st.state;
-  const badge = { wait: "⏳", ok: "✓", flag: "🏁", none: "—", missing: "⚠", error: "✕" }[st.state] || "";
-  card.querySelector(".auto-badge").textContent = badge;
+  const badge = { ok: "check", flag: "flag", none: "minus", missing: "triangle-alert", error: "x" }[st.state];
+  card.querySelector(".auto-badge").innerHTML = badge ? ic(badge) : "";
   card.querySelector(".auto-summary").innerHTML = st.html || "";
   card.querySelector(".auto-out").textContent = st.out || "";
   card.querySelector(".auto-details").style.display = st.out ? "" : "none";
@@ -1389,7 +1394,7 @@ async function runAutoOne(a, path, key) {
     const missing = r && (r.tool_missing || (/outil absent/.test(r.error || "")));
     const flag = (r && r.flag_candidates && r.flag_candidates[0]) || (out.match(FLAG_JS_RE) || [])[0];
     if (missing) st = { state: "missing", html: `outil <b>${escapeHtml(r.tool_missing || a.tool || "?")}</b> non installé`, out };
-    else if (flag) st = { state: "flag", html: `🏁 <b><code>${escapeHtml(flag)}</code></b> -- ${escapeHtml(a.summary(r) || "")}`, out, images };
+    else if (flag) st = { state: "flag", html: `${ic("flag", "ic-flag")}<b><code>${escapeHtml(flag)}</code></b> -- ${escapeHtml(a.summary(r) || "")}`, out, images };
     else {
       const sum = a.summary(r) || "";
       const empty = /rien d'évident|rien sans|pas de flag|que des chunks|rien d'anormal/i.test(sum) && !images.length;
@@ -1427,7 +1432,7 @@ function updateAutoSummary() {
   const cards = $$("#stego-auto-grid .auto-card");
   const n = (s) => cards.filter(c => c.dataset.state === s).length;
   const parts = [];
-  if (n("flag")) parts.push(`🏁 ${n("flag")} piste(s) de flag`);
+  if (n("flag")) parts.push(`${n("flag")} piste(s) de flag`);
   if (n("ok")) parts.push(`${n("ok")} résultat(s)`);
   if (n("none")) parts.push(`${n("none")} sans rien`);
   if (n("missing")) parts.push(`${n("missing")} outil(s) manquant(s)`);
@@ -1450,7 +1455,7 @@ $("#stego-result-close").addEventListener("click", () => { $("#stego-result").st
 function revealStegoResult(title, ok) {
   const box = $("#stego-result");
   box.style.display = "";
-  $("#stego-result-title").innerHTML = `${ok === undefined ? "⏳" : ok ? "✓" : "✕"} ${escapeHtml(title)}`;
+  $("#stego-result-title").innerHTML = `${ok === undefined ? ic("loader-circle", "ic-spin") : ok ? ic("check", "ic-flag") : ic("x", "ic-fail")}${escapeHtml(title)}`;
   box.classList.remove("flash"); void box.offsetWidth; box.classList.add("flash");
   box.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -1635,7 +1640,7 @@ function renderWebLiveFeed() {
   if (!el) return;
   if (!webLiveCalls.size) { el.innerHTML = `<span class="muted" id="web-live-empty">Rien en cours.</span>`; return; }
   el.innerHTML = [...webLiveCalls.values()].map(c =>
-    `<span class="web-live-item ${c.phase}">${c.phase === "start" ? "⏳" : c.phase === "error" ? "✕" : "✓"} ${c.method} ${escapeHtml(c.path)}</span>`
+    `<span class="web-live-item ${c.phase}">${c.phase === "start" ? ic("loader-circle", "ic-spin") : c.phase === "error" ? ic("x") : ic("check")} ${c.method} ${escapeHtml(c.path)}</span>`
   ).join("");
 }
 API.onActivity = (ev) => {
@@ -1673,9 +1678,9 @@ $("#btn-web-scan").addEventListener("click", async () => {
     bits.push(`${r.forms_count} formulaire(s)`, `${r.query_params_count} paramètre(s) d'URL`);
     let html = bits.join(" · ");
     if ((r.flag_candidates || []).length) {
-      html = `<div class="step-flag"><span class="num" style="background:var(--ok)">✓</span><span class="txt">Flag trouvé dans la page : ${escapeHtml(r.flag_candidates[0])}</span></div>` + html;
+      html = `<div class="step-flag"><span class="num" style="background:var(--ok);border-color:var(--ok)">${ic("check")}</span><span class="txt">Flag trouvé dans la page : ${escapeHtml(r.flag_candidates[0])}</span></div>` + html;
     } else if ((r.hints || []).length) {
-      html = `<div class="step-flag"><span class="num" style="background:var(--ok)">✓</span><span class="txt">Indice trouvé dans la page : ${escapeHtml(r.hints.join(" / "))}</span></div>` + html;
+      html = `<div class="step-flag"><span class="num" style="background:var(--ok);border-color:var(--ok)">${ic("check")}</span><span class="txt">Indice trouvé dans la page : ${escapeHtml(r.hints.join(" / "))}</span></div>` + html;
     }
     summary.innerHTML = html;
     renderWebCandidates();
@@ -2632,9 +2637,9 @@ $("#pwn-terminal").addEventListener("mouseup", () => {
     const rule = activeRule();
     const n = pwn.active + 1;
     pop.innerHTML = `
-      <button type="button" data-act="var">➕ variable <b>${nextVarName(rule)}</b> <span class="muted">= ${escapeHtml(pwnPending.value.slice(0, 28))}</span></button>
-      <button type="button" data-act="trigger">🎯 déclencheur de la règle ${n} <span class="muted">« ${escapeHtml(s.line.slice(s.start, s.end).trim().slice(0, 20))} »</span></button>
-      <button type="button" data-act="newrule">✚ nouvelle règle avec ce déclencheur</button>`;
+      <button type="button" data-act="var">${ic("variable")}variable <b>${nextVarName(rule)}</b> <span class="muted">= ${escapeHtml(pwnPending.value.slice(0, 28))}</span></button>
+      <button type="button" data-act="trigger">${ic("crosshair")}déclencheur de la règle ${n} <span class="muted">« ${escapeHtml(s.line.slice(s.start, s.end).trim().slice(0, 20))} »</span></button>
+      <button type="button" data-act="newrule">${ic("list-plus")}nouvelle règle avec ce déclencheur</button>`;
     pop.style.display = "flex";
     pop.style.left = Math.min(window.innerWidth - 340, Math.max(8, s.rect.left)) + "px";
     pop.style.top = Math.min(window.innerHeight - 130, s.rect.bottom + 8) + "px";
@@ -2687,7 +2692,7 @@ function renderPwnRules() {
         <input class="pr-trigger" value="${escapeHtml(r.trigger)}" placeholder="déclencheur (regex) -- vide = toujours" spellcheck="false" title="la règle ne s'applique que si le texte reçu contient ceci">
         <span class="pr-match muted"></span>
         <label class="inline-check" title="décocher pour ignorer cette règle"><input type="checkbox" class="pr-enabled" ${r.enabled === false ? "" : "checked"}></label>
-        ${pwn.rules.length > 1 ? `<button type="button" class="pr-up btn-link" title="monter (priorité)">↑</button><button type="button" class="pr-del btn-link" title="supprimer la règle">✕</button>` : ""}
+        ${pwn.rules.length > 1 ? `<button type="button" class="pr-up btn-link" title="monter (priorité)" aria-label="monter">${ic("arrow-up")}</button><button type="button" class="pr-del btn-link" title="supprimer la règle" aria-label="supprimer la règle">${ic("x")}</button>` : ""}
       </div>
       <div class="pwn-vars">${r.vars.length ? r.vars.map((v, j) => `
         <div class="pwn-var" data-j="${j}">
@@ -2695,7 +2700,7 @@ function renderPwnRules() {
           <input class="pv-regex" value="${escapeHtml(v.regex)}" placeholder="regex avec un groupe ( )" spellcheck="false">
           <label class="inline-check pv-all" title="toutes les correspondances (liste) au lieu de la dernière"><input type="checkbox" class="pv-allbox" ${v.all ? "checked" : ""}>toutes</label>
           <span class="pv-val muted">…</span>
-          <button type="button" class="pv-del btn-link" title="supprimer">✕</button>
+          <button type="button" class="pv-del btn-link" title="supprimer" aria-label="supprimer">${ic("x")}</button>
         </div>`).join("") : `<div class="muted pwn-vars-empty">Aucune variable : sélectionne un nombre ou un mot dans le terminal.</div>`}
       </div>
       <button type="button" class="pr-addvar btn-link">+ variable avec une regex écrite à la main</button>
@@ -2756,7 +2761,7 @@ function updatePwnRuleValues() {
     else {
       let ok = false, bad = false;
       try { ok = new RegExp(r.trigger).test(text); } catch { bad = true; }
-      m.textContent = bad ? "regex ?" : ok ? "✓" : "✗";
+      m.innerHTML = bad ? "regex ?" : ic(ok ? "check" : "x");
       m.className = "pr-match " + (bad || !ok ? "bad" : "good");
       m.title = bad ? "regex invalide" : ok ? "correspond à la dernière question" : "ne correspond pas à la dernière question";
     }
@@ -2890,7 +2895,7 @@ function onPwnAuto(msg) {
   const btn = $("#btn-pwn-auto");
   if (msg.state === "running") {
     pwn.auto = true;
-    btn.textContent = "■ Arrêter la réponse automatique";
+    btn.innerHTML = ic("square") + "Arrêter la réponse automatique";
     btn.classList.add("running");
     st.className = "pwn-auto-status running";
     st.innerHTML = `<b>En cours…</b> ${msg.rules} règle(s), en attente de la première question`;
@@ -2899,18 +2904,18 @@ function onPwnAuto(msg) {
     st.innerHTML = `<b>Tour ${msg.iter}</b> · règle ${pwnRuleNumber(msg.rule)} · ${vals || "(script)"} → <code>${escapeHtml(String(msg.result).slice(0, 60))}</code>`;
   } else if (msg.state === "stopped") {
     pwn.auto = false;
-    btn.textContent = "▶ Répondre automatiquement";
+    btn.innerHTML = ic("play") + "Répondre automatiquement";
     btn.classList.remove("running");
     schedulePwnPreview();
     const found = msg.reason === "flag trouvé" && msg.match;
     st.className = "pwn-auto-status " + (found ? "found" : "stopped");
     st.innerHTML = found
-      ? `<b>🏁 Flag trouvé après ${msg.iter} tour(s)</b><div class="pwn-flag">${escapeHtml(msg.match)}</div>
+      ? `<b>${ic("flag", "ic-flag")}Flag trouvé après ${msg.iter} tour(s)</b><div class="pwn-flag">${escapeHtml(msg.match)}</div>
          <button type="button" id="btn-pwn-save-flag">Enregistrer comme flag du challenge</button>`
       : `<b>Arrêté</b> après ${msg.iter ?? 0} tour(s) : ${escapeHtml(msg.reason || "")}` +
         (msg.tail ? `<div class="muted" style="margin-top:6px">Dernier texte reçu :</div><pre class="output">${escapeHtml(msg.tail)}</pre>` : "");
     if (found) {
-      showToast(`🏁 Flag : <b>${escapeHtml(msg.match)}</b>`, 8000, "ok");
+      showToast(`${ic("flag")}Flag : <b>${escapeHtml(msg.match)}</b>`, 8000, "ok");
       $("#btn-pwn-save-flag").addEventListener("click", async () => {
         if (!requireChallenge()) return;
         await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/flag`, { flag: msg.match });
