@@ -1476,6 +1476,9 @@ $$("[data-forensics]").forEach(btn => btn.addEventListener("click", async () => 
       case "pcap-stats": r = await API.post(`${base}/pcap-stats`, null, { relpath }); break;
       case "extract-http": r = await API.post(`${base}/extract-http-objects`, null, { relpath }); break;
       case "volatility": r = await API.post(`${base}/volatility`, null, { relpath, plugin: $("#vol-plugin").value }); break;
+      case "strings": r = await API.post(`${base}/strings`, null, { relpath }); break;
+      case "hexdump": r = await API.post(`${base}/hexdump`, null, { relpath, offset: +($("#foren-hex-offset").value || 0), length: +($("#foren-hex-len").value || 512) }); break;
+      case "entropy": r = await API.post(`${base}/entropy`, null, { relpath }); break;
     }
     out.textContent = typeof r === "string" ? r : formatResult(r);
     await refreshChallenge();

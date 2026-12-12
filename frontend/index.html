@@ -603,6 +603,29 @@
     </div>
 
     <div class="step-block">
+      <h3 class="sec-head">Analyse brute (n'importe quel fichier)</h3>
+      <div class="button-row">
+        <input type="number" id="foren-hex-offset" value="0" title="offset du hexdump" style="max-width:120px">
+        <input type="number" id="foren-hex-len" value="512" title="longueur du hexdump" style="max-width:120px">
+        <span class="muted">offset / longueur (pour le hexdump)</span>
+      </div>
+      <div class="tile-grid">
+        <button data-forensics="strings" class="tile primary">
+          <span class="tile-title">Chaînes + flag</span>
+          <span class="tile-sub">texte imprimable ASCII et wide (UTF-16), flags en tête : à lancer en premier sur tout fichier</span>
+        </button>
+        <button data-forensics="hexdump" class="tile">
+          <span class="tile-title">Hexdump</span>
+          <span class="tile-sub">vue hex + ASCII d'une tranche (offset/longueur ci-dessus) : lire un en-tête, un octet précis</span>
+        </button>
+        <button data-forensics="entropy" class="tile">
+          <span class="tile-title">Entropie</span>
+          <span class="tile-sub">repère une zone chiffrée/compressée cachée (bloc à ~8) dans un fichier sinon normal</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="step-block">
       <h3 class="sec-head">Dump mémoire (.raw / .mem / .vmem)</h3>
       <div class="button-row">
         <input type="text" id="vol-plugin" value="windows.info" placeholder="plugin volatility (ex: windows.pslist)">
