@@ -265,7 +265,49 @@
 <section id="view-appscript" class="view">
   <div class="card">
     <h2>App - Script</h2>
-    <p class="muted">Prendre pied via un script vulnérable : injection de commande, reverse shell, webshell. Tout est généré en local.</p>
+    <p class="muted">Exploiter un script ou binaire vulnérable sur la machine (PATH, IFS, wildcard, chemin relatif). Connecte-toi en SSH, puis construis l'exploit.</p>
+
+    <div class="step-block">
+      <h3 class="sec-head">Terminal SSH</h3>
+      <div class="button-row pwn-connect-row">
+        <input type="text" id="scr-ssh-host" placeholder="host" value="challenge02.root-me.org" style="max-width:220px">
+        <input type="number" id="scr-ssh-port" placeholder="port" value="2222" style="max-width:90px">
+        <input type="text" id="scr-ssh-user" placeholder="utilisateur" style="max-width:170px">
+        <input type="password" id="scr-ssh-pass" placeholder="mot de passe" style="max-width:170px">
+        <button type="button" id="scr-ssh-connect" class="primary">Connecter</button>
+        <button type="button" id="scr-ssh-close">Fermer</button>
+        <span id="scr-ssh-status" class="status">déconnecté</span>
+      </div>
+      <div class="pwn-terminal" id="scr-ssh-term" aria-live="polite"></div>
+      <div class="pwn-send-row">
+        <input type="text" id="scr-ssh-cmd" placeholder="commande (Entrée pour envoyer)" spellcheck="false" style="flex:1">
+        <button type="button" id="scr-ssh-send">Envoyer</button>
+      </div>
+    </div>
+
+    <div class="step-block">
+      <h3 class="sec-head">Exploit : détournement de PATH</h3>
+      <p class="muted" style="margin-top:0">Le binaire SUID appelle une commande sans chemin absolu (ex. <code>system("ls …")</code>). On place un faux binaire du même nom en tête du PATH.</p>
+      <div class="pwn-auto-opts">
+        <label>Commande détournée <input type="text" id="scr-hijack-cmd" value="ls"></label>
+        <label>Dossier inscriptible <input type="text" id="scr-hijack-dir" value="/tmp"></label>
+        <label>Ce que fait le faux binaire <input type="text" id="scr-hijack-payload" value="cat /challenge/app-script/ch12/.passwd"></label>
+        <label>Binaire SUID à lancer <input type="text" id="scr-hijack-bin" value="/challenge/app-script/ch12/ch12"></label>
+      </div>
+      <button type="button" id="btn-scr-hijack" class="primary">Générer la séquence</button>
+      <pre id="scr-hijack-out" class="output"></pre>
+      <p class="muted">Colle la séquence dans le terminal SSH ci-dessus.</p>
+    </div>
+
+    <div class="step-block">
+      <h3 class="sec-head">Autres astuces de script</h3>
+      <div class="tile-grid">
+        <button type="button" class="tile" data-scr="ifs"><span class="tile-title">Séparateur IFS</span><span class="tile-sub">contourner un espace filtré, découper un chemin</span></button>
+        <button type="button" class="tile" data-scr="wildcard"><span class="tile-title">Injection par wildcard</span><span class="tile-sub">tar / chown / rsync avec * dans un dossier qu'on contrôle</span></button>
+        <button type="button" class="tile" data-scr="relative"><span class="tile-title">Chemin relatif</span><span class="tile-sub">le script lit un fichier/commande sans chemin absolu</span></button>
+      </div>
+      <pre id="scr-tips-out" class="output"></pre>
+    </div>
 
     <div class="step-block">
       <h3 class="sec-head">Reverse shell</h3>
@@ -310,7 +352,51 @@
 <section id="view-appsysteme" class="view">
   <div class="card">
     <h2>App - Système</h2>
-    <p class="muted">Tu as déjà un accès (shell) sur la machine : énumérer, puis élever les privilèges. Commandes à copier-coller sur la cible.</p>
+    <p class="muted">Exploiter un binaire local (débordement de tampon, écrasement de variable/retour) puis, une fois dedans, élever les privilèges. Connecte-toi en SSH, construis le payload, puis énumère.</p>
+
+    <div class="step-block">
+      <h3 class="sec-head">Terminal SSH</h3>
+      <div class="button-row pwn-connect-row">
+        <input type="text" id="sys-ssh-host" placeholder="host" value="challenge02.root-me.org" style="max-width:220px">
+        <input type="number" id="sys-ssh-port" placeholder="port" value="2222" style="max-width:90px">
+        <input type="text" id="sys-ssh-user" placeholder="utilisateur" style="max-width:170px">
+        <input type="password" id="sys-ssh-pass" placeholder="mot de passe" style="max-width:170px">
+        <button type="button" id="sys-ssh-connect" class="primary">Connecter</button>
+        <button type="button" id="sys-ssh-close">Fermer</button>
+        <span id="sys-ssh-status" class="status">déconnecté</span>
+      </div>
+      <div class="pwn-terminal" id="sys-ssh-term" aria-live="polite"></div>
+      <div class="pwn-send-row">
+        <input type="text" id="sys-ssh-cmd" placeholder="commande (Entrée pour envoyer)" spellcheck="false" style="flex:1">
+        <button type="button" id="sys-ssh-send">Envoyer</button>
+      </div>
+    </div>
+
+    <div class="step-block">
+      <h3 class="sec-head">Constructeur de payload (débordement)</h3>
+      <p class="muted" style="margin-top:0">Remplit le tampon jusqu'à la cible (variable ou adresse de retour voisine), puis écrit la valeur voulue.</p>
+      <div class="pwn-auto-opts">
+        <label>Offset jusqu'à la cible (octets) <input type="number" id="sys-of-offset" value="40"></label>
+        <label>Valeur à écrire <input type="text" id="sys-of-value" value="0xdeadbeef"></label>
+        <label>Octet de remplissage <input type="text" id="sys-of-pad" value="A" maxlength="4"></label>
+        <label>Binaire cible <input type="text" id="sys-of-bin" value="./ch13"></label>
+        <label class="inline-check"><input type="checkbox" id="sys-of-le" checked> little-endian</label>
+        <label class="inline-check"><input type="checkbox" id="sys-of-interactive" checked> garder le shell ouvert (… ; cat)</label>
+      </div>
+      <button type="button" id="btn-sys-overflow" class="primary">Générer le payload</button>
+      <pre id="sys-overflow-out" class="output"></pre>
+    </div>
+
+    <div class="step-block">
+      <h3 class="sec-head">Motif cyclique (trouver l'offset)</h3>
+      <div class="button-row">
+        <input type="number" id="sys-cyc-len" value="200" style="max-width:120px" title="longueur du motif">
+        <button type="button" id="btn-sys-cyclic">Générer le motif</button>
+        <input type="text" id="sys-cyc-find" placeholder="valeur au crash (ex: 0x61616166 ou faaa)" style="max-width:260px">
+        <button type="button" id="btn-sys-cyclic-find">Trouver l'offset</button>
+      </div>
+      <pre id="sys-cyclic-out" class="output"></pre>
+    </div>
 
     <div class="step-block">
       <h3 class="sec-head">Téléchargements (depuis ton serveur)</h3>
