@@ -930,3 +930,14 @@ body.palette-open { overflow: hidden; }
 #ob-start-tiles button.tile.primary .tile-sub { color: var(--text-2); }
 #ob-start-tiles button.tile.primary:hover { box-shadow: 9px 9px 0 0 var(--accent); transform: translate(-2px, -2px); }
 #ob-start-tiles button.tile.primary:active { box-shadow: 3px 3px 0 0 var(--accent); transform: translate(2px, 2px); }
+
+/* puce « dernière » sur la catégorie mémorisée + tuile « Création rapide » */
+.ob-chip {
+  font-family: var(--font-ui); font-size: 10.5px; font-weight: 700; vertical-align: 2px;
+  margin-left: 7px; padding: 1px 7px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent);
+}
+#ob-category-tiles button.tile.selected { border-color: var(--accent); box-shadow: 4px 4px 0 0 var(--accent-shadow); }
+#ob-start-tiles button.tile.ob-quick .tile-title { color: var(--accent); }
+#ob-start-tiles button.tile.ob-quick .tile-title .ic { width: 1em; height: 1em; }
+#ob-start-tiles button.tile.ob-quick::before { background: color-mix(in srgb, var(--accent) 55%, transparent); }

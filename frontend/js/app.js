@@ -252,6 +252,21 @@ function requireChallenge() {
 // ── Écran de démarrage plein écran : catégorie -> fichier -> section ──
 const wizard = { category: "", selectedDownloads: new Set(), challNameTouched: false };
 
+// Un nom de challenge par défaut toujours valide : repris du fichier si on
+// en a choisi un, sinon "<catégorie>-HHMM". Évite l'écran de nom bloquant
+// quand on veut juste aller vite (Entrée enchaîne de bout en bout).
+function autoChallName(cat) {
+  const d = new Date();
+  const hhmm = String(d.getHours()).padStart(2, "0") + String(d.getMinutes()).padStart(2, "0");
+  return `${(cat || "chall").toLowerCase()}-${hhmm}`;
+}
+function lastCategory() {
+  try { return localStorage.getItem("ctftk-last-cat") || ""; } catch (e) { return ""; }
+}
+function rememberCategory(cat) {
+  try { localStorage.setItem("ctftk-last-cat", cat); } catch (e) { /* navigation privée */ }
+}
+
 function fmtSize(bytes) {
   if (bytes < 1024) return `${bytes} o`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
@@ -308,6 +323,37 @@ function startOnboarding() {
   document.body.classList.add("onboarding-active");
   obShow("ob-start");
   offerContinueTile(); // « Continuer X » = revenir au challenge actif sans rien changer
+  offerQuickCreateTile(); // « Création rapide » = nouveau challenge vide dans le dernier CTF/catégorie
+}
+
+// Raccourci : crée un challenge vide dans le dernier CTF + la dernière
+// catégorie, nom auto, et file droit dans l'outil. Apparaît seulement si on
+// a déjà un CTF et une catégorie connus. Pour aller vite sans rien ressaisir.
+async function offerQuickCreateTile() {
+  $("#ob-btn-quick")?.remove();
+  let sugg;
+  try { sugg = await API.get("/api/ctfs/suggestions"); } catch (e) { return; }
+  const ctf = (sugg && sugg.last_ctf) || "";
+  const cat = lastCategory() || (sugg && sugg.categories && sugg.categories[0]) || "";
+  if (!ctf || !cat) return;
+  const catLabel = (OB_CATEGORIES.find(c => c.key === cat) || {}).label || cat;
+  const html = `
+    <button type="button" class="tile big ob-quick" id="ob-btn-quick">
+      <span class="tile-title">${ic("zap")} Création rapide</span>
+      <span class="tile-sub">${escapeHtml(ctf)} / ${escapeHtml(catLabel)} -- challenge vide, direct dans l'outil</span>
+    </button>`;
+  const cont = $("#ob-btn-continue");
+  if (cont) cont.insertAdjacentHTML("afterend", html);
+  else $("#ob-start-tiles").insertAdjacentHTML("afterbegin", html);
+  $("#ob-btn-quick").addEventListener("click", async () => {
+    const chall = autoChallName(cat);
+    try {
+      await API.postForm(`/api/ctfs/${enc(ctf)}/${enc(cat)}/${enc(chall)}`, new FormData());
+      await setActiveChallenge(ctf, cat, chall);
+      endOnboarding(cat);
+      toastChallenge("Challenge créé :");
+    } catch (err) { alert("Création rapide impossible : " + err.message); }
+  });
 }
 function endOnboarding(category) {
   document.body.classList.remove("onboarding-active");
@@ -348,6 +394,19 @@ function showCtfNewRow(focus) {
   if (focus) { $("#ob-new-ctf").value = ""; $("#ob-new-ctf").focus(); }
 }
 
+async function pickObCategory(key) {
+  wizard.category = key;
+  rememberCategory(key);
+  await loadObDownloads();
+  obGo("ob-new-file");
+}
+// Sur l'écran catégorie, Entrée reprend la dernière catégorie (présélectionnée).
+$("#ob-new-category").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  const sel = $("#ob-category-tiles .ob-pick-category.selected");
+  if (sel) { e.preventDefault(); pickObCategory(sel.dataset.key); }
+});
+
 $("#ob-btn-new").addEventListener("click", async () => {
   wizard.category = "";
   wizard.challNameTouched = false;
@@ -355,16 +414,13 @@ $("#ob-btn-new").addEventListener("click", async () => {
   $("#ob-new-chall").value = "";
   $("#ob-chall-name-hint").textContent = "";
   $("#ob-ctf-new-row").style.display = "none";
+  const lastCat = lastCategory();
   $("#ob-category-tiles").innerHTML = OB_CATEGORIES.map(c => `
-    <button type="button" class="tile big ob-pick-category" data-key="${c.key}">
-      <span class="tile-title">${c.label}</span>
+    <button type="button" class="tile big ob-pick-category${c.key === lastCat ? " selected" : ""}" data-key="${c.key}">
+      <span class="tile-title">${c.label}${c.key === lastCat ? ' <span class="ob-chip">dernière</span>' : ""}</span>
       <span class="tile-sub">${c.sub}</span>
     </button>`).join("");
-  $$(".ob-pick-category").forEach(b => b.addEventListener("click", async () => {
-    wizard.category = b.dataset.key;
-    await loadObDownloads();
-    obGo("ob-new-file");
-  }));
+  $$(".ob-pick-category").forEach(b => b.addEventListener("click", () => pickObCategory(b.dataset.key)));
 
   let ctfs = [];
   try { ctfs = await API.get("/api/ctfs"); } catch (e) { /* liste vide, tant pis */ }
@@ -399,8 +455,8 @@ function updateDefaultChallName() {
   const manualFiles = $("#ob-new-files").files;
   const picked = wizard.selectedDownloads.size ? Array.from(wizard.selectedDownloads)[0]
     : (manualFiles.length ? manualFiles[0].name : "");
-  $("#ob-new-chall").value = picked ? baseName(picked) : "";
-  $("#ob-chall-name-hint").textContent = picked ? `repris du fichier "${picked}" -- modifiable` : "";
+  $("#ob-new-chall").value = picked ? baseName(picked) : autoChallName(wizard.category);
+  $("#ob-chall-name-hint").textContent = picked ? `repris du fichier "${picked}" -- modifiable` : "nom par défaut -- modifiable, ou Entrée";
 }
 $("#ob-new-chall").addEventListener("input", () => { wizard.challNameTouched = true; });
 $("#ob-new-chall").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#ob-btn-create").click(); } });
@@ -446,10 +502,10 @@ $("#ob-new-file").addEventListener("keydown", (e) => {
 $("#ob-btn-create").addEventListener("click", async () => {
   const ctf = $("#ob-new-ctf").value.trim();
   const cat = wizard.category;
-  const chall = $("#ob-new-chall").value.trim();
+  let chall = $("#ob-new-chall").value.trim();
   if (!ctf) { alert("Donne un nom de CTF."); return; }
   if (!cat) { alert("Choisis une catégorie."); return; }
-  if (!chall) { alert("Donne un nom de challenge."); $("#ob-new-chall").focus(); return; }
+  if (!chall) { chall = autoChallName(cat); }  // jamais bloquant : nom par défaut
   const manualFiles = $("#ob-new-files").files;
   const out = $("#ob-create-output");
   out.textContent = "Création + analyse en cours…";
