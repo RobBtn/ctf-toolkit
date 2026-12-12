@@ -193,12 +193,15 @@
 
 <nav class="tabs">
   <button class="tab active" data-tab="dashboard">Dashboard</button>
-  <button class="tab" data-tab="stego">Stegano</button>
-  <button class="tab" data-tab="forensics">Forensics</button>
+  <button class="tab" data-tab="appscript">App - Script</button>
+  <button class="tab" data-tab="appsysteme">App - Système</button>
+  <button class="tab" data-tab="cracking">Cracking</button>
+  <button class="tab" data-tab="crypto">Cryptanalyse</button>
+  <button class="tab" data-tab="forensics">Forensic</button>
+  <button class="tab" data-tab="pwn">Programmation</button>
   <button class="tab" data-tab="network">Réseau</button>
-  <button class="tab" data-tab="crypto">Crypto</button>
+  <button class="tab" data-tab="stego">Stéganographie</button>
   <button class="tab" data-tab="web">Web</button>
-  <button class="tab" data-tab="pwn">Pwn / Prog</button>
   <button class="tab" data-tab="rev">Reverse</button>
   <button class="tab" data-tab="osint">OSINT</button>
   <button class="tab" data-tab="cyberchef">CyberChef</button>
@@ -256,6 +259,118 @@
     <h2>Journal des actions</h2>
     <p class="muted">Rempli automatiquement à chaque action menée depuis l'outil sur ce challenge, utile en y revenant plus tard.</p>
     <pre id="journal-output" class="output"></pre>
+  </div>
+</section>
+
+<section id="view-appscript" class="view">
+  <div class="card">
+    <h2>App - Script</h2>
+    <p class="muted">Prendre pied via un script vulnérable : injection de commande, reverse shell, webshell. Tout est généré en local.</p>
+
+    <div class="step-block">
+      <h3 class="sec-head">Reverse shell</h3>
+      <div class="button-row">
+        <input type="text" id="as-lhost" placeholder="LHOST (ton IP)" value="10.0.0.1" style="max-width:200px">
+        <input type="number" id="as-lport" placeholder="LPORT" value="4444" style="max-width:120px">
+        <select id="as-shell">
+          <option>bash</option><option>sh</option><option>nc</option><option>nc-mkfifo</option>
+          <option>python3</option><option>php</option><option>perl</option><option>ruby</option><option>powershell</option>
+        </select>
+        <button type="button" id="btn-as-revshell" class="primary">Générer</button>
+      </div>
+      <pre id="as-revshell-out" class="output"></pre>
+    </div>
+
+    <div class="step-block">
+      <h3 class="sec-head">Variantes d'injection de commande</h3>
+      <div class="button-row">
+        <input type="text" id="as-cmd" placeholder="commande (ex: id)" value="id" style="max-width:240px">
+        <button type="button" id="btn-as-cmdi">Générer les variantes</button>
+      </div>
+      <pre id="as-cmdi-out" class="output"></pre>
+    </div>
+
+    <div class="step-block">
+      <h3 class="sec-head">Webshell minimal</h3>
+      <div class="button-row">
+        <select id="as-webshell"><option value="php">PHP</option><option value="jsp">JSP</option><option value="aspx">ASPX</option></select>
+        <input type="text" id="as-ws-param" placeholder="paramètre" value="cmd" style="max-width:160px">
+        <button type="button" id="btn-as-webshell">Générer</button>
+      </div>
+      <pre id="as-webshell-out" class="output"></pre>
+    </div>
+
+    <div class="step-block">
+      <h3 class="sec-head">Stabiliser le shell (TTY)</h3>
+      <pre id="as-tty" class="output"></pre>
+    </div>
+  </div>
+</section>
+
+<section id="view-appsysteme" class="view">
+  <div class="card">
+    <h2>App - Système</h2>
+    <p class="muted">Tu as déjà un accès (shell) sur la machine : énumérer, puis élever les privilèges. Commandes à copier-coller sur la cible.</p>
+
+    <div class="step-block">
+      <h3 class="sec-head">Téléchargements (depuis ton serveur)</h3>
+      <div class="button-row">
+        <input type="text" id="sys-lhost" placeholder="ton IP:port (ex: 10.0.0.1:8000)" value="10.0.0.1:8000" style="max-width:280px">
+        <span class="muted">sert à construire les commandes curl/wget</span>
+      </div>
+    </div>
+
+    <div class="step-block">
+      <h3 class="sec-head">Énumération & élévation</h3>
+      <div class="tile-grid">
+        <button class="tile primary" data-sys="quick">
+          <span class="tile-title">Checklist privesc</span>
+          <span class="tile-sub">sudo -l, SUID, capabilities, cron, kernel, fichiers inscriptibles : à lancer en premier</span>
+        </button>
+        <button class="tile" data-sys="suid">
+          <span class="tile-title">Binaires SUID / capabilities</span>
+          <span class="tile-sub">les repérer puis chercher sur GTFOBins</span>
+        </button>
+        <button class="tile" data-sys="download">
+          <span class="tile-title">Récupérer linpeas / pspy</span>
+          <span class="tile-sub">one-liners curl/wget avec ton IP ci-dessus</span>
+        </button>
+        <button class="tile" data-sys="spawn">
+          <span class="tile-title">Spawn TTY / stabiliser</span>
+          <span class="tile-sub">passer d'un shell basique à un vrai TTY</span>
+        </button>
+      </div>
+      <pre id="sys-out" class="output"></pre>
+    </div>
+  </div>
+</section>
+
+<section id="view-cracking" class="view">
+  <div class="card">
+    <h2>Cracking</h2>
+    <p class="muted">Casser une protection par mot de passe : un hash, ou une archive ZIP chiffrée.</p>
+
+    <div class="step-block">
+      <h3 class="sec-head">Hash</h3>
+      <textarea id="crack-hash" rows="2" placeholder="colle un hash (ou plusieurs, un par ligne)" style="width:100%"></textarea>
+      <div class="button-row">
+        <button type="button" id="btn-crack-hashid">Identifier</button>
+        <button type="button" id="btn-crack-hashcrack" class="primary">Casser (dictionnaire)</button>
+      </div>
+      <pre id="crack-hash-out" class="output"></pre>
+    </div>
+
+    <div class="step-block">
+      <h3 class="sec-head">Archive ZIP protégée</h3>
+      <select id="crack-zip-file" style="width:100%"></select>
+      <div class="button-row">
+        <select id="crack-zip-wl" title="wordlist optionnelle (un fichier de files/, un mot par ligne)">
+          <option value="">liste intégrée seule</option>
+        </select>
+        <button type="button" id="btn-crack-zip" class="primary">Casser le ZIP</button>
+      </div>
+      <pre id="crack-zip-out" class="output"></pre>
+    </div>
   </div>
 </section>
 
@@ -1323,7 +1438,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
 <section id="view-pwn" class="view">
   <div class="pwn-layout">
     <div class="card pwn-main">
-      <h2>Pwn / Prog : connexion au service</h2>
+      <h2>Programmation : connexion au service</h2>
       <div class="button-row pwn-connect-row">
         <input type="text" id="pwn-host" placeholder="host" value="127.0.0.1">
         <input type="number" id="pwn-port" placeholder="port" value="1337">
