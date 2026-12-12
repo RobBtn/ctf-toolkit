@@ -1903,15 +1903,33 @@ function renderWebCandidates() {
   none.style.display = "none";
   grid.innerHTML = webCandidates.map((c, i) => `
     <button type="button" class="tile web-pick-point" data-i="${i}">
+      <span class="wp-badge">${escapeHtml(c.method)}</span>
       <span class="tile-title">${escapeHtml(c.name)}</span>
       <span class="tile-sub">${escapeHtml(c.description)}</span>
     </button>`).join("");
-  grid.querySelectorAll(".web-pick-point").forEach(b => b.addEventListener("click", () => selectWebCandidate(webCandidates[parseInt(b.dataset.i, 10)])));
+  grid.querySelectorAll(".web-pick-point").forEach(b => b.addEventListener("click", () => {
+    grid.querySelectorAll(".web-pick-point").forEach(x => x.classList.toggle("active", x === b));
+    selectWebCandidate(webCandidates[parseInt(b.dataset.i, 10)]);
+  }));
+}
+
+// Montre NOIR SUR BLANC où part le payload : méthode, nom du point, et le
+// gabarit d'URL/corps avec {PAYLOAD} surligné à l'emplacement exact.
+function renderTargetBanner(c) {
+  const mark = (s) => escapeHtml(s).replace(/\{PAYLOAD\}/g, '<mark class="pl">{PAYLOAD}</mark>');
+  const rows = [`<div class="tb-line"><span class="tb-k">URL</span><code>${mark(c.url_template)}</code></div>`];
+  if (c.data_template) rows.push(`<div class="tb-line"><span class="tb-k">corps</span><code>${mark(c.data_template)}</code></div>`);
+  $("#web-target-banner").innerHTML =
+    `<div class="tb-head"><span class="tb-method">${escapeHtml(c.method)}</span>`
+    + `<span class="tb-name">${escapeHtml(c.name)}</span>`
+    + `<span class="tb-kind">${escapeHtml(c.kind || "")}</span></div>`
+    + rows.join("")
+    + `<div class="tb-note">Le payload remplace <code>{PAYLOAD}</code>. Lance une attaque ci-dessous : aucun payload à écrire.</div>`;
 }
 
 function selectWebCandidate(c) {
   webSelected = c;
-  $("#web-selected-point").textContent = c.description;
+  renderTargetBanner(c);
   $("#web-step3").style.display = "block";
   $("#web-probe-output").textContent = "";
   // ces mêmes champs alimentent aussi les cartes avancées SQLi / autres injections
@@ -1969,6 +1987,14 @@ $("#btn-ssti-probe-stored").addEventListener("click", async () => {
   const out = $("#xss-stored-output");
   out.textContent = "Test des 6 moteurs de template, soumission + vérification de plusieurs pages (peut prendre 10-20s)…";
   try { out.textContent = formatResult(await API.post("/api/web/ssti/probe-stored", storedProbeBody())); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+$("#btn-probe-sqli-auto").addEventListener("click", async () => {
+  if (!webSelected) return;
+  const out = $("#web-probe-output");
+  out.textContent = "SQLi : détection de la signature + extraction si une faille est trouvée (peut prendre quelques secondes)…";
+  try { out.textContent = formatResult(await API.post("/api/web/sqli/auto-detect", injectionCommon())); }
   catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 

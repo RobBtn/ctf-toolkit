@@ -842,7 +842,8 @@
       </div>
 
       <div id="web-step3" class="step-block" style="display:none">
-        <h3 class="sec-head">Point choisi : <span id="web-selected-point"></span></h3>
+        <h3 class="sec-head">Cible active</h3>
+        <div id="web-target-banner" class="target-banner" aria-live="polite"></div>
         <div class="tile-grid cols-2">
           <button id="btn-probe-point" class="tile primary big">
             <span class="tile-title">Tester les injections courantes</span>
@@ -859,6 +860,10 @@
           <button id="btn-probe-cmdi" class="tile">
             <span class="tile-title">Tester injection de commande</span>
             <span class="tile-sub">time-based (ping/sleep) : pas inclus dans le test groupé ci-dessus (~15s, délibérément lent)</span>
+          </button>
+          <button id="btn-probe-sqli-auto" class="tile">
+            <span class="tile-title">SQLi (auto)</span>
+            <span class="tile-sub">détecte l'injection et extrait direct la base : aucun payload à écrire</span>
           </button>
         </div>
         <pre id="web-probe-output" class="output"></pre>

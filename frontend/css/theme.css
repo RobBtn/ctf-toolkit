@@ -813,3 +813,45 @@ body.palette-open { overflow: hidden; }
   border: 2px solid var(--border-strong); border-radius: var(--radius);
   background: #1b1b1b; box-shadow: 6px 6px 0 0 var(--shade);
 }
+
+/* ── Web : cible d'attaque visible ───────────────────────────────────── */
+.web-pick-point { position: relative; }
+.web-pick-point .wp-badge {
+  position: absolute; top: 8px; right: 8px; font-family: var(--font-mono);
+  font-size: 10px; font-weight: 700; color: var(--accent);
+  background: var(--accent-soft); border: 1.5px solid var(--accent);
+  border-radius: 4px; padding: 1px 6px;
+}
+.web-pick-point.active {
+  background: var(--accent); border-color: var(--accent);
+  box-shadow: 4px 4px 0 0 var(--accent-shadow);
+}
+.web-pick-point.active .tile-title { color: var(--on-ink); }
+.web-pick-point.active .tile-sub { color: color-mix(in srgb, var(--on-ink) 74%, transparent); }
+.web-pick-point.active .wp-badge { color: var(--on-ink); border-color: color-mix(in srgb, var(--on-ink) 50%, transparent); background: color-mix(in srgb, var(--on-ink) 16%, transparent); }
+
+.target-banner {
+  border: 2px solid var(--accent); border-radius: var(--radius);
+  background: var(--accent-soft); padding: 14px 16px; margin: 0 0 14px;
+  box-shadow: 4px 4px 0 0 var(--accent-shadow);
+}
+.target-banner .tb-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.target-banner .tb-method {
+  font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--on-ink);
+  background: var(--accent); border-radius: 4px; padding: 2px 9px;
+}
+.target-banner .tb-name { font-family: var(--font-display); font-weight: 700; font-size: 16px; color: var(--text); }
+.target-banner .tb-kind { font-size: 12px; color: var(--muted); }
+.target-banner .tb-line { display: flex; gap: 10px; align-items: baseline; margin: 4px 0; }
+.target-banner .tb-k { flex: 0 0 48px; font-size: 11px; color: var(--muted); text-transform: none; }
+.target-banner .tb-line code {
+  flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 12.5px; color: var(--text);
+  background: var(--bg-code); border: 1px solid var(--border); border-radius: 5px; padding: 5px 8px;
+  overflow-wrap: anywhere;
+}
+.target-banner mark.pl {
+  background: var(--accent); color: var(--on-ink); font-weight: 700;
+  border-radius: 3px; padding: 0 3px;
+}
+.target-banner .tb-note { margin-top: 10px; font-size: 12px; color: var(--text-2); }
+.target-banner .tb-note code { background: var(--bg-code); padding: 0 4px; border-radius: 3px; }
