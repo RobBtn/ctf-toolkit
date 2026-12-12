@@ -2941,12 +2941,12 @@ const pwn = {
 const PWN_VAR_NAMES = "abcdefghijklmnopqrstuvwxyz".split("");
 // Remises en forme proposées par bloc (doit suivre FORMATS de prog_rules.py).
 const PWN_FORMATS = [
-  ["", "— brut —"], ["base64", "→ base64"], ["base64_decode", "base64 → texte"],
+  ["", "telle quelle"], ["base64", "→ base64"], ["base64_decode", "base64 → texte"],
   ["hex", "→ hex"], ["unhex", "hex → texte"], ["reverse", "inverser"],
   ["upper", "MAJUSCULES"], ["lower", "minuscules"], ["strip", "sans espaces"],
   ["int", "nombre"], ["urlenc", "URL encode"], ["urldec", "URL decode"],
 ];
-function newPwnRule() { return { trigger: "", vars: [], mode: "formula", formula: "", script: PWN_SCRIPT_TEMPLATE, newline: true, enabled: true, useBlocks: true, blockTree: null }; }
+function newPwnRule() { return { trigger: "", vars: [], mode: "formula", formula: "", script: "", newline: true, enabled: true, useBlocks: true, blockTree: null }; }
 function activeRule() {
   if (!pwn.rules.length) pwn.rules.push(newPwnRule());
   pwn.active = Math.max(0, Math.min(pwn.active, pwn.rules.length - 1));
@@ -3178,8 +3178,11 @@ $("#pwn-sel-pop").addEventListener("click", (e) => {
   if (act === "var") {
     const name = nextVarName(rule);
     rule.vars.push({ name, regex: pwnPending.regex, all: false });
-    if (!rule.formula.trim()) rule.formula = name;
-    else if (rule.vars.length === 2 && rule.formula.trim() === rule.vars[0].name) rule.formula = `${rule.vars[0].name}*${name}`;
+    // première variable = la réponse ; la deuxième propose a × b (modifiable)
+    if (!rule.blockTree) rule.blockTree = { t: "var", name };
+    else if (rule.vars.length === 2 && rule.blockTree.t === "var" && rule.blockTree.name === rule.vars[0].name)
+      rule.blockTree = { t: "op", op: "*", a: rule.blockTree, b: { t: "var", name } };
+    blkSyncFromTree(rule);
     showToast(`Variable <b>${name}</b> ajoutée à la règle ${pwn.active + 1}.`, 2200, "ok");
   } else {
     rule.trigger = pwnPending.trigger;
@@ -3230,10 +3233,16 @@ function highlightVars(text, vars) {
   html += escapeHtml(text.slice(pos));
   return { html, count: chosen.length };
 }
+// Vue de la réponse : « blocks », « text » (formule) ou « python » (script).
+function pwnView(r) { return r.mode === "script" ? "python" : r.useBlocks === false ? "text" : "blocks"; }
 function renderPwnRules() {
   activeRule();
+  pwn.rules.forEach(blkInitSync);
   const box = $("#pwn-rules");
-  box.innerHTML = pwn.rules.map((r, i) => `
+  box.innerHTML = pwn.rules.map((r, i) => {
+    const view = pwnView(r);
+    const custom = r.scriptCustom;
+    return `
     <div class="pwn-rule${i === pwn.active ? " active" : ""}${r.enabled === false ? " disabled" : ""}" data-i="${i}">
       <div class="pr-head">
         <span class="pr-num">Règle ${i + 1}</span>
@@ -3242,37 +3251,47 @@ function renderPwnRules() {
         <label class="inline-check" title="décocher pour ignorer cette règle"><input type="checkbox" class="pr-enabled" ${r.enabled === false ? "" : "checked"}></label>
         ${pwn.rules.length > 1 ? `<button type="button" class="pr-up btn-link" title="monter (priorité)" aria-label="monter">${ic("arrow-up")}</button><button type="button" class="pr-del btn-link" title="supprimer la règle" aria-label="supprimer la règle">${ic("x")}</button>` : ""}
       </div>
-      <div class="pwn-vars">${r.vars.length ? r.vars.map((v, j) => `
-        <div class="pwn-var" data-j="${j}">
-          <span class="pv-color" style="--rc:${pwnVarColor(j)}" title="couleur de la variable dans le terminal"></span>
-          <input class="pv-name" value="${escapeHtml(v.name)}" maxlength="16" spellcheck="false" title="nom de la variable">
-          <input class="pv-regex" value="${escapeHtml(v.regex)}" placeholder="regex avec un groupe ( )" spellcheck="false">
-          <label class="inline-check pv-all" title="toutes les correspondances (liste) au lieu de la dernière"><input type="checkbox" class="pv-allbox" ${v.all ? "checked" : ""}>toutes</label>
-          <select class="pv-format" title="remettre en forme le bloc capturé">${PWN_FORMATS.map(([val, lab]) => `<option value="${val}"${(v.format || "") === val ? " selected" : ""}>${escapeHtml(lab)}</option>`).join("")}</select>
+      <div class="pr-sec-t">Variables <span class="muted">— sélectionne un nombre ou un mot dans le terminal pour en ajouter une</span></div>
+      <div class="pwn-vars">${r.vars.length ? r.vars.map((v, j) => {
+        const showRx = v.showRx || !v.regex;
+        return `
+        <div class="pwn-var" data-j="${j}" style="--rc:${pwnVarColor(j)}">
+          <input class="pv-name" value="${escapeHtml(v.name)}" maxlength="16" spellcheck="false" title="nom de la variable — même couleur que son surlignage dans le terminal (Tester les regex)" aria-label="nom de la variable">
+          <span class="pv-eq">=</span>
           <span class="pv-val muted">…</span>
-          <button type="button" class="pv-del btn-link" title="supprimer" aria-label="supprimer">${ic("x")}</button>
-        </div>`).join("") : `<div class="muted pwn-vars-empty">Aucune variable : sélectionne un nombre ou un mot dans le terminal.</div>`}
+          <select class="pv-which" title="si la question contient plusieurs fois ce motif">
+            <option value="last"${v.all ? "" : " selected"}>la dernière trouvée</option>
+            <option value="all"${v.all ? " selected" : ""}>toutes (liste)</option>
+          </select>
+          <select class="pv-format" title="transformer la valeur capturée">${PWN_FORMATS.map(([val, lab]) => `<option value="${val}"${(v.format || "") === val ? " selected" : ""}>${escapeHtml(lab)}</option>`).join("")}</select>
+          <button type="button" class="pv-rxbtn btn-link${showRx ? " on" : ""}" title="voir ou modifier la regex (générée toute seule)" aria-expanded="${showRx}">regex</button>
+          <button type="button" class="pv-del btn-link" title="supprimer la variable" aria-label="supprimer">${ic("x")}</button>
+          ${showRx ? `<input class="pv-regex" value="${escapeHtml(v.regex)}" placeholder="regex avec un groupe ( ), ex : font (\\d+)" spellcheck="false" aria-label="regex de ${escapeHtml(v.name)}">` : ""}
+        </div>`; }).join("") : `<div class="muted pwn-vars-empty">Aucune variable : sélectionne un nombre ou un mot dans le terminal.</div>`}
       </div>
       <div class="pr-var-actions">
-        <button type="button" class="pr-regtest" title="Ouvre une nouvelle connexion, récupère ce que le serveur envoie et surligne dans le terminal ce que capturent les regex de cette règle">${ic("crosshair")}Tester les regex</button>
-        <button type="button" class="pr-addvar btn-link">+ variable avec une regex écrite à la main</button>
+        <button type="button" class="pr-regtest" title="Ouvre une nouvelle connexion, récupère ce que le serveur envoie et surligne dans le terminal ce que capturent les variables de cette règle">${ic("crosshair")}Tester les variables</button>
+        <button type="button" class="pr-addvar btn-link">+ variable écrite à la main</button>
       </div>
+      <div class="pr-sec-t">Réponse</div>
       <div class="pr-mode">
-        <button type="button" class="pr-mode-btn${r.mode !== "script" ? " on" : ""}" data-mode="formula">Formule</button>
-        <button type="button" class="pr-mode-btn${r.mode === "script" ? " on" : ""}" data-mode="script">Script Python</button>
+        <div class="pr-build" role="tablist">
+          <button type="button" class="pr-view-btn${view === "blocks" ? " on" : ""}" data-view="blocks">Blocs</button>
+          <button type="button" class="pr-view-btn${view === "text" ? " on" : ""}" data-view="text">Formule</button>
+          <button type="button" class="pr-view-btn${view === "python" ? " on" : ""}" data-view="python">Python</button>
+        </div>
+        <span class="pr-sync muted" title="les trois vues montrent la même réponse">${custom ? "" : "blocs, formule et Python synchronisés"}</span>
         <label class="inline-check" style="margin-left:auto" title="ajouter un retour à la ligne après la réponse"><input type="checkbox" class="pr-newline" ${r.newline === false ? "" : "checked"}> + \\n</label>
       </div>
-      ${r.mode === "script"
-        ? `<textarea class="pr-script" rows="9" spellcheck="false">${escapeHtml(r.script || PWN_SCRIPT_TEMPLATE)}</textarea>`
-        : `<div class="pr-build">
-             <button type="button" class="pr-build-btn${r.useBlocks !== false ? " on" : ""}" data-build="blocks">Blocs</button>
-             <button type="button" class="pr-build-btn${r.useBlocks === false ? " on" : ""}" data-build="text">Texte</button>
-           </div>
-           ${r.useBlocks !== false
-             ? `<div class="pr-blocks-editor"></div>`
-             : `${r.vars.some(v => v.name) ? `<div class="pr-blocks"><span class="muted">Insérer un bloc :</span>${r.vars.filter(v => v.name).map(v => `<button type="button" class="pwn-block" data-block="${escapeHtml(v.name)}">${escapeHtml(v.name)}</button>`).join("")}</div>` : ""}<input class="pr-formula" value="${escapeHtml(r.formula)}" placeholder="ex : a*b   op(a,o,b)   calc(e)   rev(w)   hex(a)" autocomplete="off" spellcheck="false">`}`}
+      ${custom && view !== "python" ? `<div class="pr-custom">Ton script Python contient du code que les blocs ne savent pas afficher : il n'est pas utilisé dans cette vue. <button type="button" class="btn-link pr-overwrite">remplacer le script par cette réponse</button></div>` : ""}
+      ${view === "python"
+        ? `<textarea class="pr-script" rows="${Math.max(5, (r.script || "").split("\n").length + 1)}" spellcheck="false">${escapeHtml(r.script || "")}</textarea>
+           <div class="pr-script-state${custom ? " custom" : ""}">${custom ? "Code Python libre : les blocs ne peuvent pas l'afficher. Ils reprendront dès que le script reviendra à la forme « return … »." : "Les blocs et la formule suivent ce script en direct."}</div>`
+        : view === "blocks"
+          ? `<div class="pr-blocks-editor"></div>`
+          : `${r.vars.some(v => v.name) ? `<div class="pr-blocks"><span class="muted">Insérer :</span>${r.vars.filter(v => v.name).map(v => `<button type="button" class="pwn-block" data-block="${escapeHtml(v.name)}">${escapeHtml(v.name)}</button>`).join("")}</div>` : ""}<input class="pr-formula" value="${escapeHtml(r.formula)}" placeholder="ex : a*b   op(a,o,b)   calc(e)   rev(w)   hex(a)" autocomplete="off" spellcheck="false"><div class="pr-formula-state muted"></div>`}
       <div class="pr-chips-slot"></div>
-    </div>`).join("");
+    </div>`; }).join("");
   box.querySelectorAll(".pwn-rule").forEach(card => {
     const i = parseInt(card.dataset.i, 10);
     const r = pwn.rules[i];
@@ -3283,12 +3302,26 @@ function renderPwnRules() {
     on(".pr-enabled", "change", (e) => { r.enabled = e.target.checked; card.classList.toggle("disabled", !r.enabled); pwnSave(); schedulePwnPreview(); });
     on(".pr-del", "click", () => { pwn.rules.splice(i, 1); pwn.active = Math.max(0, pwn.active - (pwn.active >= i ? 1 : 0)); renderPwnRules(); pwnSave(); schedulePwnPreview(); });
     on(".pr-up", "click", () => { if (i > 0) { [pwn.rules[i - 1], pwn.rules[i]] = [pwn.rules[i], pwn.rules[i - 1]]; pwn.active = i - 1; renderPwnRules(); pwnSave(); schedulePwnPreview(); } });
-    on(".pr-addvar", "click", () => { r.vars.push({ name: nextVarName(r), regex: "", all: false }); renderPwnRules(); pwnSave(); $$(`.pwn-rule[data-i="${i}"] .pv-regex`).pop()?.focus(); });
+    on(".pr-addvar", "click", () => { r.vars.push({ name: nextVarName(r), regex: "", all: false, showRx: true }); blkSyncFromTree(r); renderPwnRules(); pwnSave(); $$(`.pwn-rule[data-i="${i}"] .pv-regex`).pop()?.focus(); });
     on(".pr-regtest", "click", (e) => { setActiveRule(i); pwnRegTest(e.currentTarget, i); });
-    on(".pr-mode-btn", "click",(e) => { r.mode = e.currentTarget.dataset.mode; renderPwnRules(); pwnSave(); schedulePwnPreview(); });
-    on(".pr-build-btn", "click", (e) => { r.useBlocks = e.currentTarget.dataset.build === "blocks"; renderPwnRules(); pwnSave(); schedulePwnPreview(); });
+    on(".pr-view-btn", "click", (e) => {
+      const v = e.currentTarget.dataset.view;
+      r.mode = v === "python" ? "script" : "formula";
+      if (v !== "python") r.useBlocks = v === "blocks";
+      renderPwnRules(); pwnSave(); schedulePwnPreview();
+    });
+    on(".pr-overwrite", "click", () => { r.scriptCustom = false; blkSyncFromTree(r); renderPwnRules(); pwnSave(); schedulePwnPreview(); });
     on(".pr-newline", "change", (e) => { r.newline = e.target.checked; pwnSave(); schedulePwnPreview(); });
-    on(".pr-formula", "input", (e) => { r.formula = e.target.value; pwnSave(); schedulePwnPreview(); });
+    // Formule tapée : les blocs (et le script) suivent quand elle est lisible.
+    const formulaState = card.querySelector(".pr-formula-state");
+    const onFormula = (val) => {
+      r.formula = val;
+      const p = blkParse(val, "formula");
+      if (p.ok) { r.blockTree = p.node; if (!r.scriptCustom) r.script = blkGenScript(r); }
+      if (formulaState) formulaState.textContent = p.ok ? "" : "les blocs ne suivent pas cette formule (syntaxe non reconnue)";
+      pwnSave(); schedulePwnPreview();
+    };
+    on(".pr-formula", "input", (e) => onFormula(e.target.value));
     on(".pr-formula", "keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#btn-pwn-send-result").click(); } });
     on(".pwn-block", "mousedown", (e) => e.preventDefault());  // garde le focus dans la formule
     on(".pwn-block", "click", (e) => {
@@ -3299,21 +3332,41 @@ function renderPwnRules() {
       f.value = f.value.slice(0, st) + name + f.value.slice(en);
       const pos = st + name.length;
       f.focus(); f.setSelectionRange(pos, pos);
-      r.formula = f.value; pwnSave(); schedulePwnPreview();
+      onFormula(f.value);
     });
-    on(".pr-script", "input", (e) => { r.script = e.target.value; pwnSave(); schedulePwnPreview(); });
+    // Script tapé : s'il garde la forme « return … », blocs et formule suivent.
+    on(".pr-script", "input", (e) => {
+      r.script = e.target.value;
+      const p = blkParseScript(r.script);
+      const wasCustom = r.scriptCustom;
+      r.scriptCustom = !p.ok;
+      if (p.ok) { r.blockTree = p.node; const c = compileBlock(r.blockTree); if (c.ok) r.formula = c.s; }
+      if (wasCustom !== r.scriptCustom) {
+        const st = card.querySelector(".pr-script-state");
+        st.classList.toggle("custom", r.scriptCustom);
+        st.textContent = r.scriptCustom ? "Code Python libre : les blocs ne peuvent pas l'afficher. Ils reprendront dès que le script reviendra à la forme « return … »." : "Les blocs et la formule suivent ce script en direct.";
+        card.querySelector(".pr-sync").textContent = r.scriptCustom ? "" : "blocs, formule et Python synchronisés";
+      }
+      pwnSave(); schedulePwnPreview();
+    });
     on(".pr-script", "keydown", (e) => {      // Tab = 4 espaces dans le script
-      if (e.key === "Tab") { e.preventDefault(); const t = e.target, p = t.selectionStart; t.setRangeText("    ", p, t.selectionEnd, "end"); r.script = t.value; pwnSave(); }
+      if (e.key === "Tab") { e.preventDefault(); const t = e.target, p = t.selectionStart; t.setRangeText("    ", p, t.selectionEnd, "end"); t.dispatchEvent(new Event("input")); }
     });
     card.querySelectorAll(".pwn-var").forEach(row => {
       const j = parseInt(row.dataset.j, 10);
-      row.querySelector(".pv-name").addEventListener("input", (e) => { r.vars[j].name = e.target.value.trim(); pwnSave(); schedulePwnPreview(); });
-      row.querySelector(".pv-regex").addEventListener("input", (e) => { r.vars[j].regex = e.target.value; pwnSave(); schedulePwnPreview(); });
-      row.querySelector(".pv-allbox").addEventListener("change", (e) => { r.vars[j].all = e.target.checked; pwnSave(); schedulePwnPreview(); });
+      row.querySelector(".pv-name").addEventListener("input", (e) => { r.vars[j].name = e.target.value.trim(); blkSyncFromTree(r); pwnSave(); schedulePwnPreview(); });
+      row.querySelector(".pv-name").addEventListener("change", () => renderPwnRules());   // palette des blocs à jour
+      row.querySelector(".pv-regex")?.addEventListener("input", (e) => { r.vars[j].regex = e.target.value; pwnSave(); schedulePwnPreview(); });
+      row.querySelector(".pv-which").addEventListener("change", (e) => { r.vars[j].all = e.target.value === "all"; pwnSave(); schedulePwnPreview(); });
       row.querySelector(".pv-format").addEventListener("change", (e) => { r.vars[j].format = e.target.value; pwnSave(); schedulePwnPreview(); });
-      row.querySelector(".pv-del").addEventListener("click", () => { r.vars.splice(j, 1); renderPwnRules(); pwnSave(); schedulePwnPreview(); });
+      row.querySelector(".pv-rxbtn").addEventListener("click", () => {
+        const v = r.vars[j]; v.showRx = !(v.showRx || !v.regex);
+        renderPwnRules(); pwnSave();
+        if (v.showRx) $(`.pwn-rule[data-i="${i}"] .pwn-var[data-j="${j}"] .pv-regex`)?.focus();
+      });
+      row.querySelector(".pv-del").addEventListener("click", () => { r.vars.splice(j, 1); blkSyncFromTree(r); renderPwnRules(); pwnSave(); schedulePwnPreview(); });
     });
-    if (r.mode !== "script" && r.useBlocks !== false) renderBlockEditor(card, r);
+    if (pwnView(r) === "blocks") renderBlockEditor(card, r);
   });
   placePwnChips();
   updatePwnRuleValues();
@@ -3362,10 +3415,13 @@ function updatePwnRuleValues() {
     card.querySelectorAll(".pwn-var").forEach(row => {
       const v = r.vars[parseInt(row.dataset.j, 10)];
       const el = row.querySelector(".pv-val");
+      if (!text.trim()) { el.className = "pv-val muted"; el.textContent = "connecte-toi pour voir sa valeur"; el.title = ""; return; }
       const res = jsMatches(v.regex, text, v.all);
-      el.classList.toggle("bad", !!(res.error || res.none));
-      const shown = res.error ? res.error : res.none ? "pas trouvé" : applyPwnFormat(res.value, v.format);
-      el.textContent = (!res.error && !res.none && shown.length > 40) ? shown.slice(0, 40) + "…" : shown;
+      el.className = "pv-val" + (res.error || res.none ? " bad" : "");
+      const shown = res.error === "regex vide" ? "pas encore de regex : clique « regex »"
+        : res.error ? "regex invalide : clique « regex » pour la corriger"
+        : res.none ? "introuvable dans la dernière question" : applyPwnFormat(res.value, v.format);
+      el.textContent = (!res.error && !res.none && shown.length > 90) ? shown.slice(0, 90) + "…" : shown;
       el.title = shown || "";
     });
   });
@@ -3473,6 +3529,192 @@ function compileBlock(node) {
   }
   return { ok: false };
 }
+// ══ Blocs ↔ formule texte ↔ script Python : une seule réponse, trois vues ══
+// Fonctions du moteur que Python masque par un builtin au sens différent :
+// le script généré passe par fx.<nom> (fourni par prog_worker) pour donner
+// exactement le même résultat que la formule.
+const BLK_PY_FX = new Set(["bin", "bytes", "chr", "hex", "len", "oct", "ord", "range", "reversed", "sorted", "sum"]);
+
+// Lit une expression (syntaxe formule ou Python) et la traduit en arbre de blocs.
+// Renvoie { ok, node } ; node = null pour « rien » (None / vide).
+function blkParse(src, mode = "formula") {
+  const toks = [];
+  const re = /\s*(?:(0x[0-9a-fA-F]+|0b[01]+|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|([A-Za-z_]\w*)|(\*\*|\/\/|<<|>>|<=|>=|==|!=|[-+*\/%<>&|^~()[\],.]))/y;
+  let pos = 0;
+  src = String(src ?? "");
+  while (pos < src.length) {
+    if (/^\s*$/.test(src.slice(pos))) break;
+    re.lastIndex = pos;
+    const m = re.exec(src);
+    if (!m) return { ok: false };
+    pos = re.lastIndex;
+    if (m[1] !== undefined) toks.push({ k: "num", v: m[1] });
+    else if (m[2] !== undefined) toks.push({ k: "str", v: m[2] });
+    else if (m[3] !== undefined) toks.push({ k: ["and", "or", "not", "if", "else", "lambda", "for", "in", "is"].includes(m[3]) ? "op" : "name", v: m[3] });
+    else toks.push({ k: "op", v: mode === "formula" && m[4] === "^" ? "**" : m[4] });
+  }
+  let i = 0;
+  const peek = (v) => toks[i] && toks[i].k === "op" && toks[i].v === v;
+  const eat = (v) => { if (peek(v)) { i++; return true; } return false; };
+  const fail = () => { throw new Error("syntaxe"); };
+  const unq = (s) => {
+    const body = s.slice(1, -1);
+    return body.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|.)/g, (_, c) => {
+      if (c[0] === "x" || c[0] === "u") return String.fromCharCode(parseInt(c.slice(1), 16));
+      return { n: "\n", t: "\t", r: "\r", "0": "\0" }[c] ?? c;
+    });
+  };
+  const bin = (op, a, b) => (op === "^" ? { t: "fn", fn: "xor", args: [a, b] } : { t: "op", op, a, b });
+  const call = (name, args) => {
+    if (name === "div" || name === "mul") return args.length === 2 ? { t: "op", op: name === "div" ? "/" : "*", a: args[0], b: args[1] } : fail();
+    const d = BLK_FUNC_BY[name];
+    if (!d || name.startsWith("__")) return { t: "fn", fn: name, free: true, args };
+    if (args.length > d[1].length) return fail();
+    return { t: "fn", fn: name, args: d[1].map((_, k) => (k < args.length ? args[k] : null)) };
+  };
+  const NONE = { t: "none" };
+  const atom = () => {
+    const t = toks[i++]; if (!t) fail();
+    if (t.k === "num") return { t: "num", val: t.v };
+    if (t.k === "str") return { t: "str", val: unq(t.v) };
+    if (t.k === "name") {
+      if (t.v === "None") return NONE;
+      if (t.v === "fx" && eat(".")) {
+        const n = toks[i++]; if (!n || n.k !== "name" || !peek("(")) fail();
+        return { fxName: n.v };
+      }
+      return peek("(") ? { fxName: t.v } : { t: "var", name: t.v };
+    }
+    if (t.k === "op" && t.v === "(") { const e = expr(); if (!eat(")")) fail(); return e; }
+    return fail();
+  };
+  const postfix = () => {
+    let n = atom();
+    for (;;) {
+      if (n.fxName !== undefined) {
+        if (!eat("(")) fail();
+        const args = [];
+        if (!eat(")")) { do { args.push(expr()); } while (eat(",")); if (!eat(")")) fail(); }
+        n = call(n.fxName, args.map(a => (a === NONE ? null : a)));
+      } else if (eat("[")) {
+        const idx = expr(); if (!eat("]")) fail();
+        n = { t: "fn", fn: "__idx", args: [n === NONE ? null : n, idx === NONE ? null : idx] };
+      } else return n;
+    }
+  };
+  const power = () => { const b = postfix(); return eat("**") ? bin("**", b, unary()) : b; };
+  const unary = () => {
+    if (eat("-")) { const x = unary(); return x.t === "num" ? { t: "num", val: x.val.startsWith("-") ? x.val.slice(1) : "-" + x.val } : { t: "op", op: "-", a: { t: "num", val: "0" }, b: x }; }
+    if (eat("+")) return unary();
+    if (peek("~") || peek("not")) fail();
+    return power();
+  };
+  const level = (next, ops) => () => {
+    let a = next();
+    for (;;) { const op = ops.find(o => peek(o)); if (!op) return a; i++; a = bin(op, a, next()); }
+  };
+  const term = level(unary, ["//", "*", "/", "%"]);
+  const arith = level(term, ["+", "-"]);
+  const shift = level(arith, ["<<", ">>"]);
+  const band = level(shift, ["&"]);
+  const bxor = level(band, ["^"]);
+  const bor = level(bxor, ["|"]);
+  const cmp = () => { const a = bor(); const op = ["==", "!=", "<=", ">=", "<", ">"].find(o => peek(o)); if (!op) return a; i++; return bin(op, a, bor()); };
+  const and_ = level(cmp, ["and"]);
+  const or_ = level(and_, ["or"]);
+  const expr = () => {
+    const a = or_();
+    if (eat("if")) { const c = or_(); if (!eat("else")) fail(); const b = expr(); return { t: "fn", fn: "__if", args: [c, a, b] }; }
+    return a;
+  };
+  try {
+    if (!toks.length) return { ok: true, node: null };
+    const n = expr();
+    if (i !== toks.length) return { ok: false };
+    // NONE -> trou vide (un « None » écrit dans un trou du script généré)
+    const clean = (x) => {
+      if (!x || x === NONE) return null;
+      if (x.t === "op") { x.a = clean(x.a); x.b = clean(x.b); }
+      if (x.t === "fn") x.args = x.args.map(clean);
+      return x;
+    };
+    return { ok: true, node: clean(n) };
+  } catch { return { ok: false }; }
+}
+
+// Arbre -> expression Python (les trous vides deviennent None).
+function blkToPy(node) {
+  if (!node) return "None";
+  if (node.t === "var") return node.name || "None";
+  if (node.t === "num") { const v = String(node.val ?? "").trim(); return v !== "" && !isNaN(Number(v)) ? v : "None"; }
+  if (node.t === "str") return JSON.stringify(node.val ?? "");
+  if (node.t === "op") {
+    const a = blkToPy(node.a), b = blkToPy(node.b);
+    if (node.op === "/") return `fx.div(${a}, ${b})`;
+    return `(${a} ${node.op} ${b})`;
+  }
+  if (node.t === "fn") {
+    const def = BLK_FUNC_BY[node.fn];
+    const labels = def ? def[1] : [];
+    const args = (node.args || []).slice();
+    while (args.length && !args[args.length - 1] && String(labels[args.length - 1] || "").endsWith("?")) args.pop();
+    const s = args.map(blkToPy);
+    if (node.fn === "__idx") return `${s[0] ?? "None"}[${s[1] ?? "None"}]`;
+    if (node.fn === "__if") return `(${s[1] ?? "None"} if ${s[0] ?? "None"} else ${s[2] ?? "None"})`;
+    if (node.fn === "xor") return `(${s[0] ?? "None"} ^ ${s[1] ?? "None"})`;
+    const name = node.fn || "fonction";
+    return `${BLK_PY_FX.has(name) ? "fx." : ""}${name}(${s.join(", ")})`;
+  }
+  return "None";
+}
+// Enlève les parenthèses qui entourent toute l'expression (plus lisible).
+function blkStripOuter(s) {
+  if (!s.startsWith("(") || !s.endsWith(")")) return s;
+  let d = 0;
+  for (let k = 0; k < s.length; k++) { if (s[k] === "(") d++; else if (s[k] === ")") { d--; if (d === 0 && k < s.length - 1) return s; } }
+  return s.slice(1, -1);
+}
+function blkGenScript(r) {
+  const names = [...new Set(r.vars.map(v => v.name).filter(n => /^[A-Za-z_]\w*$/.test(n || "")))];
+  const lines = ["def reponse(q, v):"];
+  names.forEach(n => lines.push(`    ${n} = num(v[${JSON.stringify(n)}])`));
+  lines.push(`    return ${r.blockTree ? blkStripOuter(blkToPy(r.blockTree)) : "None"}`);
+  return lines.join("\n") + "\n";
+}
+// Un script « suivable » : def reponse(q, v): + lignes x = num(v["x"]) + return <expr>.
+function blkParseScript(code) {
+  const lines = String(code || "").split("\n").map(l => l.replace(/\s+$/, "")).filter(l => l.trim() && !/^\s*#/.test(l));
+  if (!lines.length || !/^def\s+(reponse|solve|answer)\s*\(\s*q\s*,\s*v\s*\)\s*:$/.test(lines[0].trim())) return { ok: false };
+  const body = lines.slice(1);
+  if (!body.length) return { ok: false };
+  for (const l of body.slice(0, -1)) {
+    if (!/^\s+[A-Za-z_]\w*\s*=\s*(num\()?\s*v\[\s*("[^"]*"|'[^']*')\s*\]\s*\)?\s*$/.test(l)) return { ok: false };
+  }
+  const m = body[body.length - 1].match(/^\s+return\s+(.*?)\s*(#.*)?$/);
+  if (!m) return { ok: false };
+  return blkParse(m[1], "python");
+}
+// Le script est-il le nôtre (généré ou réécrit dans la forme suivable) ?
+function blkScriptIsCustom(r) {
+  const s = (r.script || "").trim();
+  if (!s || s === PWN_SCRIPT_TEMPLATE.trim()) return false;
+  return !blkParseScript(r.script).ok;
+}
+// Après un changement des blocs (ou des variables) : formule + script suivent.
+function blkSyncFromTree(r) {
+  const comp = compileBlock(r.blockTree);
+  if (comp.ok) r.formula = comp.s;
+  if (!r.scriptCustom) r.script = blkGenScript(r);
+}
+// Mise à niveau d'une règle enregistrée avant la synchro.
+function blkInitSync(r) {
+  if (r._synced) return;
+  r._synced = true;
+  if (!r.blockTree && (r.formula || "").trim()) { const p = blkParse(r.formula, "formula"); if (p.ok) r.blockTree = p.node; }
+  r.scriptCustom = blkScriptIsCustom(r);
+  if (!r.scriptCustom) r.script = blkGenScript(r);
+}
+
 // Un chemin = [racine, segments...] ; racine "M" = la réponse, "L3" = le 4e bloc
 // posé librement sur le plan. Segments : "a"/"b" pour un opérateur, index pour une fonction.
 // r.blockLoose = [{ n: nœud, x, y }] (positions en px dans le plan de travail).
@@ -3600,8 +3842,8 @@ function renderBlockEditor(card, r) {
   const host = card.querySelector(".pr-blocks-editor");
   if (!host) return;
   blkLooseNorm(r);
+  blkSyncFromTree(r);
   const comp = compileBlock(r.blockTree);
-  if (comp.ok) r.formula = comp.s;
   const search = host.querySelector(".blk-search")?.value || "";
   const at = (o) => `left:${Math.round(o.x)}px;top:${Math.round(o.y)}px`;
   host.innerHTML = `
@@ -3652,7 +3894,7 @@ function renderBlockEditor(card, r) {
   host.querySelectorAll(".blk-in").forEach(inp => inp.addEventListener("input", (e) => {
     const n = blkNodeAt(r, pathOf(e.currentTarget)); if (!n) return;
     if (e.currentTarget.classList.contains("blk-fname")) n.fn = e.currentTarget.value.trim(); else n.val = e.currentTarget.value;
-    const comp2 = compileBlock(r.blockTree); if (comp2.ok) r.formula = comp2.s;
+    blkSyncFromTree(r); const comp2 = compileBlock(r.blockTree);
     const code = host.querySelector(".blk-formula"); if (code) { code.textContent = comp2.ok ? comp2.s : "bloc incomplet…"; code.classList.toggle("bad", !comp2.ok); }
     pwnSave(); schedulePwnPreview();
   }));
@@ -3841,14 +4083,16 @@ $("#btn-pwn-auto").addEventListener("click", async () => {
   if (!rules.some(r => r.mode === "script" ? (r.script || "").trim() : (r.formula || "").trim())) {
     showToast("Il faut au moins une règle avec une formule ou un script.", 5000, "fail"); return;
   }
-  // En CTF le service se déconnecte souvent : on (re)connecte d'abord si besoin.
-  if (!pwnConnected()) {
-    const btn = $("#btn-pwn-auto");
-    setBtnPhase(btn, "busy");
-    $("#btn-pwn-connect").click();
-    const ok = await waitPwnConnected();
-    if (!ok) { setBtnPhase(btn, "fail"); showToast("Connexion impossible avant la réponse automatique.", 5000, "fail"); return; }
-  }
+  // Toujours une connexion neuve : le service attend souvent qu'on réponde dès
+  // la première question, et une ancienne session est déjà « grillée ».
+  const btn = $("#btn-pwn-auto");
+  setBtnPhase(btn, "busy");
+  if (state.pwnWs) { try { state.pwnWs.close(); } catch { /* déjà fermé */ } }
+  state.pwnWs = null; state.pwnConnected = false;
+  pwnLog("status-line", "── réponse automatique : nouvelle connexion ──");
+  $("#btn-pwn-connect").click();
+  const ok = await waitPwnConnected();
+  if (!ok) { setBtnPhase(btn, "fail"); showToast("Connexion impossible avant la réponse automatique.", 5000, "fail"); return; }
   pwnSendWs({
     action: "auto_start", rules,
     stop: $("#pwn-stop").value, max: parseInt($("#pwn-max").value, 10) || 1000,
@@ -3893,6 +4137,7 @@ function onPwnAuto(msg) {
   const btn = $("#btn-pwn-auto");
   if (msg.state === "running") {
     pwn.auto = true;
+    setBtnPhase(btn, null);
     btn.innerHTML = ic("square") + "Arrêter la réponse automatique";
     btn.classList.add("running");
     st.className = "pwn-auto-status running";
@@ -3902,7 +4147,8 @@ function onPwnAuto(msg) {
     st.innerHTML = `<b>Tour ${msg.iter}</b> · règle ${pwnRuleNumber(msg.rule)} · ${vals || "(script)"} → <code>${escapeHtml(String(msg.result).slice(0, 60))}</code>`;
   } else if (msg.state === "stopped") {
     pwn.auto = false;
-    btn.innerHTML = ic("play") + "Répondre automatiquement";
+    setBtnPhase(btn, null);
+    btn.innerHTML = ic("play") + "Relancer la réponse automatique";
     btn.classList.remove("running");
     schedulePwnPreview();
     const found = msg.reason === "flag trouvé" && msg.match;

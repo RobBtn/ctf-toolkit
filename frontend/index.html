@@ -1530,6 +1530,11 @@ POST|http://cible/generate.php|text=hello"></textarea>
         <button type="button" id="btn-pwn-clear" class="btn-link" title="Vide l'affichage (pas la connexion)">effacer l'écran</button>
         <span id="pwn-status" class="status">déconnecté</span>
       </div>
+      <div class="pwn-auto-bar">
+        <button type="button" id="btn-pwn-auto" class="primary pwn-auto-btn" title="Ferme la connexion, se reconnecte à neuf, puis répond tout seul à chaque question avec tes règles, jusqu'au flag"><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg>Lancer la réponse automatique</button>
+        <span class="muted pwn-auto-hint">reconnecte à neuf, puis répond avec tes règles jusqu'au flag</span>
+      </div>
+      <div id="pwn-auto-status" class="pwn-auto-status"></div>
       <div class="pwn-terminal" id="pwn-terminal" aria-live="polite"></div>
       <p class="muted pwn-hint">Sélectionne à la souris un nombre ou un mot dans ce que le serveur envoie : un bouton propose d'en faire une <b>variable</b> (a, b, c…), la regex est générée toute seule.</p>
       <div class="pwn-send-row">
@@ -1549,8 +1554,8 @@ POST|http://cible/generate.php|text=hello"></textarea>
       <div class="pwn-preview" id="pwn-preview"><span class="muted">Ce qui serait répondu à la dernière question s'affiche ici.</span></div>
       <button type="button" id="btn-pwn-send-result" class="primary">Envoyer cette réponse</button>
 
-      <h3>Réponse automatique</h3>
-      <p class="muted" style="margin-top:0">Pour les « réponds à 100 questions en 30 s » : à chaque nouvelle question, la bonne règle répond toute seule, jusqu'au flag.</p>
+      <details class="pwn-free-regex pwn-auto-settings">
+        <summary>Paramètres de la réponse automatique</summary>
       <div class="pwn-auto-opts">
         <label>Envoyer d'abord (menu, « start »…)
           <input type="text" id="pwn-initial" placeholder="vide = rien" spellcheck="false"></label>
@@ -1559,8 +1564,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
           <input type="text" id="pwn-stop" value="[A-Za-z0-9_]{2,}\{[^}\n]+\}" spellcheck="false"></label>
         <label title="attente après le dernier paquet reçu avant de répondre (questions envoyées en plusieurs morceaux)">Attente (ms) <input type="number" id="pwn-debounce" value="80" min="0" max="5000"></label>
       </div>
-      <button type="button" id="btn-pwn-auto" class="primary pwn-auto-btn"><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg>Répondre automatiquement</button>
-      <div id="pwn-auto-status" class="pwn-auto-status"></div>
+      </details>
 
       <div class="button-row">
         <button type="button" id="btn-pwn-export" title="Écrit solve_prog.py (pwntools) dans le dossier du challenge, qui rejoue ces règles"><svg class="ic" aria-hidden="true"><use href="#i-save"></use></svg>Exporter en solve_prog.py</button>

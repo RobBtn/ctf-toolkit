@@ -44,6 +44,11 @@ def _namespace() -> dict:
     # script, ces noms gardent leur sens Python habituel
     ns.update({k: f for k, f in _calc.FUNCS.items() if not hasattr(builtins, k)})
     ns.update(HELPERS)
+    # fx.hex(...), fx.div(...) : la version « formule » d'une fonction que
+    # Python masque (hex sans 0x, division entière quand elle tombe juste...).
+    # Le script généré depuis les blocs s'en sert pour donner le même résultat.
+    import types
+    ns["fx"] = types.SimpleNamespace(**_calc.FUNCS, div=_calc._div, mul=_calc._mul)
     return ns
 
 
