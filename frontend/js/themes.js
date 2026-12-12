@@ -44,26 +44,15 @@
   // Les palettes. Toutes sombres : les encres de catégorie (néon) et le texte
   // posé sur une encre (--on-ink sombre) restent lisibles partout.
   const SPECS = {
-    graphite:   { name: "Graphite & ambre", bg: "#111214", surface: "#17181b", border: "#2c2f34", text: "#ecebe6", sub: "#c2c0b8", muted: "#8e8d87", accent: "#f0a63a", accent3: "#7fa8c9" },
-    cobalt:     { name: "Nuit cobalt",      bg: "#0b0f19", surface: "#101624", border: "#222e48", text: "#e6ebf5", sub: "#b4bed2", muted: "#7e8aa3", accent: "#4f8dff", accent3: "#6fd3c4" },
-    phosphore:  { name: "Phosphore",        bg: "#0a0e0b", surface: "#0f1511", border: "#213027", text: "#dbeadc", sub: "#a8c2ad", muted: "#74907a", accent: "#72f29c", accent3: "#e6c66a" },
-    dracula:    { name: "Dracula",          bg: "#282a36", surface: "#2f3240", border: "#44475a", text: "#f8f8f2", sub: "#d0d0e0", muted: "#9aa0b5", accent: "#ff79c6", accent3: "#8be9fd" },
-    nord:       { name: "Nord",             bg: "#2e3440", surface: "#343b4a", border: "#434c5e", text: "#eceff4", sub: "#d8dee9", muted: "#9aa5b8", accent: "#88c0d0", accent3: "#a3be8c" },
-    gruvbox:    { name: "Gruvbox",          bg: "#1d2021", surface: "#282828", border: "#3c3836", text: "#ebdbb2", sub: "#d5c4a1", muted: "#a89984", accent: "#fabd2f", accent3: "#83a598" },
-    tokyonight: { name: "Tokyo Night",      bg: "#1a1b26", surface: "#1f2335", border: "#2f344d", text: "#c0caf5", sub: "#a9b1d6", muted: "#737aa2", accent: "#7aa2f7", accent3: "#bb9af7" },
-    rosepine:   { name: "Rosé Pine",        bg: "#191724", surface: "#1f1d2e", border: "#2a273f", text: "#e0def4", sub: "#c4c0e0", muted: "#908caa", accent: "#ebbcba", accent3: "#9ccfd8" },
-    catppuccin: { name: "Catppuccin Mocha", bg: "#1e1e2e", surface: "#24243a", border: "#313244", text: "#cdd6f4", sub: "#bac2de", muted: "#8f95b3", accent: "#cba6f7", accent3: "#89dceb" },
-    solarized:  { name: "Solarized Dark",   bg: "#002b36", surface: "#073642", border: "#0f4b58", text: "#eee8d5", sub: "#93a1a1", muted: "#7a8c8c", accent: "#b58900", accent3: "#2aa198" },
-    synthwave:  { name: "Synthwave",        bg: "#1a1033", surface: "#241544", border: "#3a2a63", text: "#f6e9ff", sub: "#d7c3f0", muted: "#9a86c0", accent: "#ff4fd8", accent3: "#36e0ff" },
-    matrix:     { name: "Matrix",           bg: "#0a0f0a", surface: "#0f160f", border: "#1d2a1d", text: "#c8f7c8", sub: "#9fe09f", muted: "#6fae6f", accent: "#39ff14", accent3: "#8bf58b" },
-    carbon:     { name: "Carbone",          bg: "#0f0f10", surface: "#161617", border: "#2a2a2d", text: "#eaeaea", sub: "#bdbdbd", muted: "#8a8a8a", accent: "#ff6b35", accent3: "#59c3c3" },
-    aurora:     { name: "Aurora",           bg: "#0b1020", surface: "#111831", border: "#22304f", text: "#e8eefc", sub: "#bcc8e6", muted: "#8390b0", accent: "#64ffda", accent3: "#7c83ff" },
-    ember:      { name: "Braise",           bg: "#1a0f0f", surface: "#241515", border: "#3d2222", text: "#f6e7e3", sub: "#e0c3bc", muted: "#b08a84", accent: "#ff5a3c", accent3: "#ffb84d" },
-    mint:       { name: "Menthe",           bg: "#0c1613", surface: "#111f1a", border: "#1f362e", text: "#e2f3ec", sub: "#bcd9cf", muted: "#85a79a", accent: "#2dd4a7", accent3: "#7bdff2" },
-    grape:      { name: "Raisin",           bg: "#140f1f", surface: "#1d1630", border: "#2f2449", text: "#efe6ff", sub: "#cdbfea", muted: "#9a89b8", accent: "#b06bff", accent3: "#5ad1ff" },
-    sepia:      { name: "Sépia",            bg: "#1b1714", surface: "#241f1a", border: "#3a3128", text: "#f1e7d8", sub: "#d6c7b0", muted: "#a8977e", accent: "#d98e32", accent3: "#8fae7a" },
-    oceanic:    { name: "Oceanic",          bg: "#0d1b24", surface: "#122530", border: "#1f3a49", text: "#ddeaf0", sub: "#aec9d6", muted: "#7a97a5", accent: "#39c0c8", accent3: "#f2a65a" },
-    blood:      { name: "Sang & cendre",    bg: "#120d0e", surface: "#1b1315", border: "#2f2023", text: "#f3e3e5", sub: "#d4b3b7", muted: "#a07d82", accent: "#ff2d55", accent3: "#ffcf5c" },
+    graphite:  { name: "Graphite",     bg: "#1c1c1e", surface: "#2c2c2e", border: "#3a3a3c", text: "#f5f5f7", sub: "#aeaeb2", muted: "#8e8e93", accent: "#0a84ff", accent3: "#64d2ff" },
+    slate:     { name: "Ardoise",      bg: "#161a20", surface: "#1e242c", border: "#2c343f", text: "#e8edf4", sub: "#aab6c6", muted: "#78869a", accent: "#3b82f6", accent3: "#22d3ee" },
+    carbon:    { name: "Carbone",      bg: "#0d0d0f", surface: "#161618", border: "#282a2d", text: "#ececee", sub: "#a8a8ad", muted: "#79797f", accent: "#0a84ff", accent3: "#5e9eff" },
+    cobalt:    { name: "Cobalt",       bg: "#0e1626", surface: "#152037", border: "#243450", text: "#e7edf7", sub: "#afbdd4", muted: "#7988a3", accent: "#2f6fed", accent3: "#4cc2e0" },
+    nord:      { name: "Nord",         bg: "#2e3440", surface: "#3b4252", border: "#4c566a", text: "#eceff4", sub: "#d8dee9", muted: "#9aa5b8", accent: "#88c0d0", accent3: "#81a1c1" },
+    forest:    { name: "Forêt",        bg: "#141a16", surface: "#1c241f", border: "#2b352e", text: "#e6efe8", sub: "#b6c8bb", muted: "#82978a", accent: "#30d158", accent3: "#9fe0a8" },
+    plum:      { name: "Prune",        bg: "#1a1620", surface: "#241d2c", border: "#352b40", text: "#efe9f5", sub: "#c7bcd4", muted: "#938aa0", accent: "#a78bfa", accent3: "#c4b5fd" },
+    espresso:  { name: "Espresso",     bg: "#1c1a18", surface: "#272421", border: "#38332e", text: "#f2ece3", sub: "#c4bab0", muted: "#948a7f", accent: "#e0893b", accent3: "#c7a17a" },
+    ocean:     { name: "Océan",        bg: "#0d1b24", surface: "#122530", border: "#1f3a49", text: "#ddeaf0", sub: "#aec9d6", muted: "#7a97a5", accent: "#2db7c4", accent3: "#6fd3e0" },
   };
 
   const THEMES = {};
