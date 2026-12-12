@@ -3421,20 +3421,31 @@ function renderBlockNode(node, path) {
   const p = JSON.stringify(path).replace(/"/g, "&quot;");
   if (!node) return `<button type="button" class="blk-slot" data-path="${p}" title="ajouter un bloc">+</button>`;
   const del = `<button type="button" class="blk-del" data-path="${p}" title="enlever ce bloc" aria-label="enlever">×</button>`;
-  if (node.t === "var") return `<span class="blk blk-var">${escapeHtml(node.name || "?")}${del}</span>`;
-  if (node.t === "num") return `<span class="blk blk-num"><input class="blk-in" data-path="${p}" inputmode="numeric" value="${escapeHtml(String(node.val ?? ""))}" placeholder="0">${del}</span>`;
-  if (node.t === "str") return `<span class="blk blk-str">“<input class="blk-in" data-path="${p}" value="${escapeHtml(String(node.val ?? ""))}" placeholder="texte">”${del}</span>`;
+  const drag = `draggable="true" data-bpath="${p}"`;
+  if (node.t === "var") return `<span class="blk blk-var" ${drag}>${escapeHtml(node.name || "?")}${del}</span>`;
+  if (node.t === "num") return `<span class="blk blk-num" ${drag}><input class="blk-in" data-path="${p}" inputmode="numeric" value="${escapeHtml(String(node.val ?? ""))}" placeholder="0">${del}</span>`;
+  if (node.t === "str") return `<span class="blk blk-str" ${drag}>“<input class="blk-in" data-path="${p}" value="${escapeHtml(String(node.val ?? ""))}" placeholder="texte">”${del}</span>`;
   if (node.t === "op") {
     const sel = `<select class="blk-op-sel" data-path="${p}">${BLK_OPS.map(([v, l]) => `<option value="${v}"${v === node.op ? " selected" : ""}>${v}</option>`).join("")}</select>`;
-    return `<span class="blk blk-op">${renderBlockNode(node.a, path.concat("a"))}${sel}${renderBlockNode(node.b, path.concat("b"))}${del}</span>`;
+    return `<span class="blk blk-op" ${drag}>${renderBlockNode(node.a, path.concat("a"))}${sel}${renderBlockNode(node.b, path.concat("b"))}${del}</span>`;
   }
   if (node.t === "fn") {
     const inner = (node.args || []).map((c, i) => renderBlockNode(c, path.concat(String(i)))).join('<span class="blk-comma">,</span>');
-    return `<span class="blk blk-fn"><span class="blk-fn-name">${escapeHtml(blkLabel(node.fn))}</span><span class="blk-paren">(</span>${inner}<span class="blk-paren">)</span>${del}</span>`;
+    return `<span class="blk blk-fn" ${drag}><span class="blk-fn-name">${escapeHtml(blkLabel(node.fn))}</span><span class="blk-paren">(</span>${inner}<span class="blk-paren">)</span>${del}</span>`;
   }
   return "";
 }
 
+// Palette permanente (chips à glisser dans les trous), façon Scratch.
+function blkPaletteHTML(r) {
+  const names = r.vars.map(v => v.name).filter(Boolean);
+  const grp = (title, items) => items.length ? `<div class="blk-pal-grp"><span class="blk-pal-t">${title}</span><div class="blk-pal-row">${items.join("")}</div></div>` : "";
+  const chip = (kind, label, cls) => `<span class="blk-pal-chip ${cls}" draggable="true" data-kind="${escapeHtml(kind)}" title="glisse dans un trou (ou clique un trou)">${escapeHtml(label)}</span>`;
+  return grp("Variables", names.length ? names.map(n => chip("var:" + n, n, "blk-var")) : [`<span class="blk-pal-empty">ajoute une variable plus haut</span>`])
+    + grp("Valeurs", [chip("num", "nombre", "blk-num"), chip("str", "texte", "blk-str")])
+    + grp("Opérations", BLK_OPS.map(([v]) => chip("op:" + v, `a ${v} b`, "blk-op")))
+    + grp("Transformations", BLK_UNARY.map(([f, l]) => chip("fn1:" + f, l, "blk-fn")).concat(BLK_MULTI.map(([f, a, l]) => chip("fn:" + f, l, "blk-fn"))));
+}
 // Remplit l'éditeur de blocs d'une règle et branche ses interactions.
 function renderBlockEditor(card, r) {
   const host = card.querySelector(".pr-blocks-editor");
@@ -3442,14 +3453,15 @@ function renderBlockEditor(card, r) {
   const comp = compileBlock(r.blockTree);
   if (comp.ok) r.formula = comp.s;
   host.innerHTML = `
-    <div class="blk-canvas">${renderBlockNode(r.blockTree, [])}</div>
+    <div class="blk-palette">${blkPaletteHTML(r)}</div>
+    <div class="blk-canvas" data-path="[]">${renderBlockNode(r.blockTree, [])}</div>
     <div class="blk-foot">
       <span class="blk-eq">réponse envoyée =</span>
       <code class="blk-formula${comp.ok ? "" : " bad"}">${comp.ok ? escapeHtml(comp.s) : "bloc incomplet…"}</code>
     </div>`;
   const refresh = () => { renderBlockEditor(card, r); pwnSave(); schedulePwnPreview(); };
   host.querySelectorAll(".blk-slot").forEach(b => b.addEventListener("click", (e) => openBlockPalette(e.currentTarget, r, JSON.parse(e.currentTarget.dataset.path), refresh)));
-  host.querySelectorAll(".blk-del").forEach(b => b.addEventListener("click", (e) => { blkSetAt(r, JSON.parse(e.currentTarget.dataset.path), null); refresh(); }));
+  host.querySelectorAll(".blk-del").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); blkSetAt(r, JSON.parse(e.currentTarget.dataset.path), null); refresh(); }));
   host.querySelectorAll(".blk-op-sel").forEach(s => s.addEventListener("change", (e) => { blkNodeAt(r.blockTree, JSON.parse(e.currentTarget.dataset.path)).op = e.currentTarget.value; refresh(); }));
   host.querySelectorAll(".blk-in").forEach(inp => inp.addEventListener("input", (e) => {
     const n = blkNodeAt(r.blockTree, JSON.parse(e.currentTarget.dataset.path)); if (n) n.val = e.currentTarget.value;
@@ -3457,6 +3469,35 @@ function renderBlockEditor(card, r) {
     const code = host.querySelector(".blk-formula"); if (code) { code.textContent = comp2.ok ? comp2.s : "bloc incomplet…"; code.classList.toggle("bad", !comp2.ok); }
     pwnSave(); schedulePwnPreview();
   }));
+  // ── glisser-déposer façon Scratch ──
+  host.querySelectorAll(".blk-pal-chip").forEach(c => c.addEventListener("dragstart", (e) => {
+    e.dataTransfer.setData("text/plain", "new:" + c.dataset.kind); e.dataTransfer.effectAllowed = "copy";
+  }));
+  host.querySelectorAll(".blk[data-bpath]").forEach(b => b.addEventListener("dragstart", (e) => {
+    if (e.target.closest("input, select, .blk-del")) { e.preventDefault(); return; }
+    e.stopPropagation();
+    e.dataTransfer.setData("text/plain", "move:" + b.dataset.bpath); e.dataTransfer.effectAllowed = "move";
+  }));
+  const dropTargets = (sel) => host.querySelectorAll(sel).forEach(t => {
+    t.addEventListener("dragover", (e) => { e.preventDefault(); t.classList.add("drop-over"); });
+    t.addEventListener("dragleave", () => t.classList.remove("drop-over"));
+    t.addEventListener("drop", (e) => {
+      e.preventDefault(); e.stopPropagation(); t.classList.remove("drop-over");
+      const data = e.dataTransfer.getData("text/plain"); if (!data) return;
+      const target = JSON.parse(t.dataset.path);
+      if (data.startsWith("new:")) { blkSetAt(r, target, blkMake(data.slice(4))); refresh(); }
+      else if (data.startsWith("move:")) {
+        const src = JSON.parse(data.slice(5));
+        const inside = src.length <= target.length && src.every((s, i) => String(target[i]) === String(s));
+        if (inside) return;                       // on ne glisse pas un bloc dans lui-même
+        const node = blkNodeAt(r.blockTree, src); if (!node) return;
+        blkSetAt(r, src, null); blkSetAt(r, target, node); refresh();
+      }
+    });
+  });
+  dropTargets(".blk-slot");
+  // la zone vide (racine) accepte aussi un dépôt quand l'arbre est vide
+  if (!r.blockTree) dropTargets(".blk-canvas");
 }
 
 // Palette flottante : liste les blocs qu'on peut poser dans un trou.
