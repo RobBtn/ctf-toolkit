@@ -55,7 +55,7 @@ def analyze_image(src: Path, out_root: Path) -> dict:
     manifest_path = out_dir / "manifest.json"
     if manifest_path.exists():
         try:
-            m = json.loads(manifest_path.read_text())
+            m = json.loads(manifest_path.read_text(encoding="utf-8"))
             m["cached"] = True
             return m
         except (OSError, ValueError):
@@ -109,7 +109,7 @@ def analyze_image(src: Path, out_root: Path) -> dict:
 
     manifest = {"key": key, "width": rgba.width, "height": rgba.height, "mode": orig_mode,
                 "alpha": has_alpha, "groups": groups, "cached": False}
-    manifest_path.write_text(json.dumps(manifest))
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     return manifest
 
 

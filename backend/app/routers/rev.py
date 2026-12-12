@@ -289,7 +289,7 @@ io.interactive()
     loot = core.challenge_dir(ctf, cat, chall) / "loot"
     loot.mkdir(exist_ok=True)
     out_path = loot / f"ropchain_ret2win_{body.win_symbol}.py"
-    out_path.write_text(snippet)
+    out_path.write_text(snippet, encoding="utf-8")
     return {"win_address": hex(addr), "snippet": snippet, "saved_to": f"loot/{out_path.name}"}
 
 
@@ -449,7 +449,7 @@ io.interactive()
     loot = core.challenge_dir(ctf, cat, chall) / "loot"
     loot.mkdir(exist_ok=True)
     out_path = loot / "ropchain_ret2libc.py"
-    out_path.write_text(snippet)
+    out_path.write_text(snippet, encoding="utf-8")
     return {
         "pop_rdi": hex(pop_rdi_abs), "system": hex(system_abs), "binsh": hex(binsh_abs),
         "ret_align": hex(ret_abs) if ret_abs else None,

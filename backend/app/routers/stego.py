@@ -41,12 +41,12 @@ def identify(ctf: str, cat: str, chall: str, relpath: str):
     if tool_available("exiftool"):
         r = run_cmd(["exiftool", str(src)], timeout=20)
         report["exif"] = r.stdout
-        (scans / f"{src.name}.exif.txt").write_text(r.stdout)
+        (scans / f"{src.name}.exif.txt").write_text(r.stdout, encoding="utf-8")
 
     if tool_available("binwalk"):
         r = run_cmd(["binwalk", str(src)], timeout=30)
         report["binwalk"] = r.stdout
-        (scans / f"{src.name}.binwalk.txt").write_text(r.stdout)
+        (scans / f"{src.name}.binwalk.txt").write_text(r.stdout, encoding="utf-8")
         # signatures repérées, structurées -- pour proposer la découpe en un
         # clic quand plusieurs fichiers sont concaténés dans le même blob.
         import re
@@ -671,7 +671,7 @@ def whitespace_decode(ctf: str, cat: str, chall: str, relpath: str):
     if not src.exists():
         raise HTTPException(404, "fichier introuvable")
     try:
-        text = src.read_text(errors="replace")
+        text = src.read_text(encoding="utf-8", errors="replace")
     except Exception as e:
         raise HTTPException(400, f"fichier illisible : {e}")
     result = stego_tools.whitespace_decode(text)

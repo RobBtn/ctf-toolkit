@@ -80,7 +80,7 @@ TOOLS: list[dict] = [
 def detect_distro() -> str:
     """'arch', 'debian' ou 'other' -- lu dans /etc/os-release (ID, ID_LIKE)."""
     try:
-        txt = Path("/etc/os-release").read_text(errors="replace").lower()
+        txt = Path("/etc/os-release").read_text(encoding="utf-8", errors="replace").lower()
     except OSError:
         return "other"
     fields = {}
