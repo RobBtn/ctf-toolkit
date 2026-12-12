@@ -711,3 +711,26 @@ def build_polyglot(carrier: Path, payload: Path, dest: Path) -> dict:
             "note": ("Le porteur garde une fin logique nette ; la charge est lisible depuis la fin "
                      "(ex: ouvrir en .zip)." if end is not None
                      else "Porteur sans fin logique reconnue -- le polyglotte peut ne pas s'ouvrir des deux côtés.")}
+
+
+def gif_frames(src: Path, dest_dir: Path, max_frames: int = 400) -> dict:
+    """Décompose un GIF animé en images PNG dans loot/ -- le cas classique
+    d'un message réparti image par image, trop rapide à l'œil. Signale aussi
+    les durées par frame (une frame très longue cache souvent l'indice)."""
+    img = Image.open(src)
+    n = getattr(img, "n_frames", 1)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    saved = []
+    durations = []
+    for i in range(min(n, max_frames)):
+        img.seek(i)
+        durations.append(img.info.get("duration", 0))
+        out = dest_dir / f"{src.stem}_frame{i:03d}.png"
+        img.convert("RGBA").save(out)
+        saved.append(out.name)
+    slow = max(range(len(durations)), key=lambda i: durations[i]) if durations else None
+    verdict = f"{len(saved)} frame(s) extraite(s) dans loot/."
+    if slow is not None and durations[slow] and durations[slow] >= 2 * (sum(durations) / len(durations) + 1):
+        verdict += f" La frame {slow} dure bien plus longtemps ({durations[slow]} ms) -- regarde-la en premier."
+    return {"frames": len(saved), "total_in_gif": n, "saved_dir": "loot/", "fichiers": saved[:30],
+            "durees_ms": durations, "verdict": verdict}

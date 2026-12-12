@@ -868,6 +868,7 @@ $$("[data-stego]").forEach(btn => btn.addEventListener("click", async () => {
         break;
       case "png-chunks": r = await API.post(`${base}/png-chunks`, null, { relpath }); break;
       case "extract-appended": r = await API.post(`${base}/extract-appended`, null, { relpath }); break;
+      case "gif-frames": r = await API.post(`${base}/gif-frames`, null, { relpath }); break;
       case "wav-lsb-extract": r = await API.post(`${base}/wav-lsb-extract`, null, { relpath }); break;
       case "pdf-scan": r = await API.post(`${base}/pdf-scan`, null, { relpath }); break;
       case "whitespace-decode": r = await API.post(`${base}/whitespace-decode`, null, { relpath }); break;

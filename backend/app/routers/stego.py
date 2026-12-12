@@ -870,3 +870,16 @@ def polyglot_build_route(ctf: str, cat: str, chall: str, body: PolyglotBody):
     res = stego_tools.build_polyglot(carrier, payload, dest)
     res["saved"] = f"loot/{res['saved']}"
     return res
+
+
+@router.post("/{ctf}/{cat}/{chall}/gif-frames")
+def gif_frames_route(ctf: str, cat: str, chall: str, relpath: str):
+    """Décompose un GIF animé en frames PNG dans loot/."""
+    src = _resolve(ctf, cat, chall, relpath)
+    if not src.exists():
+        raise HTTPException(404, "fichier introuvable")
+    loot = core.challenge_dir(ctf, cat, chall) / "loot"
+    try:
+        return stego_tools.gif_frames(src, loot)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"GIF illisible : {e}") from None
