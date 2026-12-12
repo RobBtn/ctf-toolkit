@@ -10,6 +10,8 @@
   const mix = (a, b, t) => { const A = hex(a), B = hex(b); return toHex([0, 1, 2].map(i => A[i] + (B[i] - A[i]) * t)); };
   const lighten = (c, t) => mix(c, "#ffffff", t);
   const darken = (c, t) => mix(c, "#000000", t);
+  // luminance relative, pour choisir un texte lisible posé sur une couleur
+  const lum = c => { const v = hex(c).map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
 
   // spec compacte -> jeu complet de tokens
   function build(s) {
@@ -33,7 +35,7 @@
       "--accent-3": s.accent3,
       "--accent-3-text": lighten(s.accent3, 0.22),
       "--accent-shadow": darken(s.accent, 0.5),
-      "--on-ink": darken(s.bg, 0.55),
+      "--on-ink": lum(s.accent) > 0.7 ? "#17150f" : "#ffffff",
       "--ok": ok, "--warn": warn, "--danger": danger,
       "--checker-a": mix(s.surface, s.bg, 0.5),
       "--checker-b": s.bg,
