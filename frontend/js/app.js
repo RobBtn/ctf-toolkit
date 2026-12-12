@@ -1722,6 +1722,7 @@ function navigateBrowserPreview(url) {
   $("#browser-address").value = url;
 }
 function openWebPreview() { navigateBrowserPreview($("#web-url").value.trim()); }
+$("#btn-web-load").addEventListener("click", openWebPreview);
 $("#btn-browser-go").addEventListener("click", () => navigateBrowserPreview($("#browser-address").value.trim()));
 $("#browser-address").addEventListener("keydown", (e) => {
   if (e.key === "Enter") navigateBrowserPreview($("#browser-address").value.trim());

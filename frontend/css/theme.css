@@ -693,3 +693,31 @@ code { background: color-mix(in srgb, var(--accent) 12%, transparent); color: va
 /* sélecteur de thème */
 .theme-picker { margin-left: auto; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
 .theme-picker select { padding: 6px 10px; font-size: 13px; }
+
+/* ════════════════════════════════════════════════════════════════════
+   Plus de numéros d'étape : les anciens badges « 1 / 2 / 3 » deviennent
+   de simples titres de section. Web : les outils passent en grille
+   au-dessus du panneau, chaque bouton se décrit en une ligne.
+   ════════════════════════════════════════════════════════════════════ */
+.sec-head {
+  font-family: "Unbounded", var(--font-ui); font-size: 15px; font-weight: 700;
+  color: var(--text); letter-spacing: -0.015em; margin: 24px 0 12px;
+}
+.step-block > .sec-head:first-child, .card > .sec-head:first-child,
+.web-tool-panel > .sec-head:first-child { margin-top: 2px; }
+
+.web-tool-switcher { flex-direction: column; }
+.web-tool-list { flex: 1 1 auto; width: 100%; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.web-tool-btn { flex-direction: row; align-items: flex-start; gap: 10px; min-height: 0; padding: 13px 14px; }
+.web-tool-btn .wt-icon { margin-top: 1px; }
+.web-tool-btn .wt-label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.web-tool-btn .wt-label b { font-size: 13.5px; font-weight: 700; }
+.wt-desc { font-size: 11.5px; font-weight: 400; color: var(--muted); line-height: 1.35; white-space: normal; }
+.web-tool-btn.active .wt-desc { color: color-mix(in srgb, var(--on-ink) 72%, transparent); }
+.web-tool-btn.active .wt-label b, .web-tool-btn.active .wt-icon { color: var(--on-ink); }
+.web-tool-panels { margin-top: 2px; }
+/* l'outil « Attaque automatique » (classe primary) : contour accent quand
+   il n'est pas ouvert, pour ne pas le confondre avec l'outil actif. */
+.web-tool-btn.primary:not(.active) { background: var(--accent-soft); border-color: var(--accent); color: var(--text); box-shadow: 3px 3px 0 0 var(--shade); }
+.web-tool-btn.primary:not(.active) .wt-label b, .web-tool-btn.primary:not(.active) .wt-icon { color: var(--accent); }
+.web-tool-btn.primary:not(.active) .wt-desc { color: var(--muted); }

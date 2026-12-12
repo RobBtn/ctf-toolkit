@@ -14,7 +14,7 @@
 <body class="onboarding-active">
 <!-- Icônes : Lucide (https://lucide.dev), licence ISC -->
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
-<symbol id="i-terminal" viewBox="0 0 24 24"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
 <symbol id="i-file-code" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 12.5 8 15l2 2.5"/><path d="m14 12.5 2 2.5-2 2.5"/></symbol>
 <symbol id="i-rotate-cw" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
 <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
@@ -550,12 +550,12 @@
     <h2>Forensics</h2>
 
     <div class="step-block">
-      <div class="step-flag"><span class="num">1</span><span class="txt">Choisis le fichier</span></div>
+      <h3 class="sec-head">Choisis le fichier</h3>
       <select id="forensics-file" style="width:100%"></select>
     </div>
 
     <div class="step-block">
-      <div class="step-flag"><span class="num">2</span><span class="txt">Selon le type de fichier</span></div>
+      <h3 class="sec-head">Selon le type de fichier</h3>
       <div class="tile-grid">
         <button data-forensics="binwalk" class="tile primary">
           <span class="tile-title">binwalk</span>
@@ -577,7 +577,7 @@
     </div>
 
     <div class="step-block">
-      <div class="step-flag"><span class="num">3</span><span class="txt">Dump mémoire (.raw / .mem / .vmem)</span></div>
+      <h3 class="sec-head">Dump mémoire (.raw / .mem / .vmem)</h3>
       <div class="button-row">
         <input type="text" id="vol-plugin" value="windows.info" placeholder="plugin volatility (ex: windows.pslist)">
       </div>
@@ -597,12 +597,12 @@
   <div class="card">
     <h2>Boîte à outils crypto</h2>
     <div class="step-block">
-      <div class="step-flag"><span class="num">1</span><span class="txt">Colle le texte / hex / base64 / hash</span></div>
+      <h3 class="sec-head">Colle le texte / hex / base64 / hash</h3>
       <textarea id="crypto-input" rows="4" placeholder="Colle ici : texte, hex, base64, hash..."></textarea>
     </div>
 
     <div class="step-block">
-      <div class="step-flag"><span class="num">2</span><span class="txt">Lance ça en premier</span></div>
+      <h3 class="sec-head">Lance ça en premier</h3>
       <div class="tile-grid cols-2">
         <button id="btn-decode-attempts" class="tile primary big">
           <span class="tile-title">Essayer tous les décodages</span>
@@ -612,7 +612,7 @@
     </div>
 
     <div class="step-block">
-      <div class="step-flag"><span class="num">3</span><span class="txt">Selon l'indice</span></div>
+      <h3 class="sec-head">Selon l'indice</h3>
       <div class="tile-grid">
         <button id="btn-hashid" class="tile">
           <span class="tile-title">Identifier le hash</span>
@@ -725,55 +725,49 @@
 <div class="web-main">
   <div class="card">
     <h2>Web</h2>
-    <div class="step-flag" style="margin-bottom:10px">
-      <span class="num">1</span><span class="txt">Mets l'URL cible</span>
-    </div>
+    <p class="muted" style="margin:0 0 14px">Charge la page cible, puis choisis un outil ci-dessous. Chaque bouton dit ce qu'il fait : pas besoin de les connaître par cœur.</p>
     <div class="button-row">
       <input type="text" id="web-url" placeholder="http://cible:PORT/chemin?param=1" style="flex:1">
+      <button id="btn-web-load" type="button" class="btn-primary"><svg class="ic" aria-hidden="true"><use href="#i-globe"></use></svg> Charger la page</button>
+      <button id="btn-copy-curl-url" type="button" title="Copier en commande curl">Copier en curl</button>
       <label style="display:inline-flex;align-items:center;gap:4px;margin:0">
         <input type="checkbox" id="via-caido"> via Caido
       </label>
-      <button id="btn-copy-curl-url" type="button" title="Copier en commande curl">Copier en curl</button>
-    </div>
-    <div class="step-flag" style="margin:18px 0 10px">
-      <span class="num">2</span><span class="txt">Choisis un outil ci-dessous : dans n'importe quel ordre, rien n'est obligatoire</span>
     </div>
   </div>
 
   <div class="web-tool-switcher">
     <div class="web-tool-list" id="web-tool-list">
       <button type="button" class="web-tool-btn active" data-tool="scan">
-        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg></span><span class="wt-label">Analyser & choisir un point</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg></span><span class="wt-label"><b>Analyser & choisir un point</b><span class="wt-desc">Trouve seul les paramètres et formulaires de la page à tester.</span></span>
       </button>
       <button type="button" class="web-tool-btn" data-tool="headers">
-        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-key-round"></use></svg></span><span class="wt-label">En-têtes, cookies, auth</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-key-round"></use></svg></span><span class="wt-label"><b>En-têtes, cookies, auth</b><span class="wt-desc">Rejoue des en-têtes et cookies : X-Forwarded-For, User-Agent, Authorization…</span></span>
       </button>
       <button type="button" class="web-tool-btn" data-tool="injections">
-        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-syringe"></use></svg></span><span class="wt-label">Injections avancées</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-syringe"></use></svg></span><span class="wt-label"><b>Injections avancées</b><span class="wt-desc">SQL, NoSQL, LDAP, XXE, template, désérialisation.</span></span>
       </button>
       <button type="button" class="web-tool-btn" data-tool="xsschain">
-        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-dna"></use></svg></span><span class="wt-label">XSS stockée → fichier / SSRF</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-dna"></use></svg></span><span class="wt-label"><b>XSS stockée → fichier / SSRF</b><span class="wt-desc">Soumet un marqueur et le cherche sur d'autres pages ; vol de fichier, SSRF.</span></span>
       </button>
       <button type="button" class="web-tool-btn" data-tool="jwt">
-        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-id-card"></use></svg></span><span class="wt-label">JWT</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-id-card"></use></svg></span><span class="wt-label"><b>JWT</b><span class="wt-desc">Décode et refabrique un jeton JWT (alg none, clé faible).</span></span>
       </button>
       <button type="button" class="web-tool-btn" data-tool="catcher">
-        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg></span><span class="wt-label">Bot admin / catcher</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg></span><span class="wt-label"><b>Bot admin / catcher</b><span class="wt-desc">Reçoit la requête d'un bot admin sur un lien à toi (XSS, SSRF).</span></span>
       </button>
       <button type="button" class="web-tool-btn" data-tool="advanced">
-        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-wrench"></use></svg></span><span class="wt-label">Recon, fuzzing, sqlmap, hydra, nuclei, Caido</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-wrench"></use></svg></span><span class="wt-label"><b>Recon, fuzzing, sqlmap, hydra, nuclei, Caido</b><span class="wt-desc">Lance les gros outils externes : sqlmap, ffuf, nuclei, hydra, Caido.</span></span>
       </button>
       <button type="button" class="web-tool-btn primary" data-tool="auto">
-        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-zap"></use></svg></span><span class="wt-label">Attaque automatique</span>
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-zap"></use></svg></span><span class="wt-label"><b>Attaque automatique</b><span class="wt-desc">Essaie les attaques courantes tout seul et s'arrête au flag.</span></span>
       </button>
     </div>
 
     <div class="web-tool-panels">
 
     <div class="web-tool-panel active" id="web-panel-scan" data-panel="scan">
-      <div class="step-flag" style="margin-bottom:10px">
-        <span class="num">3</span><span class="txt">Lance l'analyse</span>
-      </div>
+      <h3 class="sec-head">Lance l'analyse</h3>
       <div class="tile-grid cols-2">
         <button id="btn-web-scan" class="tile primary big">
           <span class="tile-title">Analyser la page</span>
@@ -782,7 +776,7 @@
       </div>
 
       <div id="web-step2" class="step-block" style="display:none">
-        <div class="step-flag"><span class="num">4</span><span class="txt">Choisis un point à tester</span></div>
+        <h3 class="sec-head">Choisis un point à tester</h3>
         <div id="web-scan-summary" class="muted" style="margin:0 0 10px"></div>
         <div id="web-candidates" class="tile-grid"></div>
         <p class="muted" id="web-no-candidates" style="display:none">
@@ -793,7 +787,7 @@
       </div>
 
       <div id="web-step3" class="step-block" style="display:none">
-        <div class="step-flag"><span class="num">5</span><span class="txt">Point choisi : <span id="web-selected-point"></span></span></div>
+        <h3 class="sec-head">Point choisi : <span id="web-selected-point"></span></h3>
         <div class="tile-grid cols-2">
           <button id="btn-probe-point" class="tile primary big">
             <span class="tile-title">Tester les injections courantes</span>
@@ -1132,7 +1126,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
         si l'affichage pose problème.
       </p>
     </details>
-    <div id="web-preview-empty" class="web-preview-empty">Entre une URL puis clique « Analyser » à gauche.</div>
+    <div id="web-preview-empty" class="web-preview-empty">Entre une URL puis clique « Charger la page ».</div>
     <iframe id="web-preview-frame" class="web-preview-frame" style="display:none" sandbox="allow-scripts allow-forms"></iframe>
   </div>
 </div>
@@ -1219,12 +1213,12 @@ POST|http://cible/generate.php|text=hello"></textarea>
     </div>
 
     <div class="step-block">
-      <div class="step-flag"><span class="num">1</span><span class="txt">Choisis le binaire</span></div>
+      <h3 class="sec-head">Choisis le binaire</h3>
       <select id="rev-file" style="width:100%"></select>
     </div>
 
     <div class="step-block">
-      <div class="step-flag"><span class="num">2</span><span class="txt">Lance ça en premier</span></div>
+      <h3 class="sec-head">Lance ça en premier</h3>
       <div class="tile-grid">
         <button data-rev="checksec" class="tile primary">
           <span class="tile-title">checksec</span>
@@ -1242,7 +1236,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
     </div>
 
     <div class="step-block">
-      <div class="step-flag"><span class="num">3</span><span class="txt">Regarder une fonction précise</span></div>
+      <h3 class="sec-head">Regarder une fonction précise</h3>
       <div class="button-row">
         <input type="text" id="rev-symbol" placeholder="fonction à désassembler" value="main">
       </div>
@@ -1255,7 +1249,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
     </div>
 
     <div class="step-block">
-      <div class="step-flag"><span class="num">4</span><span class="txt">Construire une chaîne ROP à la main</span></div>
+      <h3 class="sec-head">Construire une chaîne ROP à la main</h3>
       <div class="button-row">
         <input type="text" id="rev-grep" placeholder="filtrer les gadgets (ex: pop rdi)">
       </div>
@@ -1364,11 +1358,11 @@ POST|http://cible/generate.php|text=hello"></textarea>
   <div class="card">
     <h2>OSINT</h2>
     <div class="step-block">
-      <div class="step-flag"><span class="num">1</span><span class="txt">Choisis le fichier</span></div>
+      <h3 class="sec-head">Choisis le fichier</h3>
       <select id="osint-file" style="width:100%"></select>
     </div>
     <div class="step-block">
-      <div class="step-flag"><span class="num">2</span><span class="txt">Selon ce que tu cherches</span></div>
+      <h3 class="sec-head">Selon ce que tu cherches</h3>
       <div class="tile-grid">
         <button data-osint="gps" class="tile">
           <span class="tile-title">GPS EXIF carte</span>
