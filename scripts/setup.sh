@@ -158,6 +158,10 @@ EOF
   chmod +x "$HOME/.local/bin/RsaCtfTool.py"
 fi
 
+# ── CyberChef (build local, non versionné) ──────────────────────────────
+say "CyberChef (frontend/vendor/cyberchef)…"
+bash "$ROOT_DIR/scripts/fetch-cyberchef.sh" || FAILED+=("CyberChef")
+
 # ── 5. venv Python + dépendances du backend ─────────────────────────────
 say "venv Python (backend/.venv)…"
 [ -x "$ROOT_DIR/backend/.venv/bin/python" ] || python3 -m venv "$ROOT_DIR/backend/.venv" || FAILED+=("venv backend")

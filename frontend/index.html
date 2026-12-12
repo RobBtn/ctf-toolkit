@@ -196,6 +196,7 @@
   <button class="tab" data-tab="pwn">Pwn / Prog</button>
   <button class="tab" data-tab="rev">Reverse</button>
   <button class="tab" data-tab="osint">OSINT</button>
+  <button class="tab" data-tab="cyberchef">CyberChef</button>
 </nav>
 
 <main>
@@ -1453,6 +1454,19 @@ POST|http://cible/generate.php|text=hello"></textarea>
       <button id="btn-osint-dns" class="tile primary" style="width:auto">Résoudre</button>
     </div>
     <pre id="osint-dns-output" class="output"></pre>
+  </div>
+</section>
+
+<section id="view-cyberchef" class="view">
+  <div class="cc-wrap">
+    <div class="cc-bar">
+      <input type="text" id="cc-input" placeholder="colle ici la donnée à charger dans CyberChef (ou reprends l'entrée Crypto)">
+      <button id="btn-cc-load" class="btn-primary">Charger</button>
+      <button id="btn-cc-from-crypto">Reprendre l'entrée Crypto</button>
+      <button id="btn-cc-reset">Réinitialiser</button>
+      <a id="cc-fullscreen" href="vendor/cyberchef/index.html#theme=dark" target="_blank" rel="noopener">Plein écran</a>
+    </div>
+    <iframe id="cc-frame" src="vendor/cyberchef/index.html#theme=dark" title="CyberChef" referrerpolicy="no-referrer"></iframe>
   </div>
 </section>
 

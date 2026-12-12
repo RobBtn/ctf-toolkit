@@ -3259,3 +3259,23 @@ $("#btn-grep-flags").addEventListener("click", async () => {
     else if (ev.key === "/" && !typing && overlay.hidden && !document.body.classList.contains("onboarding-active")) { ev.preventDefault(); open(); }
   });
 })();
+
+// ── CyberChef intégré (build local servi depuis vendor/cyberchef) ─────────
+// CyberChef lit le thème et l'entrée depuis le hash d'URL : #theme=dark et
+// #input=<base64 utf-8>. On recharge l'iframe avec le bon hash pour pousser
+// une donnée dedans, sans quitter l'appli ni être en ligne.
+function ccLoad(text) {
+  const b64 = text ? btoa(unescape(encodeURIComponent(text))) : "";
+  const hash = "#theme=dark" + (b64 ? "&input=" + encodeURIComponent(b64) : "");
+  $("#cc-frame").src = "vendor/cyberchef/index.html" + hash;
+  $("#cc-fullscreen").href = "vendor/cyberchef/index.html" + hash;
+}
+if ($("#btn-cc-load")) {
+  $("#btn-cc-load").addEventListener("click", () => ccLoad($("#cc-input").value));
+  $("#cc-input").addEventListener("keydown", (e) => { if (e.key === "Enter") ccLoad($("#cc-input").value); });
+  $("#btn-cc-from-crypto").addEventListener("click", () => {
+    const v = $("#crypto-input") ? $("#crypto-input").value : "";
+    $("#cc-input").value = v; ccLoad(v);
+  });
+  $("#btn-cc-reset").addEventListener("click", () => { $("#cc-frame").src = "vendor/cyberchef/index.html#theme=dark"; });
+}

@@ -797,3 +797,19 @@ body.palette-open { overflow: hidden; }
   .tool-search-trigger { min-width: 0; margin-left: 8px; }
   .tool-search-trigger span { display: none; }
 }
+
+/* ── CyberChef intégré ───────────────────────────────────────────────── */
+.cc-wrap { display: flex; flex-direction: column; gap: 10px; }
+.cc-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cc-bar #cc-input { flex: 1 1 320px; min-width: 0; }
+.cc-bar a#cc-fullscreen {
+  margin-left: auto; padding: 8px 14px; border: 2px solid var(--border);
+  border-radius: var(--radius-sm); color: var(--text-2); font-size: 13px; font-weight: 600;
+  box-shadow: 3px 3px 0 0 var(--shade);
+}
+.cc-bar a#cc-fullscreen:hover { border-color: var(--accent); color: var(--text); }
+#cc-frame {
+  width: 100%; height: calc(100vh - 230px); min-height: 560px;
+  border: 2px solid var(--border-strong); border-radius: var(--radius);
+  background: #1b1b1b; box-shadow: 6px 6px 0 0 var(--shade);
+}
