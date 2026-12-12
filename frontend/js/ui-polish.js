@@ -67,3 +67,14 @@
     setTimeout(() => t.remove(), 220);
   });
 })();
+
+// Thème : appliqué tôt par un script en tête d'index.html, changé ici.
+(() => {
+  const sel = document.getElementById("theme-picker");
+  if (!sel) return;
+  sel.value = document.documentElement.dataset.theme || "graphite";
+  sel.addEventListener("change", () => {
+    document.documentElement.dataset.theme = sel.value;
+    try { localStorage.setItem("ctftk-theme", sel.value); } catch (e) { /* navigation privée */ }
+  });
+})();

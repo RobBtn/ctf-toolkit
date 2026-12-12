@@ -513,14 +513,6 @@ html:has(#view-stego.active) { scroll-padding-top: calc(var(--sticky-h, 120px) +
    d'étape, le surlignage des titres, l'action principale et l'ombre
    portée des cartes prennent l'encre de la vue ouverte.
    ════════════════════════════════════════════════════════════════════ */
-#view-dashboard, .tab[data-tab="dashboard"] { --cat: var(--ink-yellow); --cat-2: var(--ink-pink); }
-#view-stego,     .tab[data-tab="stego"]     { --cat: var(--ink-pink);   --cat-2: var(--ink-yellow); }
-#view-forensics, .tab[data-tab="forensics"] { --cat: var(--ink-aqua);   --cat-2: var(--ink-pink); }
-#view-crypto,    .tab[data-tab="crypto"]    { --cat: var(--ink-blue);   --cat-2: var(--ink-yellow); }
-#view-web,       .tab[data-tab="web"]       { --cat: var(--ink-orange); --cat-2: var(--ink-blue); }
-#view-pwn,       .tab[data-tab="pwn"]       { --cat: var(--ink-aqua);   --cat-2: var(--ink-orange); }
-#view-rev,       .tab[data-tab="rev"]       { --cat: var(--ink-blue);   --cat-2: var(--ink-pink); }
-#view-osint,     .tab[data-tab="osint"]     { --cat: var(--ink-yellow); --cat-2: var(--ink-blue); }
 .view { --cat-soft: color-mix(in srgb, var(--cat) 30%, transparent); --cat-shade: color-mix(in srgb, var(--cat) 26%, var(--bg)); }
 
 /* barre du haut : bande de repérage d'imprimeur sous la barre */
@@ -608,11 +600,6 @@ html:has(#view-stego.active) { scroll-padding-top: calc(var(--sticky-h, 120px) +
 
 /* écran de démarrage : feuille lignée + tuiles encrées */
 #onboarding .ob-title { font-family: var(--font-display); font-size: 30px; letter-spacing: -0.03em; text-shadow: 3px 2px 0 var(--ink-pink), -2px -1px 0 var(--ink-blue); }
-#onboarding button.tile:nth-child(5n+1) { --cat: var(--ink-pink); }
-#onboarding button.tile:nth-child(5n+2) { --cat: var(--ink-yellow); }
-#onboarding button.tile:nth-child(5n+3) { --cat: var(--ink-blue); }
-#onboarding button.tile:nth-child(5n+4) { --cat: var(--ink-aqua); }
-#onboarding button.tile:nth-child(5n+5) { --cat: var(--ink-orange); }
 #onboarding button.tile:hover { border-color: var(--cat); box-shadow: 7px 7px 0 0 var(--cat); }
 #onboarding button.tile.primary { background: var(--ink-pink); border-color: var(--ink-pink); box-shadow: 5px 5px 0 0 var(--ink-yellow); }
 
@@ -633,3 +620,89 @@ html:has(#view-stego.active) { scroll-padding-top: calc(var(--sticky-h, 120px) +
 #onboarding button.tile .tile-sub { font-size: 13px; }
 /* les cartes collantes gardent leur position (la trame se pose quand même) */
 .view .card.stego-top { position: sticky; }
+
+/* ════════════════════════════════════════════════════════════════════
+   Thèmes (sélecteur dans la barre du haut, choix gardé dans le
+   navigateur). Une seule couleur d'action par thème, une couleur
+   d'info, des états fixes. Pas de trame, pas de multicolore : le
+   caractère vient des filets nets, de l'ombre décalée des boutons et
+   de la typographie.
+   ════════════════════════════════════════════════════════════════════ */
+:root, html[data-theme="graphite"] {
+  --bg: #111214; --bg-card: #17181b; --bg-elev: #1d1f23; --bg-input: #202226; --bg-input-hover: #282a2f;
+  --bg-code: #0c0d0f; --border: #2c2f34; --border-strong: #43474e;
+  --text: #ecebe6; --text-2: #c2c0b8; --muted: #8e8d87;
+  --accent: #f0a63a; --accent-hover: #f6b95b; --accent-2: #f0a63a; --accent-3: #7fa8c9; --accent-3-text: #9cbedb;
+  --on-ink: #1c1306; --ink: #1c1306;
+  --ok: #6cc58a; --warn: #e8c46a; --danger: #e8604c;
+  --shade: color-mix(in srgb, #000 50%, transparent); --checker-a: #1a1b1e; --checker-b: #131416;
+  --accent-shadow: #8a5a14; --frame-bg: #fbfaf6;
+}
+html[data-theme="cobalt"] {
+  --bg: #0b0f19; --bg-card: #101624; --bg-elev: #151d30; --bg-input: #172036; --bg-input-hover: #1e2944;
+  --bg-code: #080b13; --border: #222e48; --border-strong: #354466;
+  --text: #e6ebf5; --text-2: #b4bed2; --muted: #7e8aa3;
+  --accent: #4f8dff; --accent-hover: #6ea2ff; --accent-2: #4f8dff; --accent-3: #6fd3c4; --accent-3-text: #8ee0d3;
+  --on-ink: #06102a; --ink: #06102a;
+  --ok: #4fd18b; --warn: #f2c14e; --danger: #ff6b6b;
+  --shade: color-mix(in srgb, #000 55%, transparent); --checker-a: #121a2b; --checker-b: #0d1320;
+  --accent-shadow: #1d3f8a;
+}
+html[data-theme="phosphore"] {
+  --bg: #0a0e0b; --bg-card: #0f1511; --bg-elev: #141b16; --bg-input: #161f19; --bg-input-hover: #1c2821;
+  --bg-code: #060907; --border: #213027; --border-strong: #345242;
+  --text: #dbeadc; --text-2: #a8c2ad; --muted: #74907a;
+  --accent: #72f29c; --accent-hover: #93f6b3; --accent-2: #72f29c; --accent-3: #e6c66a; --accent-3-text: #ecd28a;
+  --on-ink: #04140a; --ink: #04140a;
+  --ok: #72f29c; --warn: #e6c66a; --danger: #ff6b5e;
+  --shade: color-mix(in srgb, #000 60%, transparent); --checker-a: #111813; --checker-b: #0b100c;
+  --accent-shadow: #1f6a3b;
+}
+html[data-theme="papier"] {
+  color-scheme: light;
+  --bg: #f1ede4; --bg-card: #faf7f1; --bg-elev: #ffffff; --bg-input: #ffffff; --bg-input-hover: #f6f1e7;
+  --bg-code: #ece6d9; --border: #d8cfbe; --border-strong: #b3a891;
+  --text: #1c1a16; --text-2: #46423a; --muted: #776f62;
+  --accent: #c33f1f; --accent-hover: #d4502f; --accent-2: #c33f1f; --accent-3: #2c5c8c; --accent-3-text: #2c5c8c;
+  --on-ink: #ffffff; --ink: #ffffff;
+  --ok: #2d8a54; --warn: #a86d12; --danger: #b8322a;
+  --shade: color-mix(in srgb, #3b2f1e 16%, transparent); --checker-a: #ebe5d8; --checker-b: #f6f2ea;
+  --accent-shadow: #1c1a16; --frame-bg: #ffffff;
+  --px-r: #c8322b; --px-g: #2d8a54; --px-b: #2c5c8c;
+}
+:root {
+  --cat: var(--accent); --cat-2: var(--accent-shadow);
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+}
+.view { --cat: var(--accent); --cat-2: var(--accent-shadow); --cat-soft: color-mix(in srgb, var(--accent) 22%, transparent); --cat-shade: var(--shade); }
+.tab { --cat: var(--accent); --cat-2: var(--accent-shadow); }
+
+/* plus de trame ni de bande multicolore */
+body::before, .view .card::before { display: none !important; }
+.topbar::after { width: auto; right: 0; height: 2px; bottom: -2px; background: var(--accent); box-shadow: none; }
+.tabs { top: calc(var(--topbar-h, 61px) + 2px); margin-top: 2px; }
+.brand { font-family: "Unbounded", var(--font-ui); text-shadow: 2px 2px 0 var(--accent-shadow); color: var(--text); }
+.brand:hover { text-shadow: 3px 3px 0 var(--accent-shadow); }
+#onboarding .ob-title { font-family: "Unbounded", var(--font-ui); text-shadow: 3px 3px 0 var(--accent-shadow); }
+#onboarding button.tile { --cat: var(--accent); }
+#onboarding button.tile.primary { background: var(--accent); border-color: var(--accent); box-shadow: 5px 5px 0 0 var(--accent-shadow); }
+#onboarding button.tile.primary .tile-title, #onboarding button.tile.primary .tile-sub { color: var(--on-ink); }
+
+/* onglets : discrets, l'actif dans la couleur d'action */
+.tab::before { display: none !important; }
+.tab.active, .tab[data-tab="osint"].active, .tab[data-tab="forensics"].active { box-shadow: 3px 3px 0 0 var(--accent-shadow); }
+.tab.is-home::after { color: var(--accent); }
+
+/* cartes : filet net, ombre décalée sobre */
+.view .card { box-shadow: 4px 4px 0 0 var(--shade); border-width: 1.5px; }
+.view .card:hover { box-shadow: 4px 4px 0 0 var(--shade); border-color: var(--border-strong); }
+.card h2 { box-shadow: inset 0 -0.34em 0 var(--cat-soft); font-weight: 700; }
+.card h3 { color: var(--accent-3-text); }
+code { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-hover); }
+html[data-theme="papier"] code { color: var(--accent); }
+::selection { background: var(--accent); color: var(--on-ink); }
+.tile-title .ic, .wt-icon { color: var(--accent); }
+
+/* sélecteur de thème */
+.theme-picker { margin-left: auto; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
+.theme-picker select { padding: 6px 10px; font-size: 13px; }
