@@ -2994,6 +2994,17 @@ function pwnSendWs(obj) {
   state.pwnWs.send(JSON.stringify(obj));
   return true;
 }
+// Attend que la connexion au service soit établie (ou échoue / expire).
+function waitPwnConnected(timeout = 12000) {
+  return new Promise(resolve => {
+    if (pwnConnected()) return resolve(true);
+    const t0 = Date.now();
+    const iv = setInterval(() => {
+      if (pwnConnected()) { clearInterval(iv); resolve(true); }
+      else if (Date.now() - t0 > timeout || (state.pwnWs && state.pwnWs.readyState === WebSocket.CLOSED)) { clearInterval(iv); resolve(false); }
+    }, 100);
+  });
+}
 
 // ── sauvegarde par challenge (règles, options, host/port) ──
 const PWN_OPT_IDS = ["pwn-stop", "pwn-initial", "pwn-max", "pwn-debounce", "pwn-host", "pwn-port"];
@@ -3546,11 +3557,19 @@ $("#btn-pwn-add-rule").addEventListener("click", () => {
 PWN_OPT_IDS.forEach(id => $("#" + id).addEventListener("input", pwnSave));
 
 // ── réponse automatique ──
-$("#btn-pwn-auto").addEventListener("click", () => {
+$("#btn-pwn-auto").addEventListener("click", async () => {
   if (pwn.auto) { pwnSendWs({ action: "auto_stop" }); return; }
   const rules = pwnRulesPayload();
   if (!rules.some(r => r.mode === "script" ? (r.script || "").trim() : (r.formula || "").trim())) {
     showToast("Il faut au moins une règle avec une formule ou un script.", 5000, "fail"); return;
+  }
+  // En CTF le service se déconnecte souvent : on (re)connecte d'abord si besoin.
+  if (!pwnConnected()) {
+    const btn = $("#btn-pwn-auto");
+    setBtnPhase(btn, "busy");
+    $("#btn-pwn-connect").click();
+    const ok = await waitPwnConnected();
+    if (!ok) { setBtnPhase(btn, "fail"); showToast("Connexion impossible avant la réponse automatique.", 5000, "fail"); return; }
   }
   pwnSendWs({
     action: "auto_start", rules,
