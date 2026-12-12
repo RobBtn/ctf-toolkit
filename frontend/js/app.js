@@ -2590,6 +2590,13 @@ const pwn = {
   previewTimer: null,
 };
 const PWN_VAR_NAMES = "abcdefghijklmnopqrstuvwxyz".split("");
+// Remises en forme proposées par bloc (doit suivre FORMATS de prog_rules.py).
+const PWN_FORMATS = [
+  ["", "— brut —"], ["base64", "→ base64"], ["base64_decode", "base64 → texte"],
+  ["hex", "→ hex"], ["unhex", "hex → texte"], ["reverse", "inverser"],
+  ["upper", "MAJUSCULES"], ["lower", "minuscules"], ["strip", "sans espaces"],
+  ["int", "nombre"], ["urlenc", "URL encode"], ["urldec", "URL decode"],
+];
 function newPwnRule() { return { trigger: "", vars: [], mode: "formula", formula: "", script: PWN_SCRIPT_TEMPLATE, newline: true, enabled: true }; }
 function activeRule() {
   if (!pwn.rules.length) pwn.rules.push(newPwnRule());
@@ -2852,6 +2859,7 @@ function renderPwnRules() {
           <input class="pv-name" value="${escapeHtml(v.name)}" maxlength="16" spellcheck="false" title="nom de la variable">
           <input class="pv-regex" value="${escapeHtml(v.regex)}" placeholder="regex avec un groupe ( )" spellcheck="false">
           <label class="inline-check pv-all" title="toutes les correspondances (liste) au lieu de la dernière"><input type="checkbox" class="pv-allbox" ${v.all ? "checked" : ""}>toutes</label>
+          <select class="pv-format" title="remettre en forme le bloc capturé">${PWN_FORMATS.map(([val, lab]) => `<option value="${val}"${(v.format || "") === val ? " selected" : ""}>${escapeHtml(lab)}</option>`).join("")}</select>
           <span class="pv-val muted">…</span>
           <button type="button" class="pv-del btn-link" title="supprimer" aria-label="supprimer">${ic("x")}</button>
         </div>`).join("") : `<div class="muted pwn-vars-empty">Aucune variable : sélectionne un nombre ou un mot dans le terminal.</div>`}
@@ -2864,7 +2872,7 @@ function renderPwnRules() {
       </div>
       ${r.mode === "script"
         ? `<textarea class="pr-script" rows="9" spellcheck="false">${escapeHtml(r.script || PWN_SCRIPT_TEMPLATE)}</textarea>`
-        : `<input class="pr-formula" value="${escapeHtml(r.formula)}" placeholder="ex : a*b   op(a,o,b)   calc(e)   rev(w)   hex(a)" autocomplete="off" spellcheck="false">`}
+        : `${r.vars.some(v => v.name) ? `<div class="pr-blocks"><span class="muted">Insérer un bloc :</span>${r.vars.filter(v => v.name).map(v => `<button type="button" class="pwn-block" data-block="${escapeHtml(v.name)}">${escapeHtml(v.name)}</button>`).join("")}</div>` : ""}<input class="pr-formula" value="${escapeHtml(r.formula)}" placeholder="ex : a*b   op(a,o,b)   calc(e)   rev(w)   hex(a)" autocomplete="off" spellcheck="false">`}
       <div class="pr-chips-slot"></div>
     </div>`).join("");
   box.querySelectorAll(".pwn-rule").forEach(card => {
@@ -2882,6 +2890,17 @@ function renderPwnRules() {
     on(".pr-newline", "change", (e) => { r.newline = e.target.checked; pwnSave(); schedulePwnPreview(); });
     on(".pr-formula", "input", (e) => { r.formula = e.target.value; pwnSave(); schedulePwnPreview(); });
     on(".pr-formula", "keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#btn-pwn-send-result").click(); } });
+    on(".pwn-block", "mousedown", (e) => e.preventDefault());  // garde le focus dans la formule
+    on(".pwn-block", "click", (e) => {
+      const name = e.currentTarget.dataset.block;
+      const f = card.querySelector(".pr-formula");
+      if (!f) return;
+      const st = f.selectionStart ?? f.value.length, en = f.selectionEnd ?? f.value.length;
+      f.value = f.value.slice(0, st) + name + f.value.slice(en);
+      const pos = st + name.length;
+      f.focus(); f.setSelectionRange(pos, pos);
+      r.formula = f.value; pwnSave(); schedulePwnPreview();
+    });
     on(".pr-script", "input", (e) => { r.script = e.target.value; pwnSave(); schedulePwnPreview(); });
     on(".pr-script", "keydown", (e) => {      // Tab = 4 espaces dans le script
       if (e.key === "Tab") { e.preventDefault(); const t = e.target, p = t.selectionStart; t.setRangeText("    ", p, t.selectionEnd, "end"); r.script = t.value; pwnSave(); }
@@ -2891,6 +2910,7 @@ function renderPwnRules() {
       row.querySelector(".pv-name").addEventListener("input", (e) => { r.vars[j].name = e.target.value.trim(); pwnSave(); schedulePwnPreview(); });
       row.querySelector(".pv-regex").addEventListener("input", (e) => { r.vars[j].regex = e.target.value; pwnSave(); schedulePwnPreview(); });
       row.querySelector(".pv-allbox").addEventListener("change", (e) => { r.vars[j].all = e.target.checked; pwnSave(); schedulePwnPreview(); });
+      row.querySelector(".pv-format").addEventListener("change", (e) => { r.vars[j].format = e.target.value; pwnSave(); schedulePwnPreview(); });
       row.querySelector(".pv-del").addEventListener("click", () => { r.vars.splice(j, 1); renderPwnRules(); pwnSave(); schedulePwnPreview(); });
     });
   });
@@ -2903,6 +2923,26 @@ function setActiveRule(i) {
   $$("#pwn-rules .pwn-rule").forEach(c => c.classList.toggle("active", parseInt(c.dataset.i, 10) === i));
   placePwnChips();
   pwnSave();
+}
+// Miroir JS des remises en forme de prog_rules.py, pour l'aperçu de la valeur.
+function applyPwnFormat(val, fmt) {
+  if (!fmt || val == null) return val;
+  try {
+    switch (fmt) {
+      case "base64": return btoa(unescape(encodeURIComponent(val)));
+      case "base64_decode": return decodeURIComponent(escape(atob(val)));
+      case "hex": return Array.from(new TextEncoder().encode(val)).map(b => b.toString(16).padStart(2, "0")).join("");
+      case "unhex": return (val.replace(/\s/g, "").match(/../g) || []).map(h => String.fromCharCode(parseInt(h, 16))).join("") || val;
+      case "reverse": return val.split("").reverse().join("");
+      case "upper": return val.toUpperCase();
+      case "lower": return val.toLowerCase();
+      case "strip": return val.trim();
+      case "int": { const m = String(val).match(/-?\d+/); return m ? m[0] : val; }
+      case "urlenc": return encodeURIComponent(val);
+      case "urldec": return decodeURIComponent(val);
+      default: return val;
+    }
+  } catch { return val; }
 }
 function updatePwnRuleValues() {
   const text = pwnSource();
@@ -2923,8 +2963,9 @@ function updatePwnRuleValues() {
       const el = row.querySelector(".pv-val");
       const res = jsMatches(v.regex, text, v.all);
       el.classList.toggle("bad", !!(res.error || res.none));
-      el.textContent = res.error ? res.error : res.none ? "pas trouvé" : res.value.length > 40 ? res.value.slice(0, 40) + "…" : res.value;
-      el.title = res.value || "";
+      const shown = res.error ? res.error : res.none ? "pas trouvé" : applyPwnFormat(res.value, v.format);
+      el.textContent = (!res.error && !res.none && shown.length > 40) ? shown.slice(0, 40) + "…" : shown;
+      el.title = shown || "";
     });
   });
 }

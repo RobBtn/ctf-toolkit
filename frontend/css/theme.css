@@ -941,3 +941,18 @@ body.palette-open { overflow: hidden; }
 #ob-start-tiles button.tile.ob-quick .tile-title { color: var(--accent); }
 #ob-start-tiles button.tile.ob-quick .tile-title .ic { width: 1em; height: 1em; }
 #ob-start-tiles button.tile.ob-quick::before { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+
+/* Prog : menu « remettre en forme » par bloc + boutons d'insertion de bloc */
+.pwn-var .pv-format {
+  flex: 0 0 auto; font-size: 11.5px; padding: 3px 6px; max-width: 150px;
+  background: var(--bg-input); border: 1.5px solid var(--border); border-radius: var(--radius-sm); color: var(--text-2);
+}
+.pwn-var .pv-format:hover { border-color: var(--accent); }
+.pr-blocks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 6px; }
+.pr-blocks .muted { font-size: 11.5px; }
+.pwn-block {
+  font-family: var(--font-mono); font-size: 12px; font-weight: 700; padding: 3px 10px;
+  background: var(--accent-soft); color: var(--accent); border: 1.5px solid var(--accent); border-radius: 999px;
+  cursor: pointer;
+}
+.pwn-block:hover { background: var(--accent); color: var(--on-ink); }
