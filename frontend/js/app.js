@@ -3118,3 +3118,121 @@ $("#btn-grep-flags").addEventListener("click", async () => {
     }
   } catch (e) { /* pas de challenge actif, pas grave */ }
 })();
+
+// ════════════════════════════════════════════════════════════════════
+// Palette de recherche d'outils (Ctrl+K / « / »). Indexe chaque outil de
+// chaque onglet par son titre, sa description, sa carte et son onglet,
+// puis y saute (bon onglet, bon panneau web, défilement + surlignage).
+// Rend l'appli utilisable même avec une grande quantité d'outils : on
+// tape ce qu'on veut faire, on n'a pas à savoir où c'est rangé.
+// ════════════════════════════════════════════════════════════════════
+(function toolPalette() {
+  const TAB_LABEL = { dashboard: "Accueil", stego: "Stégano", forensics: "Forensics", crypto: "Crypto", web: "Web", pwn: "Pwn / Prog", rev: "Reverse", osint: "OSINT" };
+  const overlay = $("#tool-palette"), input = $("#tp-input"), list = $("#tp-results");
+  if (!overlay || !input) return;
+  let index = [], results = [], sel = 0;
+
+  function buildIndex() {
+    const out = [];
+    $$(".view").forEach(view => {
+      const vid = view.id.replace("view-", "");
+      if (!(vid in TAB_LABEL)) return;
+      view.querySelectorAll("button.tile, .web-tool-btn").forEach(el => {
+        const titleEl = el.querySelector(".tile-title, .wt-label b");
+        if (!titleEl) return;
+        const title = titleEl.textContent.trim();
+        if (!title) return;
+        const subEl = el.querySelector(".tile-sub, .wt-desc");
+        const sub = subEl ? subEl.textContent.trim() : "";
+        const card = el.closest(".card");
+        const ctx = card && card.querySelector("h2") ? card.querySelector("h2").textContent.trim() : "";
+        out.push({ el, vid, title, sub, ctx, hay: (title + " " + sub + " " + ctx + " " + TAB_LABEL[vid]).toLowerCase() });
+      });
+    });
+    return out;
+  }
+
+  function search(q) {
+    q = q.trim().toLowerCase();
+    if (!q) return index.slice(0, 50);
+    const toks = q.split(/\s+/).filter(Boolean);
+    return index.filter(e => toks.every(t => e.hay.includes(t)))
+      .map(e => {
+        const tl = e.title.toLowerCase();
+        let s = 0;
+        if (tl.startsWith(q)) s += 100; else if (tl.includes(q)) s += 60;
+        if (e.sub.toLowerCase().includes(q)) s += 15;
+        if (e.ctx.toLowerCase().includes(q)) s += 8;
+        return { e, s };
+      }).sort((a, b) => b.s - a.s).slice(0, 50).map(x => x.e);
+  }
+
+  function render() {
+    if (!results.length) {
+      list.innerHTML = `<div class="tp-empty">Aucun outil pour « ${escapeHtml(input.value.trim())} »</div>`;
+      return;
+    }
+    list.innerHTML = results.map((e, i) => `
+      <button type="button" class="tp-row${i === sel ? " sel" : ""}" data-i="${i}">
+        <span class="tp-row-main">
+          <span class="tp-row-title">${escapeHtml(e.title)}</span>
+          ${e.sub ? `<span class="tp-row-sub">${escapeHtml(e.sub)}</span>` : ""}
+        </span>
+        <span class="tp-row-tab">${escapeHtml(TAB_LABEL[e.vid])}</span>
+      </button>`).join("");
+    const cur = list.querySelector(".tp-row.sel");
+    if (cur) cur.scrollIntoView({ block: "nearest" });
+  }
+
+  function activate(e) {
+    close();
+    if (typeof switchTab === "function") switchTab(e.vid);
+    const el = e.el;
+    const panel = el.closest(".web-tool-panel");
+    if (panel && !el.classList.contains("web-tool-btn") && panel.dataset.panel && typeof showWebTool === "function") {
+      showWebTool(panel.dataset.panel);
+    }
+    if (el.classList.contains("web-tool-btn") && typeof showWebTool === "function") showWebTool(el.dataset.tool);
+    setTimeout(() => {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.remove("tool-hit"); void el.offsetWidth; el.classList.add("tool-hit");
+      setTimeout(() => el.classList.remove("tool-hit"), 1800);
+    }, 130);
+  }
+
+  function open() {
+    index = buildIndex();
+    overlay.hidden = false;
+    document.body.classList.add("palette-open");
+    input.value = ""; results = search(""); sel = 0; render();
+    requestAnimationFrame(() => input.focus());
+  }
+  function close() {
+    overlay.hidden = true;
+    document.body.classList.remove("palette-open");
+  }
+
+  input.addEventListener("input", () => { results = search(input.value); sel = 0; render(); });
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowDown") { ev.preventDefault(); sel = Math.min(sel + 1, results.length - 1); render(); }
+    else if (ev.key === "ArrowUp") { ev.preventDefault(); sel = Math.max(sel - 1, 0); render(); }
+    else if (ev.key === "Enter") { ev.preventDefault(); if (results[sel]) activate(results[sel]); }
+    else if (ev.key === "Escape") { ev.preventDefault(); close(); }
+  });
+  list.addEventListener("click", (ev) => {
+    const row = ev.target.closest(".tp-row");
+    if (row) activate(results[+row.dataset.i]);
+  });
+  list.addEventListener("mousemove", (ev) => {
+    const row = ev.target.closest(".tp-row");
+    if (row && +row.dataset.i !== sel) { sel = +row.dataset.i; render(); }
+  });
+  overlay.addEventListener("mousedown", (ev) => { if (ev.target === overlay) close(); });
+  $("#tool-search-open").addEventListener("click", open);
+
+  document.addEventListener("keydown", (ev) => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") { ev.preventDefault(); overlay.hidden ? open() : close(); }
+    else if (ev.key === "/" && !typing && overlay.hidden && !document.body.classList.contains("onboarding-active")) { ev.preventDefault(); open(); }
+  });
+})();

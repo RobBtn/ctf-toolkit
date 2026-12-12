@@ -721,3 +721,79 @@ code { background: color-mix(in srgb, var(--accent) 12%, transparent); color: va
 .web-tool-btn.primary:not(.active) { background: var(--accent-soft); border-color: var(--accent); color: var(--text); box-shadow: 3px 3px 0 0 var(--shade); }
 .web-tool-btn.primary:not(.active) .wt-label b, .web-tool-btn.primary:not(.active) .wt-icon { color: var(--accent); }
 .web-tool-btn.primary:not(.active) .wt-desc { color: var(--muted); }
+
+/* ════════════════════════════════════════════════════════════════════
+   Palette de recherche d'outils (Ctrl+K). Un seul endroit pour trouver
+   et lancer n'importe quel outil, quel que soit son nombre.
+   ════════════════════════════════════════════════════════════════════ */
+.tool-search-trigger {
+  display: inline-flex; align-items: center; gap: 8px; margin-left: 18px;
+  padding: 7px 12px; min-width: 240px; max-width: 340px;
+  border: 2px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--bg-input); color: var(--muted); font-size: 13px; font-weight: 500;
+  box-shadow: 3px 3px 0 0 var(--shade); cursor: text;
+}
+.tool-search-trigger span { flex: 1; text-align: left; }
+.tool-search-trigger:hover { border-color: var(--accent); color: var(--text); background: var(--bg-input-hover); transform: translate(-1px, -1px); box-shadow: 4px 4px 0 0 var(--accent); }
+.tool-search-trigger .ic { color: var(--accent); }
+.tp-kbd, .tp-foot kbd {
+  font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; color: var(--text-2);
+  background: var(--bg-elev); border: 1.5px solid var(--border-strong); border-radius: 3px; padding: 1px 6px; line-height: 1.6;
+}
+
+.tool-palette[hidden] { display: none; }
+.tool-palette {
+  position: fixed; inset: 0; z-index: 3000; display: flex; justify-content: center; align-items: flex-start;
+  padding: 11vh 16px 16px; background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(4px); animation: tp-fade .16s var(--ease) both;
+}
+@keyframes tp-fade { from { opacity: 0; } to { opacity: 1; } }
+.tool-palette-box {
+  width: 100%; max-width: 680px; max-height: 70vh; display: flex; flex-direction: column;
+  background: var(--bg-card); border: 2px solid var(--border-strong); border-radius: var(--radius);
+  box-shadow: 10px 10px 0 0 var(--shade), 0 0 0 1px var(--accent) inset;
+  overflow: hidden; animation: tp-pop .22s var(--ease-spring) both;
+}
+@keyframes tp-pop { from { opacity: 0; transform: translateY(-14px) scale(.97); } to { opacity: 1; transform: none; } }
+.tp-head { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 2px solid var(--border); }
+.tp-head .ic { width: 20px; height: 20px; color: var(--accent); flex: 0 0 auto; }
+.tp-head input { flex: 1; min-width: 0; border: none; background: none; box-shadow: none; padding: 0; color: var(--text); font-size: 17px; font-family: var(--font-ui); }
+.tp-head input:focus { outline: none; box-shadow: none; }
+.tp-results { flex: 1; overflow-y: auto; padding: 8px; }
+.tp-empty { padding: 28px 16px; text-align: center; color: var(--muted); }
+.tp-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  padding: 10px 12px; border: 2px solid transparent; border-radius: var(--radius-sm); background: none;
+  box-shadow: none; margin-bottom: 2px; transition: none;
+}
+.tp-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tp-row-title { font-weight: 700; font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-row-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-row-tab { flex: 0 0 auto; font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border: 1.5px solid var(--accent); border-radius: 999px; padding: 2px 10px; }
+.tp-row.sel { background: var(--accent); border-color: var(--accent); transform: none; box-shadow: 3px 3px 0 0 var(--accent-shadow); }
+.tp-row.sel .tp-row-title { color: var(--on-ink); }
+.tp-row.sel .tp-row-sub { color: color-mix(in srgb, var(--on-ink) 72%, transparent); }
+.tp-row.sel .tp-row-tab { color: var(--on-ink); background: color-mix(in srgb, var(--on-ink) 16%, transparent); border-color: color-mix(in srgb, var(--on-ink) 40%, transparent); }
+.tp-foot { display: flex; gap: 16px; flex-wrap: wrap; padding: 10px 16px; border-top: 2px solid var(--border); color: var(--muted); font-size: 11.5px; }
+.tp-foot span { display: inline-flex; align-items: center; gap: 5px; }
+
+/* outil ciblé par la palette : surlignage net puis fondu */
+.tool-hit { animation: tool-hit 1.8s var(--ease) both; position: relative; z-index: 1; }
+@keyframes tool-hit {
+  0%, 55% { box-shadow: 0 0 0 3px var(--accent), 4px 4px 0 0 var(--accent-shadow); border-color: var(--accent); }
+  100% { box-shadow: none; }
+}
+body.palette-open { overflow: hidden; }
+
+/* onglet actif plus net : la couleur d'action, soulignée */
+.tab.active, .tab[data-tab="osint"].active, .tab[data-tab="forensics"].active {
+  background: var(--accent); border-color: var(--accent); color: var(--on-ink);
+  box-shadow: 3px 3px 0 0 var(--accent-shadow);
+}
+.tab { transition: color var(--dur-micro), background-color var(--dur-micro), border-color var(--dur-micro), transform var(--dur-micro) var(--ease), box-shadow var(--dur-micro) var(--ease); }
+.tab:hover { transform: translateY(-1px); }
+
+@media (max-width: 720px) {
+  .tool-search-trigger { min-width: 0; margin-left: 8px; }
+  .tool-search-trigger span { display: none; }
+}
