@@ -1519,6 +1519,11 @@ POST|http://cible/generate.php|text=hello"></textarea>
 </section>
 
 <section id="view-pwn" class="view">
+  <div class="prog-subtabs" role="tablist" aria-label="Type de challenge de programmation">
+    <button type="button" class="prog-subtab on" data-pane="sock" role="tab" aria-selected="true">Socket (nc host port)</button>
+    <button type="button" class="prog-subtab" data-pane="web" role="tab" aria-selected="false">Page web (QR, formulaire…)</button>
+  </div>
+  <div id="prog-sock" class="prog-pane">
   <div class="pwn-layout">
     <div class="card pwn-main">
       <h2>Programmation : connexion au service</h2>
@@ -1590,6 +1595,59 @@ POST|http://cible/generate.php|text=hello"></textarea>
     <span class="muted">Besoin de plus (pwntools avancé, exploit à la main) ?</span>
     <button type="button" class="btn-open-editor" title="Ouvre solve.py du challenge actif dans ton éditeur"><svg class="ic" aria-hidden="true"><use href="#i-file-code"></use></svg>Ouvrir solve.py</button>
     <button type="button" class="btn-open-terminal" title="Ouvre un terminal dans le dossier du challenge actif"><svg class="ic" aria-hidden="true"><use href="#i-terminal"></use></svg>Terminal ici</button>
+  </div>
+  </div>
+
+  <div id="prog-web" class="prog-pane" hidden>
+    <div class="pwn-layout">
+      <div class="card pwn-main">
+        <h2>Page web : lire et renvoyer</h2>
+        <div class="button-row wp-url-row">
+          <input type="text" id="wp-url" placeholder="http://challenge01.root-me.org/programmation/ch7/" spellcheck="false">
+          <button type="button" id="btn-wp-load" class="primary">Charger la page</button>
+          <span id="wp-status" class="status">pas de page</span>
+        </div>
+        <div class="wp-pickbar" role="group" aria-label="Ce que désigne le prochain clic dans la page">
+          <span class="muted">Clique dans la page pour désigner :</span>
+          <button type="button" class="wp-pick on" data-mode="qr">QR / image à lire</button>
+          <button type="button" class="wp-pick" data-mode="text">texte à lire</button>
+          <button type="button" class="wp-pick" data-mode="field">champ où écrire la réponse</button>
+          <button type="button" class="wp-pick" data-mode="submit">bouton qui valide</button>
+        </div>
+        <div class="wp-frame-wrap">
+          <iframe id="wp-frame" class="wp-frame" sandbox="allow-scripts" title="Aperçu de la page du challenge"></iframe>
+          <div id="wp-frame-empty" class="wp-frame-empty muted">Colle l'URL du challenge puis « Charger la page ». La page s'affiche ici : clique sur le QR code, puis sur le champ du formulaire.</div>
+        </div>
+        <p class="muted wp-hint">L'aperçu est une copie inerte (scripts de la page coupés). Les cookies de session restent côté outil : « Résoudre » recharge la page, lit, calcule et envoie dans la même session, en quelques centaines de ms.</p>
+      </div>
+
+      <div class="card pwn-side">
+        <h2>Ce que l'outil fait</h2>
+        <h3 class="pr-sec-t">1. Lire dans la page</h3>
+        <div id="wp-vars" class="wp-vars"></div>
+        <button type="button" id="btn-wp-addregex" class="btn-link">+ variable lue par regex dans le texte de la page</button>
+
+        <h3 class="pr-sec-t">2. Calculer la réponse</h3>
+        <div class="pwn-rule wp-rule"><div class="pr-blocks-editor"></div></div>
+
+        <h3 class="pr-sec-t">3. L'envoyer</h3>
+        <div id="wp-target" class="wp-target"></div>
+
+        <div class="wp-solve-row">
+          <button type="button" id="btn-wp-solve" class="primary wp-solve">Résoudre : recharger, lire, envoyer</button>
+          <button type="button" id="btn-wp-test" title="Recharge et lit la page, calcule la réponse, sans rien envoyer">Tester sans envoyer</button>
+        </div>
+        <details class="pwn-free-regex">
+          <summary>Paramètres</summary>
+          <div class="pwn-auto-opts">
+            <label title="si la page de réponse pose la question suivante (plusieurs tours d'affilée)">Tours enchaînés <input type="number" id="wp-rounds" value="1" min="1" max="500"></label>
+            <label>S'arrêter dès que ça apparaît (regex du flag)
+              <input type="text" id="wp-stop" value="[A-Za-z0-9_]{2,}\{[^}\n]+\}" spellcheck="false"></label>
+          </div>
+        </details>
+        <div id="wp-result" class="wp-result" aria-live="polite"></div>
+      </div>
+    </div>
   </div>
 </section>
 
