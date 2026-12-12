@@ -956,3 +956,207 @@ body.palette-open { overflow: hidden; }
   cursor: pointer;
 }
 .pwn-block:hover { background: var(--accent); color: var(--on-ink); }
+
+/* ════════════════════════════════════════════════════════════════════
+   Glow-up v3 — refonte visuelle (couche finale, chargée en dernier).
+   Fond atmosphérique, une encre par onglet, surfaces en verre, ombres
+   douces + tampon, terminal « CRT », accueil spectaculaire. Garde la
+   police display Unbounded et respecte « mouvement réduit ».
+   ════════════════════════════════════════════════════════════════════ */
+
+/* 1. Fond atmosphérique : halos d'encre + grille fine qui s'estompe ---- */
+body { position: relative; background: var(--bg); }
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(60% 55% at 12% -5%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
+    radial-gradient(55% 50% at 105% 15%, color-mix(in srgb, var(--accent-3) 15%, transparent), transparent 70%),
+    radial-gradient(60% 45% at 50% 110%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 72%);
+}
+html::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .5;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--border) 60%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--border) 60%, transparent) 1px, transparent 1px);
+  background-size: 46px 46px;
+  -webkit-mask-image: radial-gradient(circle at 50% 28%, #000, transparent 82%);
+          mask-image: radial-gradient(circle at 50% 28%, #000, transparent 82%);
+}
+body::before { display: none !important; }
+
+/* 2. Une encre par onglet (couleur de repérage --cat) ------------------ */
+#view-dashboard  { --cat: var(--accent); }
+#view-appscript  { --cat: var(--ink-orange); }
+#view-appsysteme { --cat: var(--ink-pink); }
+#view-cracking   { --cat: var(--ink-yellow); }
+#view-crypto     { --cat: var(--ink-blue); }
+#view-forensics  { --cat: var(--ink-aqua); }
+#view-pwn        { --cat: var(--ink-pink); }
+#view-network    { --cat: var(--ink-blue); }
+#view-stego      { --cat: var(--ink-pink); }
+#view-web        { --cat: var(--ink-orange); }
+#view-rev        { --cat: var(--ink-aqua); }
+#view-osint      { --cat: var(--ink-blue); }
+#view-cyberchef  { --cat: var(--ink-yellow); }
+.view { --cat-soft: color-mix(in srgb, var(--cat) 26%, transparent);
+        --cat-shade: color-mix(in srgb, var(--cat) 34%, var(--bg)); }
+.tab[data-tab="appscript"]  { --cat: var(--ink-orange); }
+.tab[data-tab="appsysteme"] { --cat: var(--ink-pink); }
+.tab[data-tab="cracking"]   { --cat: var(--ink-yellow); }
+.tab[data-tab="crypto"]     { --cat: var(--ink-blue); }
+.tab[data-tab="forensics"]  { --cat: var(--ink-aqua); }
+.tab[data-tab="pwn"]        { --cat: var(--ink-pink); }
+.tab[data-tab="network"]    { --cat: var(--ink-blue); }
+.tab[data-tab="stego"]      { --cat: var(--ink-pink); }
+.tab[data-tab="web"]        { --cat: var(--ink-orange); }
+.tab[data-tab="rev"]        { --cat: var(--ink-aqua); }
+.tab[data-tab="osint"]      { --cat: var(--ink-blue); }
+.tab[data-tab="cyberchef"]  { --cat: var(--ink-yellow); }
+
+/* 3. Barre du haut + marque : verre dépoli + lueur --------------------- */
+.topbar {
+  background: color-mix(in srgb, var(--bg-card) 82%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border-bottom: 1.5px solid var(--border);
+}
+.tabs {
+  background: color-mix(in srgb, var(--bg-card) 78%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border-bottom: 1.5px solid var(--border);
+}
+.brand {
+  font-family: "Unbounded", var(--font-ui); letter-spacing: -0.03em;
+  text-shadow: 2px 2px 0 var(--accent-shadow), 0 0 26px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+/* 4. Onglets : actif rempli de son encre, survol teinté ---------------- */
+.tab {
+  border-radius: 8px; border: 1.5px solid transparent;
+  transition: color var(--dur-micro), background-color var(--dur-micro),
+              border-color var(--dur-micro), transform var(--dur-micro) var(--ease),
+              box-shadow var(--dur-micro) var(--ease);
+}
+.tab:hover:not(.active) { color: var(--text); background: color-mix(in srgb, var(--cat) 16%, transparent); }
+.tab.active, .tab[data-tab="osint"].active, .tab[data-tab="forensics"].active {
+  color: var(--on-ink); background: var(--cat); border-color: var(--cat);
+  box-shadow: 3px 3px 0 0 color-mix(in srgb, var(--cat) 60%, #000),
+              0 8px 22px -10px color-mix(in srgb, var(--cat) 80%, transparent);
+}
+.tab.is-home::after { color: var(--cat); }
+.tab.active.is-home::after { background: var(--on-ink); }
+
+/* 5. Cartes : surface en verre, filet d'encre en tête, ombre portée ---- */
+.view .card, .card {
+  background: color-mix(in srgb, var(--bg-card) 90%, transparent);
+  border: 1.5px solid var(--border); border-radius: 12px; position: relative; overflow: hidden;
+  transition: transform var(--dur-short) var(--ease), box-shadow var(--dur-short) var(--ease),
+              border-color var(--dur-micro);
+}
+.view .card {
+  box-shadow:
+    inset 0 3px 0 var(--cat),
+    inset 0 4px 0 color-mix(in srgb, #fff 6%, transparent),
+    0 18px 38px -22px #000,
+    6px 6px 0 -2px color-mix(in srgb, var(--cat) 22%, var(--shade));
+}
+.view .card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--cat) 45%, var(--border));
+  box-shadow:
+    inset 0 3px 0 var(--cat),
+    inset 0 4px 0 color-mix(in srgb, #fff 8%, transparent),
+    0 26px 48px -24px #000,
+    8px 8px 0 -2px color-mix(in srgb, var(--cat) 30%, var(--shade));
+}
+
+/* 6. Titres : display affirmée, soulignage à l'encre ------------------- */
+.card h2 {
+  font-family: "Unbounded", var(--font-display); font-weight: 700; letter-spacing: -0.02em;
+  box-shadow: inset 0 -0.32em 0 var(--cat-soft);
+}
+.card h3, .sec-head { color: color-mix(in srgb, var(--cat) 72%, var(--text)); }
+code { background: color-mix(in srgb, var(--cat) 14%, transparent); color: color-mix(in srgb, var(--cat) 55%, var(--text)); }
+
+/* 7. Boutons et tuiles : relief, soulèvement au survol ----------------- */
+.view .btn-primary, .view button.primary, .btn-primary, button.primary {
+  border-radius: 9px; font-weight: 700; border: 1.5px solid var(--accent); background: var(--accent); color: var(--on-ink);
+  box-shadow: 4px 4px 0 0 var(--accent-shadow), 0 10px 24px -12px var(--accent);
+  transition: transform var(--dur-micro) var(--ease), box-shadow var(--dur-micro) var(--ease), background-color var(--dur-micro);
+}
+.view .btn-primary:hover, .view button.primary:hover {
+  transform: translate(-1px, -1px); background: var(--accent-hover);
+  box-shadow: 5px 5px 0 0 var(--accent-shadow), 0 14px 30px -12px var(--accent);
+}
+.view .btn-primary:active, .view button.primary:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 0 var(--accent-shadow); }
+button.tile {
+  border-radius: 10px;
+  transition: transform var(--dur-micro) var(--ease), box-shadow var(--dur-micro) var(--ease),
+              border-color var(--dur-micro), background-color var(--dur-micro);
+}
+.view button.tile:hover {
+  transform: translateY(-2px); border-color: var(--cat);
+  box-shadow: 6px 6px 0 0 color-mix(in srgb, var(--cat) 60%, var(--shade)), 0 16px 30px -18px color-mix(in srgb, var(--cat) 70%, transparent);
+}
+.view button.tile:active { transform: translateY(0); box-shadow: 2px 2px 0 0 var(--cat); }
+.view button.tile.primary { background: var(--cat); border-color: var(--cat); }
+.view button.tile.primary .tile-title,
+.view button.tile.primary .tile-sub { color: var(--on-ink); }
+.view button.tile.primary .tile-title .ic { color: var(--on-ink); }
+.view button.tile .tile-title .ic, .view .wt-icon { color: var(--cat); }
+
+/* 8. Champs : coins doux, anneau d'encre au focus --------------------- */
+.view select, .view input, .view textarea {
+  border-radius: 8px; background: color-mix(in srgb, var(--bg-input) 88%, transparent); border: 1.5px solid var(--border);
+  transition: border-color var(--dur-micro), box-shadow var(--dur-micro), background-color var(--dur-micro);
+}
+.view select:focus, .view input:focus, .view textarea:focus {
+  border-color: var(--cat); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cat) 26%, transparent);
+}
+
+/* 9. Terminal : phosphore, lignes de balayage, texte envoyé lumineux --- */
+.pwn-terminal {
+  background: radial-gradient(130% 100% at 50% 0%, color-mix(in srgb, var(--cat) 7%, var(--bg-code)), var(--bg-code));
+  border: 1.5px solid color-mix(in srgb, var(--cat) 32%, var(--border)); border-radius: 12px;
+  position: relative; box-shadow: inset 0 0 50px -24px var(--cat);
+}
+.pwn-terminal::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; opacity: .25;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, color-mix(in srgb, #000 40%, transparent) 2px 3px);
+}
+.pwn-terminal .recv { color: var(--text-2); }
+.pwn-terminal .sent { color: var(--cat); text-shadow: 0 0 8px color-mix(in srgb, var(--cat) 55%, transparent); }
+
+/* 10. Sorties, status, chips ------------------------------------------ */
+.output {
+  border-radius: 9px; background: color-mix(in srgb, var(--bg-code) 92%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--cat) 26%, var(--border));
+}
+.status { border-radius: 999px; border-width: 1.5px; }
+.status.connected { box-shadow: 0 0 0 3px var(--ok-soft); }
+
+/* 11. Barres de défilement -------------------------------------------- */
+* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+::-webkit-scrollbar { width: 11px; height: 11px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--border-strong) 75%, var(--accent));
+  border-radius: 99px; border: 3px solid transparent; background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--accent); border: 3px solid transparent; background-clip: padding-box; }
+
+/* 12. Écran d'accueil : titre géant qui respire, tuiles qui s'élèvent -- */
+.ob-wordmark, #onboarding .ob-title {
+  text-shadow: 3px 3px 0 var(--accent-shadow), 0 0 44px color-mix(in srgb, var(--accent) 45%, transparent);
+  animation: hero-float 6s var(--ease) infinite;
+}
+@keyframes hero-float { 50% { transform: translateY(-5px); } }
+#ob-start-tiles button.tile, #onboarding button.tile {
+  transition: transform var(--dur-short) var(--ease-spring), box-shadow var(--dur-short) var(--ease), border-color var(--dur-micro);
+}
+#onboarding button.tile:hover { transform: translateY(-4px) scale(1.01); }
+
+/* 13. Mouvement réduit ------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .ob-wordmark, #onboarding .ob-title { animation: none; }
+  *, ::before, ::after { transition-duration: .001ms !important; animation-duration: .001ms !important; animation-iteration-count: 1 !important; }
+}
