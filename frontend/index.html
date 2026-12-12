@@ -195,6 +195,7 @@
   <button class="tab active" data-tab="dashboard">Dashboard</button>
   <button class="tab" data-tab="stego">Stegano</button>
   <button class="tab" data-tab="forensics">Forensics</button>
+  <button class="tab" data-tab="network">Réseau</button>
   <button class="tab" data-tab="crypto">Crypto</button>
   <button class="tab" data-tab="web">Web</button>
   <button class="tab" data-tab="pwn">Pwn / Prog</button>
@@ -668,6 +669,43 @@
     </div>
 
     <pre id="forensics-output" class="output"></pre>
+  </div>
+</section>
+
+<section id="view-network" class="view">
+  <div class="card">
+    <h2>Réseau</h2>
+    <p class="muted">Analyse de capture (.pcap / .pcapng) en Python pur — aucun tshark requis.</p>
+
+    <div class="step-block">
+      <h3 class="sec-head">Choisis la capture</h3>
+      <select id="network-file" style="width:100%"></select>
+    </div>
+
+    <div class="step-block">
+      <h3 class="sec-head">Analyser</h3>
+      <div class="tile-grid">
+        <button data-network="summary" class="tile primary">
+          <span class="tile-title">Résumé + flag</span>
+          <span class="tile-sub">protocoles, ports, conversations, et cherche le flag dans tous les paquets : à lancer en premier</span>
+        </button>
+        <button data-network="creds" class="tile">
+          <span class="tile-title">Identifiants en clair</span>
+          <span class="tile-sub">FTP USER/PASS, HTTP Basic (décodé), champs de login POST</span>
+        </button>
+        <button data-network="streams" class="tile">
+          <span class="tile-title">Flux TCP</span>
+          <span class="tile-sub">liste les flux ; clique un flux pour le réassembler et le lire</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="network-streams" class="step-block" hidden>
+      <h3 class="sec-head">Flux TCP (clique pour suivre)</h3>
+      <div id="network-stream-list" class="tile-grid"></div>
+    </div>
+
+    <pre id="network-output" class="output"></pre>
   </div>
 </section>
 

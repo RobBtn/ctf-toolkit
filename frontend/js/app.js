@@ -174,6 +174,7 @@ function renderChallenge(detail) {
     fillFileSelect("#poly-carrier", []);
     fillFileSelect("#poly-payload", []);
     fillFileSelect("#forensics-file", []);
+    fillFileSelect("#network-file", []);
     fillFileSelect("#rev-file", []);
     fillFileSelect("#osint-file", []);
     $("#diff-a").innerHTML = ""; $("#diff-b").innerHTML = "";
@@ -192,6 +193,7 @@ function renderChallenge(detail) {
   fillFileSelect("#poly-carrier", detail.files);
   fillFileSelect("#poly-payload", detail.files);
   fillFileSelect("#forensics-file", detail.files);
+  fillFileSelect("#network-file", detail.files);
   fillFileSelect("#rev-file", detail.files);
   fillFileSelect("#osint-file", detail.files);
   fillDiffSelects();
@@ -289,7 +291,8 @@ function baseName(filename) {
 
 const OB_CATEGORIES = [
   { key: "stego", label: "Stegano", sub: "image, audio ou fichier qui cache quelque chose" },
-  { key: "forensics", label: "Forensics", sub: "capture réseau, image disque, dump mémoire" },
+  { key: "forensics", label: "Forensics", sub: "image disque, dump mémoire, carving" },
+  { key: "reseau", label: "Réseau", sub: "capture pcap : flux TCP, identifiants, protocoles" },
   { key: "crypto", label: "Crypto", sub: "texte chiffré, hash, RSA, XOR" },
   { key: "web", label: "Web", sub: "site à attaquer : formulaires, paramètres, cookies" },
   { key: "pwn", label: "Pwn / Prog", sub: "service distant ou binaire à exploiter" },
@@ -297,7 +300,7 @@ const OB_CATEGORIES = [
   { key: "osint", label: "OSINT", sub: "retrouver une info à partir d'indices publics" },
   { key: "misc", label: "Autre", sub: "rien de tout ça, ou pas encore clair" },
 ];
-const TAB_BY_CATEGORY = { stego: "stego", stegano: "stego", forensics: "forensics", crypto: "crypto", web: "web", pwn: "pwn", prog: "pwn", rev: "rev", reverse: "rev", osint: "osint" };
+const TAB_BY_CATEGORY = { stego: "stego", stegano: "stego", forensics: "forensics", reseau: "network", network: "network", "réseau": "network", crypto: "crypto", web: "web", pwn: "pwn", prog: "pwn", rev: "rev", reverse: "rev", osint: "osint" };
 
 function switchTab(tabName) {
   const btn = $(`.tab[data-tab="${tabName}"]`);
@@ -1546,6 +1549,52 @@ $$("[data-forensics]").forEach(btn => btn.addEventListener("click", async () => 
     await refreshChallenge();
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 }));
+
+// ── RÉSEAU (pcap) ──────────────────────────────────────────────────────
+function networkBase() { return `/api/network/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`; }
+
+async function followNetworkStream(relpath, index) {
+  const out = $("#network-output");
+  out.textContent = "…";
+  try {
+    out.textContent = formatResult(await API.post(`${networkBase()}/stream`, null, { relpath, index }));
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+}
+
+$$("[data-network]").forEach(btn => btn.addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const relpath = $("#network-file").value;
+  if (!relpath) { alert("Choisis une capture."); return; }
+  const out = $("#network-output");
+  const streamsBox = $("#network-streams");
+  const base = networkBase();
+  try {
+    if (btn.dataset.network === "streams") {
+      out.textContent = "…";
+      const r = await API.post(`${base}/streams`, null, { relpath });
+      const flux = (r && r.flux) || [];
+      if (!flux.length) { out.textContent = "Aucun flux TCP dans cette capture."; streamsBox.hidden = true; return; }
+      $("#network-stream-list").innerHTML = flux.map(f => `
+        <button type="button" class="tile" data-stream-index="${f.index}">
+          <span class="tile-title">${escapeHtml(f.a)} ↔ ${escapeHtml(f.b)}</span>
+          <span class="tile-sub">${f.paquets} paquet(s) · ${f.octets} octets de données</span>
+        </button>`).join("");
+      streamsBox.hidden = false;
+      out.textContent = `${flux.length} flux TCP. Clique un flux pour le réassembler.`;
+      return;
+    }
+    out.textContent = "…";
+    const action = btn.dataset.network; // summary | creds
+    out.textContent = formatResult(await API.post(`${base}/${action}`, null, { relpath }));
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+}));
+
+// clic sur un flux listé -> réassemblage (index réel porté par le bouton)
+$("#network-stream-list").addEventListener("click", (ev) => {
+  const btn = ev.target.closest("button[data-stream-index]");
+  if (!btn) return;
+  followNetworkStream($("#network-file").value, +btn.dataset.streamIndex);
+});
 
 // ── CRYPTO ───────────────────────────────────────────────────────────
 function cryptoText() { return $("#crypto-input").value; }
