@@ -2356,6 +2356,17 @@ const ATTACK_FAMILIES = {
       { key: "cookie", label: "Cookie (optionnel)" },
     ],
   },
+  readfile: {
+    label: "Lire un fichier distant (voir un fichier interdit : /etc/passwd, source, flag)",
+    endpoint: "/api/web/read-remote-file",
+    fields: [
+      { key: "url_template", label: "URL avec {PAYLOAD}", default: () => webSelected?.url_template || $("#web-url").value.trim(), help: "{PAYLOAD} à l'emplacement du nom de fichier, ex: ?page={PAYLOAD}" },
+      { key: "target_file", label: "Fichier à lire", default: "/etc/passwd", help: "ex: /etc/passwd, /flag.txt, config.php, index.php" },
+      { key: "method", label: "Méthode", type: "select", options: ["GET", "POST"], default: () => webSelected?.method || "GET" },
+      { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
   open_redirect: {
     label: "Redirection ouverte (next=, url=, redirect= vers un site externe)",
     endpoint: "/api/web/open-redirect",
