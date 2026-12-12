@@ -1305,3 +1305,6 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .theme-modal-box {
   background: linear-gradient(180deg, color-mix(in srgb, #fff 3.5%, var(--bg-card)), var(--bg-card));
 }
+
+/* Correctif : la modale cachée ne doit plus recouvrir la page (hidden > display:grid). */
+.theme-modal[hidden] { display: none !important; }
