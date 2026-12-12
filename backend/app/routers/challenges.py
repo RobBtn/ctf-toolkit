@@ -147,9 +147,11 @@ async def create_challenge(ctf: str, cat: str, chall: str, files: list[UploadFil
     for uf in files or []:
         if not uf.filename:
             continue
-        dest = _unique_dest(files_dir, uf.filename)
-        with dest.open("wb") as out:
+        tmp = files_dir / f".upload-{Path(uf.filename).name}.part"
+        with tmp.open("wb") as out:
             shutil.copyfileobj(uf.file, out)
+        dest = _unique_dest(files_dir, uf.filename, tmp)
+        tmp.replace(dest)
         saved.append(dest)
     info = core.create_challenge(ctf, cat, chall, saved)
     core.set_current_workspace(ctf, cat, chall)

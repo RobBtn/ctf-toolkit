@@ -128,9 +128,37 @@
       <span class="ac-name" id="ac-name">aucun</span>
     </div>
     <span class="ac-path" id="ac-path"></span>
-    <button type="button" id="btn-change-chall" class="ac-change">Changer</button>
+    <button type="button" id="btn-reload-chall" class="ac-icon" title="Recharger le challenge depuis le disque (fichiers ajoutés depuis le terminal, scans...)">↻</button>
+    <button type="button" id="btn-import-file" class="ac-import" title="Ajouter un fichier au challenge actif -- ou glisse-le n'importe où sur la page">+ Fichier</button>
+    <button type="button" id="btn-change-chall" class="ac-change" title="Changer de challenge (Ctrl+K)">Changer ▾</button>
   </div>
 </header>
+
+<!-- Sélecteur rapide : changer de challenge sans repasser par les écrans
+     plein écran (CTF -> catégorie -> challenge). -->
+<div id="quick-switch" class="qs-pop" hidden>
+  <input type="text" id="qs-search" placeholder="Chercher un challenge, un CTF, une catégorie…" autocomplete="off">
+  <ul id="qs-list" class="qs-list"></ul>
+  <div class="qs-actions">
+    <button type="button" id="qs-new" class="primary">+ Nouveau challenge</button>
+    <button type="button" id="qs-start" class="btn-link">Écran de démarrage</button>
+    <span class="muted qs-kbd">Ctrl+K · ↑↓ · Entrée</span>
+  </div>
+</div>
+
+<!-- Ajouter un fichier (image, capture, binaire...) au challenge actif. -->
+<div id="import-pop" class="qs-pop" hidden>
+  <div class="qs-title">Ajouter au challenge <b id="ip-chall"></b></div>
+  <div class="qs-actions" style="margin-top:0">
+    <button type="button" id="ip-pick" class="primary">Choisir sur l'ordinateur…</button>
+    <span class="muted">ou glisse le fichier n'importe où sur la page</span>
+  </div>
+  <input type="file" id="ip-file-input" multiple hidden>
+  <div class="qs-sub"><span id="ip-downloads-label">Téléchargements récents</span> <button type="button" id="ip-refresh" class="btn-link">Actualiser</button></div>
+  <ul id="ip-downloads" class="qs-list"></ul>
+</div>
+
+<div id="drop-overlay" hidden><div class="drop-box">Dépose pour ajouter à <b id="drop-chall"></b></div></div>
 
 <nav class="tabs">
   <button class="tab active" data-tab="dashboard">Dashboard</button>
@@ -1316,5 +1344,6 @@ POST|http://cible/generate.php|text=hello"></textarea>
 
 <script src="js/api.js"></script>
 <script src="js/app.js"></script>
+<script src="js/quickbar.js"></script>
 </body>
 </html>

@@ -140,7 +140,7 @@ function renderActiveBadge() {
   const home = TAB_BY_CATEGORY[(state.cat || "").toLowerCase()];
   $$(".tab").forEach(t => t.classList.toggle("is-home", !!home && t.dataset.tab === home));
 }
-$("#btn-change-chall").addEventListener("click", startOnboarding);
+// « Changer » ouvre le sélecteur rapide : voir js/quickbar.js
 
 async function refreshChallenge() {
   const detail = await API.get(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`);

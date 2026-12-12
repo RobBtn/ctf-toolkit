@@ -841,3 +841,40 @@ button.tile.primary:hover { box-shadow: 7px 7px 0 0 var(--accent-2), 0 0 32px -4
 .pwn-func-help b { color: var(--accent-2); font-size: 12px; }
 .toast-btn { margin-top: 8px; pointer-events: auto; }
 #toast-container .toast { pointer-events: auto; }
+
+/* ── Bandeau : recharger / importer / sélecteur rapide (js/quickbar.js) ── */
+.active-chall .ac-icon { padding: 6px 10px; font-size: 15px; line-height: 1; }
+.active-chall .ac-import { padding: 6px 12px; }
+.active-chall.is-empty .ac-icon, .active-chall.is-empty .ac-import { display: none; }
+.qs-pop {
+  position: fixed; top: 64px; right: 18px; z-index: 900; width: min(560px, calc(100vw - 36px));
+  max-height: min(70vh, 620px); display: flex; flex-direction: column; gap: 10px;
+  background: var(--bg-card); border: 2px solid var(--border-strong); border-radius: var(--radius);
+  box-shadow: var(--shadow-hard); padding: 14px;
+}
+.qs-pop[hidden] { display: none; }
+.qs-pop #qs-search { width: 100%; }
+.qs-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.qs-list li {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer;
+}
+.qs-list li:hover, .qs-list li.is-sel { background: var(--bg-input-hover); }
+.qs-list li.is-current { box-shadow: inset 3px 0 0 var(--accent); }
+.qs-list .qs-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qs-list .qs-solved { color: var(--ok); }
+.qs-list .qs-meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.qs-list .qs-empty { cursor: default; color: var(--muted); }
+.qs-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.qs-kbd { margin-left: auto; font-size: 11.5px; }
+.qs-title { font-size: 14px; }
+.qs-sub { font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; align-items: baseline; }
+#drop-overlay {
+  position: fixed; inset: 0; z-index: 950; background: rgba(10, 10, 14, 0.78);
+  display: flex; align-items: center; justify-content: center; pointer-events: none;
+}
+#drop-overlay[hidden] { display: none; }
+#drop-overlay .drop-box {
+  border: 3px dashed var(--accent); border-radius: var(--radius); padding: 48px 64px;
+  font-size: 20px; background: var(--bg-card);
+}
