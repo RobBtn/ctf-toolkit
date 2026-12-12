@@ -529,6 +529,30 @@
     <pre id="carve-output" class="output"></pre>
   </div>
 
+  <div class="card">
+    <h2>AngeCryption (AES polyglotte)</h2>
+    <p class="muted">Un fichier chiffré en AES qui est <b>aussi</b> un vrai PNG/PDF/ZIP... Agit sur le fichier choisi en haut. <b>Déchiffrer</b> pour résoudre (donne la clé, et l'IV si tu l'as). <b>Fabriquer</b> force le chiffré à commencer par un format cible.</p>
+    <div class="button-row">
+      <input type="text" id="ange-key" placeholder="clé AES (16/24/32 oct. ou hex)">
+      <input type="text" id="ange-iv" placeholder="IV (16 oct. ou 32 hex, vide = zéros)">
+      <select id="ange-mode"><option value="cbc">CBC</option><option value="ecb">ECB</option></select>
+    </div>
+    <div class="tile-grid cols-2">
+      <button id="btn-ange-decrypt" class="tile primary">
+        <span class="tile-title">Déchiffrer (résoudre)</span>
+        <span class="tile-sub">AES sur le fichier choisi, détecte le vrai format qui sort + le flag, et sauve le résultat dans loot/</span>
+      </button>
+      <button id="btn-ange-craft" class="tile">
+        <span class="tile-title">Fabriquer</span>
+        <span class="tile-sub">calcule l'IV pour que le chiffré commence par le format cible ci-dessous</span>
+      </button>
+    </div>
+    <div class="button-row">
+      <label class="muted">Format cible&nbsp;<select id="ange-target"><option>png</option><option>pdf</option><option>zip</option><option>jpg</option><option>gif</option><option>bmp</option><option>elf</option><option>wav</option><option>ogg</option></select></label>
+    </div>
+    <pre id="ange-output" class="output"></pre>
+  </div>
+
   <div class="card" data-group="image" style="display:none">
     <h2>Comparer deux fichiers (diff pixel à pixel)</h2>
     <p class="muted">Pour deux images de même taille presque identiques où un message est caché dans une poignée de pixels (ex: canari sur un seul canal de couleur). La différence est amplifiée au maximum et recadrée automatiquement sur la zone qui change.</p>

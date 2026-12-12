@@ -3375,3 +3375,26 @@ if ($("#btn-cc-load")) {
   const s = $("#payload-search");
   if (s) { let tmr; s.addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => load(s.value), 180); }); }
 })();
+
+// ── AngeCryption (steg) : déchiffrer un AES polyglotte ou en fabriquer un ──
+async function angeCall(kind) {
+  if (!requireChallenge()) return;
+  const relpath = selectedStegoFile();
+  if (!relpath) { alert("Choisis un fichier en haut."); return; }
+  const base = `/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`;
+  const out = $("#ange-output");
+  out.textContent = "en cours…";
+  try {
+    if (kind === "decrypt") {
+      out.textContent = formatResult(await API.post(`${base}/angecryption-decrypt`,
+        { relpath, key: $("#ange-key").value, iv: $("#ange-iv").value || null, mode: $("#ange-mode").value }));
+    } else {
+      out.textContent = formatResult(await API.post(`${base}/angecryption-craft`,
+        { relpath, key: $("#ange-key").value, target: $("#ange-target").value }));
+    }
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+}
+if ($("#btn-ange-decrypt")) {
+  $("#btn-ange-decrypt").addEventListener("click", () => angeCall("decrypt"));
+  $("#btn-ange-craft").addEventListener("click", () => angeCall("craft"));
+}

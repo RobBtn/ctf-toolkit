@@ -759,3 +759,68 @@ def extract_bits(ctf: str, cat: str, chall: str, relpath: str, body: BitsBody):
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
     return {**info, "saved": f"loot/{name}", "bits": bits}
+
+
+# ── AngeCryption : fichier chiffré AES qui est aussi un autre format ───────
+class AngeDecryptBody(BaseModel):
+    relpath: str
+    key: str
+    iv: str | None = None
+    mode: str = "cbc"
+    save_as: str | None = None
+
+
+@router.post("/{ctf}/{cat}/{chall}/angecryption-decrypt")
+def angecryption_decrypt(ctf: str, cat: str, chall: str, body: AngeDecryptBody):
+    """Déchiffre un fichier en AES-CBC/ECB et dit quel vrai format en sort
+    (PNG, PDF, ZIP...). Pour résoudre un challenge AngeCryption."""
+    try:
+        from .. import angecryption as ange
+    except ImportError:
+        raise HTTPException(409, "pycryptodome non installé (scripts/setup.sh ou pip install pycryptodome).")
+    src = _resolve(ctf, cat, chall, body.relpath)
+    try:
+        key = ange.parse_key(body.key)
+        iv = ange.parse_iv(body.iv)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    res = ange.solve(src.read_bytes(), key, iv, body.mode)
+    plain = res.pop("plaintext", None)
+    if plain is not None and (res.get("type_detecte", "").startswith(("png", "jpg", "gif", "pdf", "zip", "bmp", "elf", "wav", "ogg", "class")) or res.get("flags") or body.save_as):
+        loot = core.challenge_dir(ctf, cat, chall) / "loot"
+        loot.mkdir(parents=True, exist_ok=True)
+        out = loot / (body.save_as or f"{src.stem}_dechiffre")
+        out.write_bytes(plain)
+        res["fichier_sauve"] = f"loot/{out.name}"
+    return res
+
+
+class AngeCraftBody(BaseModel):
+    relpath: str
+    key: str
+    target: str  # png/pdf/zip/jpg/gif/bmp/elf/... ou en-tête hex brut
+    save_as: str | None = None
+
+
+@router.post("/{ctf}/{cat}/{chall}/angecryption-craft")
+def angecryption_craft(ctf: str, cat: str, chall: str, body: AngeCraftBody):
+    """Calcule l'IV pour que le chiffré AES-CBC du fichier commence par
+    l'en-tête du format cible, et sauve le fichier chiffré."""
+    try:
+        from .. import angecryption as ange
+    except ImportError:
+        raise HTTPException(409, "pycryptodome non installé (scripts/setup.sh ou pip install pycryptodome).")
+    src = _resolve(ctf, cat, chall, body.relpath)
+    try:
+        key = ange.parse_key(body.key)
+        res = ange.craft(src.read_bytes(), key, body.target)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    cipher = res.pop("ciphertext")
+    loot = core.challenge_dir(ctf, cat, chall) / "loot"
+    loot.mkdir(parents=True, exist_ok=True)
+    ext = body.target if body.target in ange.MAGICS else "bin"
+    out = loot / (body.save_as or f"{src.stem}_ange.{ext}")
+    out.write_bytes(cipher)
+    res["fichier_sauve"] = f"loot/{out.name}"
+    return res
