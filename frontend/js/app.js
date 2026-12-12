@@ -3474,8 +3474,14 @@ function compileBlock(node) {
   return { ok: false };
 }
 // Un chemin = [racine, segments...] ; racine "M" = la réponse, "L3" = le 4e bloc
-// posé à côté (établi). Segments : "a"/"b" pour un opérateur, index pour une fonction.
-function blkRoot(r, key) { return key === "M" ? r.blockTree : (r.blockLoose || [])[+String(key).slice(1)]; }
+// posé librement sur le plan. Segments : "a"/"b" pour un opérateur, index pour une fonction.
+// r.blockLoose = [{ n: nœud, x, y }] (positions en px dans le plan de travail).
+function blkLooseNorm(r) {
+  // ancien format (nœuds nus, sans position) : on les aligne en haut du plan
+  r.blockLoose = (r.blockLoose || []).filter(Boolean).map((e, i) => e.n !== undefined ? e : { n: e, x: 16 + (i % 4) * 150, y: 80 + Math.floor(i / 4) * 54 }).filter(e => e.n);
+  if (!r.answerPos) r.answerPos = { x: 16, y: 16 };
+}
+function blkRoot(r, key) { if (key === "M") return r.blockTree; const e = (r.blockLoose || [])[+String(key).slice(1)]; return e ? e.n : null; }
 function blkNodeAt(r, path) {
   let n = blkRoot(r, path[0]);
   for (const seg of path.slice(1)) { if (!n) return null; n = n.t === "op" ? (seg === "a" ? n.a : n.b) : n.t === "fn" ? n.args[+seg] : null; }
@@ -3484,7 +3490,7 @@ function blkNodeAt(r, path) {
 function blkSetAt(r, path, val) {
   if (path.length === 1) {
     if (path[0] === "M") r.blockTree = val;
-    else { r.blockLoose = r.blockLoose || []; r.blockLoose[+String(path[0]).slice(1)] = val; }
+    else { const e = (r.blockLoose || [])[+String(path[0]).slice(1)]; if (e) e.n = val; }
     return;
   }
   const parent = blkNodeAt(r, path.slice(0, -1)), seg = path[path.length - 1];
@@ -3512,8 +3518,10 @@ function renderBlockNode(node, path, slotLabel = "") {
   const p = JSON.stringify(path).replace(/"/g, "&quot;");
   if (!node) {
     const opt = slotLabel.endsWith("?");
-    const txt = slotLabel ? escapeHtml(slotLabel.replace(/\?$/, "")) : "+";
-    return `<button type="button" class="blk-slot${slotLabel ? " named" : ""}${opt ? " opt" : ""}" data-path="${p}" title="${opt ? "facultatif : " : ""}glisse un bloc ici, ou clique">${txt}</button>`;
+    // Trou façon Scratch : on y tape directement un nombre, un texte ou un nom
+    // de variable, on y glisse un bloc, ou « + » ouvre la palette.
+    const ph = slotLabel ? slotLabel.replace(/\?$/, "") : "";
+    return `<span class="blk-slot${opt ? " opt" : ""}" data-path="${p}" title="${opt ? "facultatif : " : ""}tape une valeur, glisse un bloc ici, ou clique +"><input class="blk-slot-in" data-path="${p}" placeholder="${escapeHtml(ph)}" size="${Math.max(2, ph.length)}" spellcheck="false" autocomplete="off" aria-label="${escapeHtml(ph || "valeur")}"><button type="button" class="blk-slot-pick" data-path="${p}" title="choisir un bloc" aria-label="choisir un bloc">+</button></span>`;
   }
   const del = `<button type="button" class="blk-del" data-path="${p}" title="enlever ce bloc" aria-label="enlever">×</button>`;
   const drag = `draggable="true" data-bpath="${p}"`;
@@ -3585,33 +3593,54 @@ function blkWirePalette(pal, r) {
 }
 
 // Remplit l'éditeur de blocs d'une règle et branche ses interactions.
+// Plan de travail libre façon Scratch : la réponse et les autres blocs sont
+// posés où on les lâche (x/y), on les assemble ensuite en les glissant dans les trous.
+let blkDragOff = { dx: 12, dy: 12 };   // où on a attrapé le bloc (pour le reposer au même endroit)
 function renderBlockEditor(card, r) {
   const host = card.querySelector(".pr-blocks-editor");
   if (!host) return;
-  r.blockLoose = (r.blockLoose || []).filter(Boolean);
+  blkLooseNorm(r);
   const comp = compileBlock(r.blockTree);
   if (comp.ok) r.formula = comp.s;
   const search = host.querySelector(".blk-search")?.value || "";
+  const at = (o) => `left:${Math.round(o.x)}px;top:${Math.round(o.y)}px`;
   host.innerHTML = `
     <div class="blk-palette">${blkPaletteHTML(r)}</div>
-    <div class="blk-canvas" data-drop="bench">
-      <div class="blk-answer"><span class="blk-answer-t">réponse =</span>${renderBlockNode(r.blockTree, ["M"])}</div>
-      <div class="blk-bench" data-drop="bench">
-        ${r.blockLoose.length ? r.blockLoose.map((n, i) => `<div class="blk-loose">${renderBlockNode(n, ["L" + i])}</div>`).join("")
-          : `<span class="blk-bench-hint">Établi : dépose ici des blocs pour les préparer côte à côte, puis glisse-les dans la réponse.</span>`}
-      </div>
+    <div class="blk-canvas">
+      <div class="blk-root blk-answer" draggable="true" style="${at(r.answerPos)}" title="attrape « réponse = » pour déplacer"><span class="blk-answer-t">réponse =</span>${renderBlockNode(r.blockTree, ["M"])}</div>
+      ${r.blockLoose.map((e, i) => `<div class="blk-root blk-loose" style="${at(e)}">${renderBlockNode(e.n, ["L" + i])}</div>`).join("")}
+      ${r.blockLoose.length ? "" : `<span class="blk-bench-hint">Plan libre : lâche les blocs où tu veux, côte à côte, puis glisse-les dans les trous. Dans un trou, tu peux aussi taper un nombre ou un texte.</span>`}
     </div>
     <div class="blk-foot">
       <span class="blk-eq">réponse envoyée =</span>
       <code class="blk-formula${comp.ok ? "" : " bad"}">${comp.ok ? escapeHtml(comp.s) : "bloc incomplet…"}</code>
-      ${r.blockLoose.length ? `<button type="button" class="btn-link blk-clear-bench" title="supprime les blocs de l'établi (pas la réponse)">vider l'établi</button>` : ""}
+      ${r.blockLoose.length ? `<button type="button" class="btn-link blk-clear-bench" title="supprime les blocs posés à côté (pas la réponse)">ranger les blocs en trop</button>` : ""}
     </div>`;
   const pal = host.querySelector(".blk-palette");
   const applyFilter = blkWirePalette(pal, r);
   if (search) { pal.querySelector(".blk-search").value = search; applyFilter(); }
   const refresh = () => { renderBlockEditor(card, r); pwnSave(); schedulePwnPreview(); };
   const pathOf = (el) => JSON.parse(el.dataset.path);
-  host.querySelectorAll(".blk-slot").forEach(b => b.addEventListener("click", (e) => openBlockPalette(e.currentTarget, r, pathOf(e.currentTarget), refresh)));
+  const canvas = host.querySelector(".blk-canvas");
+  // hauteur du plan : suit les blocs posés le plus bas
+  let bottom = 0;
+  canvas.querySelectorAll(".blk-root").forEach(el => { bottom = Math.max(bottom, el.offsetTop + el.offsetHeight); });
+  canvas.style.height = Math.max(200, bottom + 70) + "px";
+
+  host.querySelectorAll(".blk-slot-pick").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); openBlockPalette(e.currentTarget, r, pathOf(e.currentTarget), refresh); }));
+  host.querySelectorAll(".blk-slot").forEach(s => s.addEventListener("click", (e) => { if (e.target === s) s.querySelector(".blk-slot-in")?.focus(); }));
+  // taper dans un trou : nombre -> bloc nombre, nom de variable -> variable, sinon texte
+  host.querySelectorAll(".blk-slot-in").forEach(inp => {
+    const commit = () => {
+      const v = inp.value.trim(); if (!v) return;
+      const names = r.vars.map(x => x.name).filter(Boolean);
+      const node = names.includes(v) ? { t: "var", name: v }
+        : (!isNaN(Number(v)) ? { t: "num", val: v } : { t: "str", val: inp.value });
+      blkSetAt(r, pathOf(inp), node); refresh();
+    };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } else if (e.key === "Escape") { inp.value = ""; inp.blur(); } });
+    inp.addEventListener("change", commit);
+  });
   host.querySelectorAll(".blk-del").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); blkSetAt(r, pathOf(e.currentTarget), null); refresh(); }));
   host.querySelectorAll(".blk-op-sel").forEach(s => s.addEventListener("change", (e) => { const n = blkNodeAt(r, pathOf(e.currentTarget)); if (n) n.op = e.currentTarget.value; refresh(); }));
   host.querySelectorAll(".blk-argp, .blk-argm").forEach(b => b.addEventListener("click", (e) => {
@@ -3628,14 +3657,20 @@ function renderBlockEditor(card, r) {
     pwnSave(); schedulePwnPreview();
   }));
   // ── glisser-déposer façon Scratch ──
+  const grab = (e, el) => { const rc = el.getBoundingClientRect(); blkDragOff = { dx: e.clientX - rc.left, dy: e.clientY - rc.top }; };
   host.querySelectorAll(".blk-pal-chip").forEach(c => c.addEventListener("dragstart", (e) => {
-    e.dataTransfer.setData("text/plain", "new:" + c.dataset.kind); e.dataTransfer.effectAllowed = "copyMove";
+    grab(e, c); e.dataTransfer.setData("text/plain", "new:" + c.dataset.kind); e.dataTransfer.effectAllowed = "copyMove";
   }));
   host.querySelectorAll(".blk[data-bpath]").forEach(b => b.addEventListener("dragstart", (e) => {
-    if (e.target.closest("input, select, .blk-del")) { e.preventDefault(); return; }
-    e.stopPropagation();
+    if (e.target.closest("input, select, .blk-del, .blk-slot")) { e.preventDefault(); return; }
+    e.stopPropagation(); grab(e, b);
     e.dataTransfer.setData("text/plain", "move:" + b.dataset.bpath); e.dataTransfer.effectAllowed = "copyMove";
   }));
+  const ans = host.querySelector(".blk-answer");
+  ans.addEventListener("dragstart", (e) => {
+    if (e.target !== ans && e.target.closest?.(".blk, .blk-slot, input, select, button")) return;  // un bloc intérieur gère son propre glisser
+    grab(e, ans); e.dataTransfer.setData("text/plain", "answer"); e.dataTransfer.effectAllowed = "move";
+  });
   // Lit ce qui est glissé : un nouveau bloc, ou un bloc retiré de sa place.
   const take = (data, target) => {
     if (data.startsWith("new:")) return blkMake(data.slice(4));
@@ -3648,7 +3683,7 @@ function renderBlockEditor(card, r) {
   };
   host.querySelectorAll(".blk-slot").forEach(t => {
     t.addEventListener("dragover", (e) => { e.preventDefault(); e.stopPropagation(); t.classList.add("drop-over"); });
-    t.addEventListener("dragleave", () => t.classList.remove("drop-over"));
+    t.addEventListener("dragleave", (e) => { if (!t.contains(e.relatedTarget)) t.classList.remove("drop-over"); });
     t.addEventListener("drop", (e) => {
       e.preventDefault(); e.stopPropagation(); t.classList.remove("drop-over");
       const target = pathOf(t);
@@ -3656,18 +3691,24 @@ function renderBlockEditor(card, r) {
       blkSetAt(r, target, node); refresh();
     });
   });
-  // Tout le reste du plan de travail = l'établi : le bloc s'y pose à côté des autres.
-  const canvas = host.querySelector(".blk-canvas");
+  // Ailleurs sur le plan : le bloc reste exactement là où on le lâche.
   canvas.addEventListener("dragover", (e) => { e.preventDefault(); canvas.classList.add("drop-over"); });
   canvas.addEventListener("dragleave", (e) => { if (!canvas.contains(e.relatedTarget)) canvas.classList.remove("drop-over"); });
   canvas.addEventListener("drop", (e) => {
     e.preventDefault(); canvas.classList.remove("drop-over");
     const data = e.dataTransfer.getData("text/plain") || "";
-    if (/^move:\[\s*"L\d+"\s*\]$/.test(data)) return;              // déjà posé seul sur l'établi
+    const rc = canvas.getBoundingClientRect();
+    const pos = {
+      x: Math.max(0, Math.min(canvas.clientWidth - 48, e.clientX - rc.left + canvas.scrollLeft - blkDragOff.dx)),
+      y: Math.max(0, e.clientY - rc.top + canvas.scrollTop - blkDragOff.dy),
+    };
+    if (data === "answer") { r.answerPos = pos; refresh(); return; }
+    const m = data.match(/^move:\[\s*"L(\d+)"\s*\]$/);
+    if (m) { const ent = r.blockLoose[+m[1]]; if (ent) { ent.x = pos.x; ent.y = pos.y; } refresh(); return; }
     // réponse vide : un dépôt sur sa ligne la remplit directement
     const onAnswer = !!e.target.closest(".blk-answer") && !r.blockTree;
     const node = take(data, null); if (!node) return;
-    if (onAnswer) r.blockTree = node; else { r.blockLoose = (r.blockLoose || []).filter(Boolean); r.blockLoose.push(node); }
+    if (onAnswer) r.blockTree = node; else r.blockLoose.push({ n: node, x: pos.x, y: pos.y });
     refresh();
   });
 }
@@ -3675,7 +3716,7 @@ function renderBlockEditor(card, r) {
 // Palette flottante (clic sur un trou) : mêmes blocs, avec recherche.
 let blkPopEl = null;
 function closeBlockPalette() { if (blkPopEl) { blkPopEl.remove(); blkPopEl = null; document.removeEventListener("pointerdown", blkPopOutside, true); } }
-function blkPopOutside(e) { if (blkPopEl && !blkPopEl.contains(e.target) && !e.target.classList.contains("blk-slot")) closeBlockPalette(); }
+function blkPopOutside(e) { if (blkPopEl && !blkPopEl.contains(e.target) && !e.target.closest(".blk-slot-pick")) closeBlockPalette(); }
 function openBlockPalette(anchor, r, path, done) {
   closeBlockPalette();
   const pop = document.createElement("div");

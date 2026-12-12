@@ -1349,19 +1349,42 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .blk-pop.blk-palette { margin: 0; width: min(520px, 94vw); }
 .blk-pop .blk-pal-chip { cursor: pointer; }
 
-/* Plan de travail : ligne « réponse = » + établi où les blocs attendent côte à côte. */
-.blk-canvas { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
-.blk-answer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.blk-answer-t { font-size: 12px; font-weight: 600; color: var(--text-2); }
-.blk-bench {
-  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; min-height: 46px;
-  padding: 10px; border-top: 1px dashed var(--border); margin: 0 -4px -4px;
+/* Plan de travail libre façon Scratch : chaque bloc est posé en x/y. */
+.blk-canvas {
+  display: block; position: relative; min-height: 200px; padding: 0; overflow: auto;
+  background-image: radial-gradient(color-mix(in srgb, var(--text) 9%, transparent) 1px, transparent 1.2px);
+  background-size: 18px 18px;
 }
-.blk-loose { display: inline-flex; }
-.blk-loose > .blk { box-shadow: 0 2px 0 color-mix(in srgb, #000 28%, transparent), 0 0 0 1px color-mix(in srgb, #fff 6%, transparent); }
-.blk-bench-hint { font-size: 12px; color: var(--muted); font-style: italic; align-self: center; }
-.blk-slot.named { width: auto; min-width: 30px; padding: 0 8px; font-size: 11.5px; font-weight: 600; font-family: var(--font-ui); }
-.blk-slot.opt { opacity: .6; border-style: dotted; }
+.blk-root { position: absolute; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.blk-answer {
+  z-index: 1; padding: 7px 10px 7px 12px; border-radius: 11px; cursor: grab;
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-card)); border: 1.5px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.blk-answer:active { cursor: grabbing; }
+.blk-answer-t { font-size: 12px; font-weight: 600; color: var(--text-2); user-select: none; }
+.blk-loose { z-index: 2; }
+.blk-loose > .blk { box-shadow: 0 3px 0 color-mix(in srgb, #000 30%, transparent), 0 0 0 1px color-mix(in srgb, #fff 6%, transparent); }
+.blk-bench-hint { position: absolute; left: 16px; right: 16px; bottom: 14px; font-size: 12px; color: var(--muted); font-style: italic; pointer-events: none; }
+
+/* Trou : on tape une valeur dedans, on y lâche un bloc, ou « + » ouvre la palette. */
+.blk-slot {
+  display: inline-flex; align-items: center; gap: 1px; width: auto; height: 28px; padding: 0 2px 0 3px; cursor: text;
+  background: color-mix(in srgb, #000 18%, transparent); border: 1.5px dashed var(--border-strong); border-radius: 9px;
+}
+.blk-slot:hover { background: color-mix(in srgb, #000 24%, transparent); border-color: var(--accent); color: inherit; }
+.blk-slot.opt { opacity: .7; border-style: dotted; }
+.blk-slot-in {
+  font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; color: var(--text);
+  background: transparent; border: none; outline: none; box-shadow: none !important; padding: 0 3px; min-width: 2ch; width: auto;
+}
+.view .blk-slot-in { box-shadow: none; padding: 0 3px; }
+.blk-slot-in::placeholder { color: var(--muted); font-family: var(--font-ui); font-size: 11.5px; font-weight: 600; }
+.blk-slot:focus-within { border-style: solid; border-color: var(--accent); }
+.blk-slot-pick {
+  width: 20px; height: 20px; padding: 0; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 700; line-height: 1;
+  background: transparent; color: var(--muted);
+}
+.blk-slot-pick:hover { background: var(--accent); color: var(--on-ink); }
 .blk-fname { width: 9ch; color: var(--ink-pink); }
 .blk-arity { display: inline-flex; gap: 2px; }
 .blk-argp, .blk-argm {
