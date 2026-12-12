@@ -44,14 +44,26 @@ scripts/   setup.sh (installe les outils système), start.sh/stop.sh (lance
 ```bash
 git clone <ce repo> ~/ctf-toolkit   # ou utilise directement ce dossier
 cd ~/ctf-toolkit
-./scripts/setup.sh    # installe les paquets pacman/AUR + le venv Python
+./scripts/setup.sh          # tout ce que le dashboard vérifie
+./scripts/setup.sh --full   # + Ghidra et Caido (optionnels, gros)
 ```
 
-`setup.sh` détecte la distribution : **Arch/CachyOS** (pacman + yay/paru
-pour l'AUR) ou **Debian/Ubuntu**, y compris sous **WSL** (apt, plus pipx /
-go / binaire officiel pour ce qui n'est pas dans les dépôts : volatility3,
-nuclei, feroxbuster, SecLists). Un paquet introuvable n'empêche plus
-l'installation des autres, et la liste de ce qui a échoué s'affiche à la fin.
+`setup.sh` détecte la distribution : **Arch/CachyOS/Manjaro** (pacman +
+AUR, yay est installé s'il n'y a aucun helper) ou **Debian/Ubuntu/Kali**,
+y compris sous **WSL** (apt). La liste des outils est celle de
+`backend/app/tool_catalog.py`, **la même que le dashboard** : ce que le
+setup installe correspond exactement à ce qui est vérifié. Pour chaque
+outil absent des dépôts de ta version, le catalogue prévoit une solution
+de repli (pipx, gem, binaire officiel GitHub, .deb officiel). Un paquet
+introuvable n'empêche pas l'installation des autres, et à la fin le script
+liste ce que le dashboard affichera encore en gris, avec la commande pour
+chacun.
+
+**Sous Windows** : le toolkit tourne dans **WSL** (`wsl --install -d
+Ubuntu` dans un PowerShell administrateur, puis clone + `setup.sh` dans
+Ubuntu). L'appli s'ouvre dans le navigateur Windows sur
+http://localhost:8000, et les boutons « Terminal » ouvrent Windows Terminal
+sur la même distribution WSL.
 
 Le dashboard (« Outils détectés ») regroupe les outils par usage, donne la
 commande exacte pour chaque outil manquant, se revérifie tout seul toutes
@@ -98,6 +110,13 @@ Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
    téléchargements récents (ou dépose-en d'autres si besoin), donne un nom,
    et l'extraction + le recon de base tournent automatiquement : `file`,
    `exiftool`, `binwalk`, `strings`, QR, spectrogramme audio...
+   **Dans le bandeau, à tout moment** : « Changer ▾ » (ou **Ctrl+K**) pour
+   passer d'un challenge à l'autre en un clic (recherche, flèches,
+   Entrée) ; « + Fichier » pour ajouter une image/un fichier au challenge
+   actif (depuis l'ordinateur ou les Téléchargements, ou en le glissant
+   n'importe où sur la page -- l'analyse de base tourne et le fichier est
+   sélectionné dans l'onglet ouvert) ; « ↻ » pour relire le challenge sur
+   le disque (fichiers ajoutés depuis le terminal).
 2. **Stéganographie** : sélectionne un fichier, clique "Identifier" pour le
    diagnostic complet, puis les actions dédiées (plans de bits LSB, split de
    canaux, split stéréo audio + voie inversée, steghide/stegseek, zsteg...).
