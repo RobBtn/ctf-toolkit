@@ -2340,6 +2340,48 @@ const ATTACK_FAMILIES = {
       { key: "cookie", label: "Cookie (optionnel)" },
     ],
   },
+  lfi: {
+    label: "Inclusion de fichier / traversée (LFI, lit /etc/passwd, flag...)",
+    endpoint: "/api/web/lfi/test",
+    fields: [
+      { key: "url_template", label: "URL avec {PAYLOAD}", default: () => webSelected?.url_template || $("#web-url").value.trim(), help: "{PAYLOAD} marque où va le chemin, ex: page.php?file={PAYLOAD}" },
+      { key: "method", label: "Méthode", type: "select", options: ["GET", "POST"], default: () => webSelected?.method || "GET" },
+      { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
+  open_redirect: {
+    label: "Redirection ouverte (next=, url=, redirect= vers un site externe)",
+    endpoint: "/api/web/open-redirect",
+    fields: [
+      { key: "url_template", label: "URL avec {PAYLOAD}", default: () => webSelected?.url_template || $("#web-url").value.trim(), help: "{PAYLOAD} à la place de la valeur de redirection, ex: /go?next={PAYLOAD}" },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
+  cors: {
+    label: "CORS mal configuré (origine reflétée, vol de session)",
+    endpoint: "/api/web/cors-check",
+    fields: [
+      { key: "url", label: "URL de l'API/ressource", default: () => $("#web-url").value.trim(), help: "une URL qui renvoie des données sensibles (profil, /api/me...)" },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
+  graphql: {
+    label: "GraphQL : introspection du schéma (requêtes, mutations, flag)",
+    endpoint: "/api/web/graphql-introspect",
+    fields: [
+      { key: "url", label: "Endpoint GraphQL", default: () => $("#web-url").value.trim(), help: "souvent /graphql, /api/graphql, /query" },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
+  sensitive: {
+    label: "Fichiers sensibles exposés (.git, .env, backups, dumps SQL...)",
+    endpoint: "/api/web/sensitive-files",
+    fields: [
+      { key: "url", label: "Base du site", default: () => $("#web-url").value.trim(), help: "la racine, ex: http://cible:8080/ -- sonde ~35 chemins connus" },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
   catcher: {
     label: "XSS/SSRF -> bot admin (démarre un récepteur local)",
     endpoint: "/api/web/catcher/start",
