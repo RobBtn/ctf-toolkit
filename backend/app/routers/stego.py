@@ -824,3 +824,49 @@ def angecryption_craft(ctf: str, cat: str, chall: str, body: AngeCraftBody):
     out.write_bytes(cipher)
     res["fichier_sauve"] = f"loot/{out.name}"
     return res
+
+
+# ── Données collées après la fin + construction de polyglotte ─────────────
+@router.post("/{ctf}/{cat}/{chall}/extract-appended")
+def extract_appended_route(ctf: str, cat: str, chall: str, relpath: str, subdir: str = "files"):
+    """Extrait et enregistre dans loot/ tout ce qui est collé APRÈS la fin
+    logique du conteneur (après IEND d'un PNG, EOI d'un JPEG, trailer d'un
+    GIF, %%EOF d'un PDF) -- le cas classique du ZIP/flag planqué en fin de
+    fichier. Détecte le type et cherche un flag."""
+    try:
+        src = core.resolve_in_challenge(ctf, cat, chall, subdir, relpath)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not src.exists():
+        raise HTTPException(404, "fichier introuvable")
+    loot = core.challenge_dir(ctf, cat, chall) / "loot"
+    res = stego_tools.extract_appended(src, loot)
+    if res.get("saved"):
+        res["saved"] = f"loot/{res['saved']}"
+    return res
+
+
+class PolyglotBody(BaseModel):
+    carrier_relpath: str
+    carrier_subdir: str = "files"
+    payload_relpath: str
+    payload_subdir: str = "files"
+    save_as: str | None = None
+
+
+@router.post("/{ctf}/{cat}/{chall}/polyglot-build")
+def polyglot_build_route(ctf: str, cat: str, chall: str, body: PolyglotBody):
+    """Fabrique un polyglotte en collant une charge juste après un porteur
+    (ex: PNG + ZIP). Enregistre le résultat dans loot/."""
+    try:
+        carrier = core.resolve_in_challenge(ctf, cat, chall, body.carrier_subdir, body.carrier_relpath)
+        payload = core.resolve_in_challenge(ctf, cat, chall, body.payload_subdir, body.payload_relpath)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not carrier.exists() or not payload.exists():
+        raise HTTPException(404, "fichier introuvable")
+    name = body.save_as or f"{carrier.stem}_polyglot{carrier.suffix}"
+    dest = core.challenge_dir(ctf, cat, chall) / "loot" / Path(name).name
+    res = stego_tools.build_polyglot(carrier, payload, dest)
+    res["saved"] = f"loot/{res['saved']}"
+    return res

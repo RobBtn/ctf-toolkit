@@ -171,6 +171,8 @@ function renderChallenge(detail) {
     renderFileList("#list-loot", []);
     fillFileSelect("#stego-file", []);
     updateStegoTiles();
+    fillFileSelect("#poly-carrier", []);
+    fillFileSelect("#poly-payload", []);
     fillFileSelect("#forensics-file", []);
     fillFileSelect("#rev-file", []);
     fillFileSelect("#osint-file", []);
@@ -187,6 +189,8 @@ function renderChallenge(detail) {
   renderFileList("#list-loot", detail.loot, "loot");
   fillFileSelect("#stego-file", detail.files);
   updateStegoTiles();
+  fillFileSelect("#poly-carrier", detail.files);
+  fillFileSelect("#poly-payload", detail.files);
   fillFileSelect("#forensics-file", detail.files);
   fillFileSelect("#rev-file", detail.files);
   fillFileSelect("#osint-file", detail.files);
@@ -863,6 +867,7 @@ $$("[data-stego]").forEach(btn => btn.addEventListener("click", async () => {
         showGallery(gallery, [r.fixed_png, r.revealed_crop].filter(Boolean), "img");
         break;
       case "png-chunks": r = await API.post(`${base}/png-chunks`, null, { relpath }); break;
+      case "extract-appended": r = await API.post(`${base}/extract-appended`, null, { relpath }); break;
       case "wav-lsb-extract": r = await API.post(`${base}/wav-lsb-extract`, null, { relpath }); break;
       case "pdf-scan": r = await API.post(`${base}/pdf-scan`, null, { relpath }); break;
       case "whitespace-decode": r = await API.post(`${base}/whitespace-decode`, null, { relpath }); break;
@@ -3498,4 +3503,21 @@ async function angeCall(kind) {
 if ($("#btn-ange-decrypt")) {
   $("#btn-ange-decrypt").addEventListener("click", () => angeCall("decrypt"));
   $("#btn-ange-craft").addEventListener("click", () => angeCall("craft"));
+}
+
+// ── Fabriquer un polyglotte : porteur + charge concaténés ─────────────────
+if ($("#btn-poly-build")) {
+  $("#btn-poly-build").addEventListener("click", async () => {
+    if (!requireChallenge()) return;
+    const carrier = $("#poly-carrier").value;
+    const payload = $("#poly-payload").value;
+    if (!carrier || !payload) { alert("Choisis un porteur et une charge."); return; }
+    const base = `/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`;
+    const out = $("#poly-output");
+    out.textContent = "en cours…";
+    try {
+      out.textContent = formatResult(await API.post(`${base}/polyglot-build`,
+        { carrier_relpath: carrier, payload_relpath: payload, save_as: $("#poly-name").value || null }));
+    } catch (e) { out.textContent = "Erreur: " + e.message; }
+  });
 }

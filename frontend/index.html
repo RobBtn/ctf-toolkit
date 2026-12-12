@@ -486,6 +486,10 @@
           <span class="tile-title">LSB rapide</span>
           <span class="tile-sub">aperçu brut des bits de poids faible, sans réglage</span>
         </button>
+        <button data-stego="extract-appended" class="tile">
+          <span class="tile-title">Données après la fin</span>
+          <span class="tile-sub">extrait ce qui est collé après IEND / EOI / %%EOF (ZIP ou flag planqué en fin de fichier) vers loot/</span>
+        </button>
       </div>
         <div data-group="audio" class="tile-grid" style="display:none">
           <button data-stego="audio-channels" class="tile">
@@ -555,6 +559,23 @@
       <label class="muted">Format cible&nbsp;<select id="ange-target"><option>png</option><option>pdf</option><option>zip</option><option>jpg</option><option>gif</option><option>bmp</option><option>elf</option><option>wav</option><option>ogg</option></select></label>
     </div>
     <pre id="ange-output" class="output"></pre>
+  </div>
+
+  <div class="card">
+    <h2>Fabriquer un polyglotte</h2>
+    <p class="muted">Colle une charge juste après un porteur (ex: <b>PNG + ZIP</b>) : l'image s'ouvre normalement, et un lecteur d'archive lit la charge depuis la fin. Les deux fichiers viennent de ceux du challenge. Résultat dans loot/.</p>
+    <div class="button-row">
+      <label class="muted">Porteur&nbsp;<select id="poly-carrier"></select></label>
+      <label class="muted">Charge&nbsp;<select id="poly-payload"></select></label>
+      <input type="text" id="poly-name" placeholder="nom de sortie (ex: poly.png)">
+    </div>
+    <div class="tile-grid cols-2">
+      <button id="btn-poly-build" class="tile primary">
+        <span class="tile-title">Coller en polyglotte</span>
+        <span class="tile-sub">porteur + charge concaténés, enregistré dans loot/</span>
+      </button>
+    </div>
+    <pre id="poly-output" class="output"></pre>
   </div>
 
   <div class="card" data-group="image" style="display:none">
