@@ -974,7 +974,7 @@ body::before, body::after, html::before { display: none !important; content: non
 
 /* 3. Barre du haut : sobre, filet fin, léger flou façon barre d'outils. */
 .topbar {
-  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
   border-bottom: 1px solid var(--border);
 }
@@ -982,7 +982,12 @@ body::before, body::after, html::before { display: none !important; content: non
 .brand { font-family: var(--font-ui); font-weight: 700; letter-spacing: -0.02em; color: var(--text); text-shadow: none; }
 
 /* 4. Onglets : contrôle segmenté discret, actif en pastille d'accent. */
-.tabs { background: transparent; }
+.tabs {
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--border);
+  top: var(--topbar-h, 61px); margin-top: 0;
+}
 .tab {
   border: none; background: transparent; color: var(--muted); border-radius: 8px;
   font-weight: 500; box-shadow: none; animation: none;
