@@ -2946,7 +2946,7 @@ const PWN_FORMATS = [
   ["upper", "MAJUSCULES"], ["lower", "minuscules"], ["strip", "sans espaces"],
   ["int", "nombre"], ["urlenc", "URL encode"], ["urldec", "URL decode"],
 ];
-function newPwnRule() { return { trigger: "", vars: [], mode: "formula", formula: "", script: PWN_SCRIPT_TEMPLATE, newline: true, enabled: true }; }
+function newPwnRule() { return { trigger: "", vars: [], mode: "formula", formula: "", script: PWN_SCRIPT_TEMPLATE, newline: true, enabled: true, useBlocks: true, blockTree: null }; }
 function activeRule() {
   if (!pwn.rules.length) pwn.rules.push(newPwnRule());
   pwn.active = Math.max(0, Math.min(pwn.active, pwn.rules.length - 1));
@@ -3221,7 +3221,13 @@ function renderPwnRules() {
       </div>
       ${r.mode === "script"
         ? `<textarea class="pr-script" rows="9" spellcheck="false">${escapeHtml(r.script || PWN_SCRIPT_TEMPLATE)}</textarea>`
-        : `${r.vars.some(v => v.name) ? `<div class="pr-blocks"><span class="muted">Insérer un bloc :</span>${r.vars.filter(v => v.name).map(v => `<button type="button" class="pwn-block" data-block="${escapeHtml(v.name)}">${escapeHtml(v.name)}</button>`).join("")}</div>` : ""}<input class="pr-formula" value="${escapeHtml(r.formula)}" placeholder="ex : a*b   op(a,o,b)   calc(e)   rev(w)   hex(a)" autocomplete="off" spellcheck="false">`}
+        : `<div class="pr-build">
+             <button type="button" class="pr-build-btn${r.useBlocks !== false ? " on" : ""}" data-build="blocks">Blocs</button>
+             <button type="button" class="pr-build-btn${r.useBlocks === false ? " on" : ""}" data-build="text">Texte</button>
+           </div>
+           ${r.useBlocks !== false
+             ? `<div class="pr-blocks-editor"></div>`
+             : `${r.vars.some(v => v.name) ? `<div class="pr-blocks"><span class="muted">Insérer un bloc :</span>${r.vars.filter(v => v.name).map(v => `<button type="button" class="pwn-block" data-block="${escapeHtml(v.name)}">${escapeHtml(v.name)}</button>`).join("")}</div>` : ""}<input class="pr-formula" value="${escapeHtml(r.formula)}" placeholder="ex : a*b   op(a,o,b)   calc(e)   rev(w)   hex(a)" autocomplete="off" spellcheck="false">`}`}
       <div class="pr-chips-slot"></div>
     </div>`).join("");
   box.querySelectorAll(".pwn-rule").forEach(card => {
@@ -3236,6 +3242,7 @@ function renderPwnRules() {
     on(".pr-up", "click", () => { if (i > 0) { [pwn.rules[i - 1], pwn.rules[i]] = [pwn.rules[i], pwn.rules[i - 1]]; pwn.active = i - 1; renderPwnRules(); pwnSave(); schedulePwnPreview(); } });
     on(".pr-addvar", "click", () => { r.vars.push({ name: nextVarName(r), regex: "", all: false }); renderPwnRules(); pwnSave(); $$(`.pwn-rule[data-i="${i}"] .pv-regex`).pop()?.focus(); });
     on(".pr-mode-btn", "click", (e) => { r.mode = e.currentTarget.dataset.mode; renderPwnRules(); pwnSave(); schedulePwnPreview(); });
+    on(".pr-build-btn", "click", (e) => { r.useBlocks = e.currentTarget.dataset.build === "blocks"; renderPwnRules(); pwnSave(); schedulePwnPreview(); });
     on(".pr-newline", "change", (e) => { r.newline = e.target.checked; pwnSave(); schedulePwnPreview(); });
     on(".pr-formula", "input", (e) => { r.formula = e.target.value; pwnSave(); schedulePwnPreview(); });
     on(".pr-formula", "keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#btn-pwn-send-result").click(); } });
@@ -3262,6 +3269,7 @@ function renderPwnRules() {
       row.querySelector(".pv-format").addEventListener("change", (e) => { r.vars[j].format = e.target.value; pwnSave(); schedulePwnPreview(); });
       row.querySelector(".pv-del").addEventListener("click", () => { r.vars.splice(j, 1); renderPwnRules(); pwnSave(); schedulePwnPreview(); });
     });
+    if (r.mode !== "script" && r.useBlocks !== false) renderBlockEditor(card, r);
   });
   placePwnChips();
   updatePwnRuleValues();
@@ -3317,6 +3325,123 @@ function updatePwnRuleValues() {
       el.title = shown || "";
     });
   });
+}
+
+// ══ Blocs façon Scratch : on compose la formule en emboîtant des blocs ══
+// Opérateurs (binaires) : symbole affiché -> opérateur Python.
+const BLK_OPS = [["+", "+"], ["-", "−"], ["*", "×"], ["//", "÷ entier"], ["%", "modulo"], ["**", "puissance"]];
+// Transformations à un seul trou (nom de la fonction du moteur -> libellé).
+const BLK_UNARY = [
+  ["rev", "inverser"], ["b64", "base64"], ["unb64", "dé-base64"], ["hex", "en hexa"], ["unhex", "dé-hexa"],
+  ["int", "en nombre"], ["chr", "code → caractère"], ["ord", "caractère → code"], ["sqrt", "racine carrée"],
+  ["abs", "valeur absolue"], ["md5", "md5"], ["sum", "somme"], ["sorted", "trier"], ["nums", "les nombres"],
+  ["words2num", "mots → nombre"], ["unroman", "romain → nombre"], ["unmorse", "morse → texte"],
+];
+// Transformations à plusieurs trous : fonction -> libellés des trous + libellé du bloc.
+const BLK_MULTI = [
+  ["caesar", ["texte", "décalage"], "césar"],
+  ["join", ["liste", "séparateur"], "joindre"],
+  ["tobase", ["nombre", "base"], "vers base"],
+  ["pow", ["x", "y", "modulo"], "x ^ y mod"],
+];
+
+// Arbre de blocs -> chaîne de formule (celle que le moteur Python évalue).
+function compileBlock(node) {
+  if (!node) return { ok: false };
+  if (node.t === "var") return node.name ? { ok: true, s: node.name } : { ok: false };
+  if (node.t === "num") { const v = String(node.val ?? "").trim(); return (v !== "" && !isNaN(Number(v))) ? { ok: true, s: v } : { ok: false }; }
+  if (node.t === "str") return { ok: true, s: JSON.stringify(node.val ?? "") };
+  if (node.t === "op") { const a = compileBlock(node.a), b = compileBlock(node.b); return (a.ok && b.ok) ? { ok: true, s: `(${a.s} ${node.op} ${b.s})` } : { ok: false }; }
+  if (node.t === "fn") { const p = (node.args || []).map(compileBlock); return p.every(x => x.ok) ? { ok: true, s: `${node.fn}(${p.map(x => x.s).join(", ")})` } : { ok: false }; }
+  return { ok: false };
+}
+// Navigation par chemin (liste de segments "a"/"b" pour op, index pour fn).
+function blkNodeAt(root, path) { let n = root; for (const seg of path) { if (!n) return null; n = n.t === "op" ? (seg === "a" ? n.a : n.b) : n.t === "fn" ? n.args[+seg] : null; } return n; }
+function blkSetAt(rule, path, val) {
+  if (!path.length) { rule.blockTree = val; return; }
+  const parent = blkNodeAt(rule.blockTree, path.slice(0, -1)), seg = path[path.length - 1];
+  if (!parent) return;
+  if (parent.t === "op") { if (seg === "a") parent.a = val; else parent.b = val; }
+  else if (parent.t === "fn") parent.args[+seg] = val;
+}
+// Fabrique un bloc vide à partir d'un choix de la palette.
+function blkMake(kind) {
+  if (kind.startsWith("var:")) return { t: "var", name: kind.slice(4) };
+  if (kind === "num") return { t: "num", val: "" };
+  if (kind === "str") return { t: "str", val: "" };
+  if (kind.startsWith("op:")) return { t: "op", op: kind.slice(3), a: null, b: null };
+  if (kind.startsWith("fn1:")) return { t: "fn", fn: kind.slice(4), args: [null] };
+  if (kind.startsWith("fn:")) { const f = kind.slice(3); const d = BLK_MULTI.find(m => m[0] === f); return { t: "fn", fn: f, args: (d ? d[1] : [""]).map(() => null) }; }
+  return null;
+}
+function blkLabel(fn) { const u = BLK_UNARY.find(x => x[0] === fn); if (u) return u[1]; const m = BLK_MULTI.find(x => x[0] === fn); return m ? m[2] : fn; }
+
+// Rendu d'un nœud (ou d'un trou vide) en HTML, avec son chemin encodé.
+function renderBlockNode(node, path) {
+  const p = JSON.stringify(path).replace(/"/g, "&quot;");
+  if (!node) return `<button type="button" class="blk-slot" data-path="${p}" title="ajouter un bloc">+</button>`;
+  const del = `<button type="button" class="blk-del" data-path="${p}" title="enlever ce bloc" aria-label="enlever">×</button>`;
+  if (node.t === "var") return `<span class="blk blk-var">${escapeHtml(node.name || "?")}${del}</span>`;
+  if (node.t === "num") return `<span class="blk blk-num"><input class="blk-in" data-path="${p}" inputmode="numeric" value="${escapeHtml(String(node.val ?? ""))}" placeholder="0">${del}</span>`;
+  if (node.t === "str") return `<span class="blk blk-str">“<input class="blk-in" data-path="${p}" value="${escapeHtml(String(node.val ?? ""))}" placeholder="texte">”${del}</span>`;
+  if (node.t === "op") {
+    const sel = `<select class="blk-op-sel" data-path="${p}">${BLK_OPS.map(([v, l]) => `<option value="${v}"${v === node.op ? " selected" : ""}>${v}</option>`).join("")}</select>`;
+    return `<span class="blk blk-op">${renderBlockNode(node.a, path.concat("a"))}${sel}${renderBlockNode(node.b, path.concat("b"))}${del}</span>`;
+  }
+  if (node.t === "fn") {
+    const inner = (node.args || []).map((c, i) => renderBlockNode(c, path.concat(String(i)))).join('<span class="blk-comma">,</span>');
+    return `<span class="blk blk-fn"><span class="blk-fn-name">${escapeHtml(blkLabel(node.fn))}</span><span class="blk-paren">(</span>${inner}<span class="blk-paren">)</span>${del}</span>`;
+  }
+  return "";
+}
+
+// Remplit l'éditeur de blocs d'une règle et branche ses interactions.
+function renderBlockEditor(card, r) {
+  const host = card.querySelector(".pr-blocks-editor");
+  if (!host) return;
+  const comp = compileBlock(r.blockTree);
+  if (comp.ok) r.formula = comp.s;
+  host.innerHTML = `
+    <div class="blk-canvas">${renderBlockNode(r.blockTree, [])}</div>
+    <div class="blk-foot">
+      <span class="blk-eq">réponse envoyée =</span>
+      <code class="blk-formula${comp.ok ? "" : " bad"}">${comp.ok ? escapeHtml(comp.s) : "bloc incomplet…"}</code>
+    </div>`;
+  const refresh = () => { renderBlockEditor(card, r); pwnSave(); schedulePwnPreview(); };
+  host.querySelectorAll(".blk-slot").forEach(b => b.addEventListener("click", (e) => openBlockPalette(e.currentTarget, r, JSON.parse(e.currentTarget.dataset.path), refresh)));
+  host.querySelectorAll(".blk-del").forEach(b => b.addEventListener("click", (e) => { blkSetAt(r, JSON.parse(e.currentTarget.dataset.path), null); refresh(); }));
+  host.querySelectorAll(".blk-op-sel").forEach(s => s.addEventListener("change", (e) => { blkNodeAt(r.blockTree, JSON.parse(e.currentTarget.dataset.path)).op = e.currentTarget.value; refresh(); }));
+  host.querySelectorAll(".blk-in").forEach(inp => inp.addEventListener("input", (e) => {
+    const n = blkNodeAt(r.blockTree, JSON.parse(e.currentTarget.dataset.path)); if (n) n.val = e.currentTarget.value;
+    const comp2 = compileBlock(r.blockTree); if (comp2.ok) r.formula = comp2.s;
+    const code = host.querySelector(".blk-formula"); if (code) { code.textContent = comp2.ok ? comp2.s : "bloc incomplet…"; code.classList.toggle("bad", !comp2.ok); }
+    pwnSave(); schedulePwnPreview();
+  }));
+}
+
+// Palette flottante : liste les blocs qu'on peut poser dans un trou.
+let blkPopEl = null;
+function closeBlockPalette() { if (blkPopEl) { blkPopEl.remove(); blkPopEl = null; document.removeEventListener("pointerdown", blkPopOutside, true); } }
+function blkPopOutside(e) { if (blkPopEl && !blkPopEl.contains(e.target) && !e.target.classList.contains("blk-slot")) closeBlockPalette(); }
+function openBlockPalette(anchor, r, path, done) {
+  closeBlockPalette();
+  const names = r.vars.map(v => v.name).filter(Boolean);
+  const group = (title, items) => items.length ? `<div class="blk-pop-grp"><span class="blk-pop-t">${title}</span><div class="blk-pop-row">${items.join("")}</div></div>` : "";
+  const btn = (kind, label, cls) => `<button type="button" class="blk-pop-b ${cls}" data-kind="${escapeHtml(kind)}">${escapeHtml(label)}</button>`;
+  const pop = document.createElement("div");
+  pop.className = "blk-pop";
+  pop.innerHTML =
+    group("Variables", names.map(n => btn("var:" + n, n, "blk-var"))) +
+    group("Valeurs", [btn("num", "nombre", "blk-num"), btn("str", "texte", "blk-str")]) +
+    group("Opérations", BLK_OPS.map(([v, l]) => btn("op:" + v, `a ${v} b`, "blk-op"))) +
+    group("Transformations", BLK_UNARY.map(([f, l]) => btn("fn1:" + f, l, "blk-fn")).concat(BLK_MULTI.map(([f, a, l]) => btn("fn:" + f, l, "blk-fn"))));
+  document.body.appendChild(pop);
+  blkPopEl = pop;
+  const rc = anchor.getBoundingClientRect();
+  pop.style.left = Math.min(rc.left, window.innerWidth - pop.offsetWidth - 12) + "px";
+  pop.style.top = (rc.bottom + 6) + "px";
+  pop.querySelectorAll(".blk-pop-b").forEach(b => b.addEventListener("click", () => { blkSetAt(r, path, blkMake(b.dataset.kind)); closeBlockPalette(); done(); }));
+  setTimeout(() => document.addEventListener("pointerdown", blkPopOutside, true), 0);
 }
 
 // ── puces de fonctions (dans la règle active, mode formule) ──
