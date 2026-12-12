@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/theme.css">
-<script>try { const t = localStorage.getItem("ctftk-theme"); document.documentElement.dataset.theme = ["graphite", "cobalt", "phosphore"].includes(t) ? t : "graphite"; } catch (e) {}</script>
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("ctftk-theme") || "graphite"; } catch (e) {}</script>
 </head>
 <body class="onboarding-active">
 <!-- Icônes : Lucide (https://lucide.dev), licence ISC -->
@@ -170,13 +170,10 @@
 <header class="topbar">
   <div class="brand">CTF Toolkit</div>
   <button type="button" id="tool-search-open" class="tool-search-trigger"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg><span>Chercher un outil…</span><kbd class="tp-kbd">Ctrl K</kbd></button>
-  <label class="theme-picker">Thème
-    <select id="theme-picker">
-      <option value="graphite">Graphite et ambre</option>
-      <option value="cobalt">Nuit cobalt</option>
-      <option value="phosphore">Phosphore</option>
-    </select>
-  </label>
+  <button type="button" id="theme-open" class="theme-trigger" title="Changer le thème (beaucoup de palettes)">
+    <span class="theme-trigger-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span id="theme-open-name">Thème</span>
+  </button>
   <!-- Challenge actif : un seul, fixe, quel que soit l'onglet ouvert.
        Les onglets ne sont que des boîtes à outils, ils ne changent jamais
        de challenge : on en change uniquement via « Changer ». -->
@@ -1817,8 +1814,19 @@ POST|http://cible/generate.php|text=hello"></textarea>
     <div class="tp-foot"><span><kbd>↑</kbd><kbd>↓</kbd> naviguer</span><span><kbd>Entrée</kbd> ouvrir</span><span><kbd>Échap</kbd> fermer</span></div>
   </div>
 </div>
+<!-- Sélecteur de thème façon Monkeytype -->
+<div id="theme-modal" class="theme-modal" hidden>
+  <div class="theme-modal-box" role="dialog" aria-label="Choisir un thème">
+    <div class="theme-modal-head">
+      <input type="text" id="theme-search" placeholder="chercher un thème…" spellcheck="false" autocomplete="off">
+      <button type="button" id="theme-close" class="theme-close" aria-label="Fermer">✕</button>
+    </div>
+    <div id="theme-grid" class="theme-grid"></div>
+  </div>
+</div>
 <script src="js/api.js"></script>
 <script src="js/app.js"></script>
 <script src="js/ui-polish.js"></script>
+<script src="js/themes.js"></script>
 </body>
 </html>

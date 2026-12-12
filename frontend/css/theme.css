@@ -1160,3 +1160,68 @@ button.tile {
   .ob-wordmark, #onboarding .ob-title { animation: none; }
   *, ::before, ::after { transition-duration: .001ms !important; animation-duration: .001ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* ════ Sélecteur de thème façon Monkeytype ════════════════════════════ */
+.theme-trigger {
+  display: inline-flex; align-items: center; gap: 9px; padding: 8px 14px;
+  background: color-mix(in srgb, var(--bg-input) 85%, transparent);
+  border: 1.5px solid var(--border); border-radius: 9px; color: var(--text-2);
+  font-family: var(--font-ui); font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: border-color var(--dur-micro), color var(--dur-micro), transform var(--dur-micro) var(--ease);
+}
+.theme-trigger:hover { border-color: var(--accent); color: var(--text); transform: translateY(-1px); }
+.theme-trigger-dots { display: inline-flex; gap: 3px; }
+.theme-trigger-dots i { width: 9px; height: 9px; border-radius: 50%; display: block; }
+.theme-trigger-dots i:nth-child(1) { background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--border-strong); }
+.theme-trigger-dots i:nth-child(2) { background: var(--accent); }
+.theme-trigger-dots i:nth-child(3) { background: var(--accent-3); }
+
+.theme-modal {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: start center;
+  padding: 10vh 16px 16px; overflow-y: auto;
+  background: color-mix(in srgb, #000 62%, transparent);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  opacity: 0; transition: opacity var(--dur-short) var(--ease);
+}
+.theme-modal.open { opacity: 1; }
+.theme-modal-box {
+  width: min(760px, 100%); background: color-mix(in srgb, var(--bg-card) 96%, transparent);
+  border: 1.5px solid var(--border-strong); border-radius: 16px; padding: 16px;
+  box-shadow: 0 30px 80px -24px #000, inset 0 2px 0 color-mix(in srgb, #fff 6%, transparent);
+  transform: translateY(-10px) scale(.985); transition: transform var(--dur-short) var(--ease-spring);
+}
+.theme-modal.open .theme-modal-box { transform: none; }
+.theme-modal-head { display: flex; gap: 10px; margin-bottom: 14px; }
+#theme-search {
+  flex: 1; font-family: var(--font-ui); font-size: 15px; padding: 11px 14px;
+  background: var(--bg-input); border: 1.5px solid var(--border); border-radius: 10px; color: var(--text);
+}
+#theme-search:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent); }
+.theme-close {
+  flex: 0 0 auto; width: 42px; border: 1.5px solid var(--border); border-radius: 10px;
+  background: var(--bg-input); color: var(--text-2); font-size: 15px; cursor: pointer;
+  transition: color var(--dur-micro), border-color var(--dur-micro);
+}
+.theme-close:hover { color: var(--danger); border-color: var(--danger); }
+.theme-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px;
+}
+.theme-card {
+  display: flex; align-items: center; gap: 12px; padding: 11px 13px; cursor: pointer; text-align: left;
+  background: var(--tc-bg); border: 1.5px solid color-mix(in srgb, var(--tc-a) 30%, #0000); border-radius: 11px;
+  transition: transform var(--dur-micro) var(--ease), box-shadow var(--dur-micro) var(--ease), border-color var(--dur-micro);
+}
+.theme-card:hover { transform: translateY(-2px); border-color: var(--tc-a); box-shadow: 0 12px 26px -14px #000, 0 0 0 1.5px var(--tc-a); }
+.theme-card.is-active { border-color: var(--tc-a); box-shadow: 0 0 0 2px var(--tc-a), 0 0 22px -6px var(--tc-a); }
+.theme-card-preview { display: inline-flex; gap: 4px; flex: 0 0 auto; }
+.theme-card-preview i { width: 14px; height: 22px; border-radius: 4px; display: block; }
+.theme-card-preview .tc-bg { background: var(--tc-bg); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tc-a) 55%, #0000); }
+.theme-card-preview .tc-a { background: var(--tc-a); }
+.theme-card-preview .tc-a3 { background: var(--tc-a3); }
+.theme-card-name {
+  font-family: var(--font-ui); font-size: 13.5px; font-weight: 600;
+  color: color-mix(in srgb, var(--tc-a) 20%, #fff); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-modal, .theme-modal-box, .theme-card { transition: none; }
+}
