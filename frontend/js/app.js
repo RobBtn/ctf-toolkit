@@ -3305,3 +3305,73 @@ if ($("#btn-cc-load")) {
   });
   $("#btn-cc-reset").addEventListener("click", () => { $("#cc-frame").src = "vendor/cyberchef/index.html#theme=dark"; });
 }
+
+// ── Bibliothèque de payloads (outil web « payloads ») ─────────────────────
+// Liste de payloads prêts par type de faille : copier, ou envoyer direct sur
+// la cible active (remplace {PAYLOAD} dans le gabarit, tire la requête).
+(function payloadLibrary() {
+  const libEl = $("#payload-library");
+  if (!libEl) return;
+  let loaded = false;
+
+  async function load(q) {
+    try { render(await API.get("/api/web/payloads" + (q ? "?q=" + encodeURIComponent(q) : ""))); }
+    catch (e) { libEl.innerHTML = '<p class="muted">Erreur: ' + escapeHtml(e.message) + "</p>"; }
+  }
+  function render(data) {
+    const cats = data.categories || {};
+    const keys = Object.keys(cats);
+    if (!keys.length) { libEl.innerHTML = '<p class="muted">Aucun payload pour ce filtre.</p>'; return; }
+    libEl.innerHTML = keys.map(k => {
+      const c = cats[k];
+      const rows = c.payloads.map(p => `
+        <div class="pl-row">
+          <code class="pl-val">${escapeHtml(p.value)}</code>
+          <span class="pl-note">${escapeHtml(p.note)}</span>
+          <span class="pl-actions">
+            <button type="button" class="pl-copy" data-v="${encodeURIComponent(p.value)}">Copier</button>
+            ${k === "auth_headers" ? "" : `<button type="button" class="pl-send" data-v="${encodeURIComponent(p.value)}">Envoyer sur la cible</button>`}
+          </span>
+        </div>`).join("");
+      return `<div class="pl-cat"><div class="pl-cat-head"><b>${escapeHtml(c.label)}</b><span>${escapeHtml(c.when)}</span></div>${rows}</div>`;
+    }).join("");
+  }
+  function updateNote() {
+    const n = $("#payload-target-note");
+    if (!n) return;
+    n.innerHTML = webSelected
+      ? `Cible active : <b>${escapeHtml(webSelected.method)}</b> ${escapeHtml(webSelected.name)} — « Envoyer » remplace {PAYLOAD} et tire la requête.`
+      : `Aucune cible active : va dans « Analyser & choisir un point », choisis un point, puis reviens pour « Envoyer ». (Copier marche toujours.)`;
+  }
+
+  libEl.addEventListener("click", async (ev) => {
+    const copy = ev.target.closest(".pl-copy");
+    const send = ev.target.closest(".pl-send");
+    if (copy) {
+      const v = decodeURIComponent(copy.dataset.v);
+      try { await navigator.clipboard.writeText(v); copy.textContent = "Copié ✓"; setTimeout(() => (copy.textContent = "Copier"), 1200); } catch (e) {}
+      return;
+    }
+    if (send) {
+      const v = decodeURIComponent(send.dataset.v);
+      const out = $("#payload-send-output");
+      if (!webSelected) { out.textContent = "Choisis d'abord un point dans « Analyser & choisir un point »."; return; }
+      const enc = encodeURIComponent(v);
+      const url = webSelected.url_template.replace(/\{PAYLOAD\}/g, enc);
+      const data = webSelected.data_template ? webSelected.data_template.replace(/\{PAYLOAD\}/g, enc) : null;
+      out.textContent = "Envoi de la requête avec le payload…";
+      try {
+        out.textContent = formatResult(await API.post("/api/web/request", {
+          url, method: webSelected.method, data,
+          cookie: ($("#sqli-cookie") && $("#sqli-cookie").value) || null,
+          via_caido: (typeof viaCaido === "function" ? viaCaido() : false),
+        }));
+      } catch (e) { out.textContent = "Erreur: " + e.message; }
+    }
+  });
+
+  const btn = $('.web-tool-btn[data-tool="payloads"]');
+  if (btn) btn.addEventListener("click", () => { updateNote(); if (!loaded) { loaded = true; load(""); } });
+  const s = $("#payload-search");
+  if (s) { let tmr; s.addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => load(s.value), 180); }); }
+})();

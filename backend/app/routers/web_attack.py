@@ -1616,3 +1616,14 @@ async def web_proxy(request: Request):
     for sc in set_cookies:
         out.headers.append("set-cookie", web_tools.rewrite_set_cookie_for_proxy(sc, ns))
     return out
+
+
+# ── bibliothèque de payloads prêts à l'emploi ──────────────────────────────
+from .. import payload_library as _payloads  # noqa: E402
+
+
+@router.get("/payloads")
+def payloads_library(q: str = ""):
+    """Payloads classés par type de faille, prêts à copier ou à envoyer sur
+    la cible active. Filtre optionnel ?q=."""
+    return _payloads.get_library(q)

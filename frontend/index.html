@@ -814,6 +814,9 @@
       <button type="button" class="web-tool-btn" data-tool="advanced">
         <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-wrench"></use></svg></span><span class="wt-label"><b>Recon, fuzzing, sqlmap, hydra, nuclei, Caido</b><span class="wt-desc">Lance les gros outils externes : sqlmap, ffuf, nuclei, hydra, Caido.</span></span>
       </button>
+      <button type="button" class="web-tool-btn" data-tool="payloads">
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-list-plus"></use></svg></span><span class="wt-label"><b>Bibliothèque de payloads</b><span class="wt-desc">XSS, SQLi, SSTI, LFI, cmd, SSRF, bypass... prêts à copier ou à envoyer sur la cible active.</span></span>
+      </button>
       <button type="button" class="web-tool-btn primary" data-tool="auto">
         <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-zap"></use></svg></span><span class="wt-label"><b>Attaque automatique</b><span class="wt-desc">Essaie les attaques courantes tout seul et s'arrête au flag.</span></span>
       </button>
@@ -1141,6 +1144,16 @@ POST|http://cible/generate.php|text=hello"></textarea>
         <button id="btn-catcher-stop" class="tile" style="flex:0 0 auto">Arrêter</button>
       </div>
       <pre id="catcher-output" class="output"></pre>
+    </div>
+
+    <div class="web-tool-panel" id="web-panel-payloads" data-panel="payloads" style="display:none">
+      <p class="muted">Des payloads prêts, classés par faille. Copie, ou <b>« Envoyer sur la cible active »</b> (le point choisi dans « Analyser & choisir un point ») : le <code>{PAYLOAD}</code> est remplacé par la valeur et la requête part direct, rien à écrire.</p>
+      <div class="button-row">
+        <input type="text" id="payload-search" placeholder="filtrer : xss, sqli, passwd, sleep, ssrf...">
+      </div>
+      <div id="payload-target-note" class="muted" style="margin:0 0 10px"></div>
+      <div id="payload-library"></div>
+      <pre id="payload-send-output" class="output"></pre>
     </div>
 
     </div>
