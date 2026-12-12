@@ -476,3 +476,45 @@ def cyclic_find(body: CyclicFindBody):
             pass
     offset = binary_tools.cyclic_find(candidate)
     return {"offset": offset, "interpreted_as": candidate}
+
+
+class NumBody(BaseModel):
+    value: str
+
+
+@router.post("/int-convert")
+def int_convert(body: NumBody):
+    """int <-> hex <-> octets (petit et gros boutiste) <-> binaire. Accepte
+    0x.., 0b.., décimal ou des octets hex. Pour fabriquer un payload ou lire
+    une adresse en un coup."""
+    v = body.value.strip()
+    n = None
+    try:
+        if v.lower().startswith("0x"):
+            n = int(v, 16)
+        elif v.lower().startswith("0b"):
+            n = int(v, 2)
+        elif v.lstrip("-").isdigit():
+            n = int(v, 10)
+        else:
+            n = int(v, 16)  # suite hex nue
+    except ValueError:
+        return {"erreur": f"« {v} » n'est pas un nombre reconnu (déc, 0x.., 0b.. ou hex)."}
+    nbytes = max(1, (n.bit_length() + 7) // 8)
+    be = n.to_bytes(nbytes, "big")
+    le = n.to_bytes(nbytes, "little")
+
+    def _printable(b: bytes) -> str:
+        return "".join(chr(x) if 32 <= x <= 126 else "." for x in b)
+
+    return {
+        "decimal": n,
+        "hex": hex(n),
+        "binaire": bin(n),
+        "octal": oct(n),
+        "octets_big_endian": be.hex(" "),
+        "octets_little_endian": le.hex(" "),
+        "ascii_big_endian": _printable(be),
+        "ascii_little_endian": _printable(le),
+        "pack_python": f"p64({hex(n)})  # ou struct.pack('<Q', {n})",
+    }

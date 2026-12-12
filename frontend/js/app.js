@@ -1514,6 +1514,25 @@ $("#btn-crack").addEventListener("click", async () => {
   try { setCryptoOut(await API.post("/api/crypto/crack", { hash_value: cryptoText() })); }
   catch (e) { setCryptoOut("Erreur: " + e.message); }
 });
+
+// Handler délégué : toute tuile .tile[data-api] de la vue crypto poste
+// { text } vers son endpoint et affiche le résultat. Ajouter un outil = une
+// ligne HTML, aucun listener de plus (et la palette l'indexe tout seul).
+$("#view-crypto").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("button.tile[data-api]");
+  if (!btn) return;
+  setCryptoOut("…");
+  try { setCryptoOut(await API.post(btn.dataset.api, { text: cryptoText() })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
+$("#btn-vig-decode").addEventListener("click", async () => {
+  try { setCryptoOut(await API.post("/api/crypto/vigenere", { text: cryptoText(), key: $("#vig-key").value, decode: true })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
+$("#btn-vig-encode").addEventListener("click", async () => {
+  try { setCryptoOut(await API.post("/api/crypto/vigenere", { text: cryptoText(), key: $("#vig-key").value, decode: false })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
 $("#btn-rsa").addEventListener("click", async () => {
   const n = $("#rsa-n").value, e_ = $("#rsa-e").value || "65537", c = $("#rsa-c").value || undefined;
   try { $("#rsa-output").textContent = formatResult(await API.post("/api/crypto/rsactftool", null, { n, e: e_, c })); }
@@ -3056,6 +3075,10 @@ $("#btn-cyclic-find").addEventListener("click", async () => {
       ? `Offset trouvé : ${r.offset} octets (interprété comme "${r.interpreted_as}")`
       : `Pas trouvé (valeur interprétée : "${r.interpreted_as}") — vérifie qu'elle vient bien du motif généré ci-dessus.`;
   } catch (e) { $("#cyclic-find-output").textContent = "Erreur: " + e.message; }
+});
+$("#btn-int-convert").addEventListener("click", async () => {
+  try { $("#int-output").textContent = formatResult(await API.post("/api/rev/int-convert", { value: $("#int-input").value })); }
+  catch (e) { $("#int-output").textContent = "Erreur: " + e.message; }
 });
 
 // ── OSINT ────────────────────────────────────────────────────────────

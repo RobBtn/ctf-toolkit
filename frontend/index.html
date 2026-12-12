@@ -641,6 +641,59 @@
         </button>
       </div>
     </div>
+    <div class="step-block">
+      <h3 class="sec-head">Chiffres classiques & encodages</h3>
+      <div class="tile-grid cols-2">
+        <button class="tile primary big" data-api="/api/crypto/classic-sweep">
+          <span class="tile-title">Chiffres classiques (tout tester)</span>
+          <span class="tile-sub">atbash, rot47, a1z26, bacon, morse, rail fence d'un coup : quand tu ne sais pas lequel c'est</span>
+        </button>
+      </div>
+      <div class="tile-grid">
+        <button class="tile" data-api="/api/crypto/atbash">
+          <span class="tile-title">Atbash</span>
+          <span class="tile-sub">miroir de l'alphabet A↔Z : symétrique, aucune clé</span>
+        </button>
+        <button class="tile" data-api="/api/crypto/rot47">
+          <span class="tile-title">ROT47</span>
+          <span class="tile-sub">décale tout l'ASCII imprimable (lettres, chiffres, ponctuation)</span>
+        </button>
+        <button class="tile" data-api="/api/crypto/a1z26">
+          <span class="tile-title">Nombres → lettres (A1Z26)</span>
+          <span class="tile-sub">suite de nombres 1..26 séparés par des espaces/tirets : 8 5 12 12 15</span>
+        </button>
+        <button class="tile" data-api="/api/crypto/morse">
+          <span class="tile-title">Morse ↔ texte</span>
+          <span class="tile-sub">points et traits : décode, ou encode si tu colles du texte</span>
+        </button>
+        <button class="tile" data-api="/api/crypto/railfence">
+          <span class="tile-title">Rail fence (toutes les clés)</span>
+          <span class="tile-sub">chiffre en zigzag : teste 2 à 10 rails et classe par lisibilité</span>
+        </button>
+        <button class="tile" data-api="/api/crypto/basex">
+          <span class="tile-title">Bases exotiques (58/62/85/91)</span>
+          <span class="tile-sub">base58 (bitcoin), base62, ascii85, base91 : au-delà de base64</span>
+        </button>
+        <button class="tile" data-api="/api/crypto/web-encodings">
+          <span class="tile-title">Encodages web (URL, HTML, unicode)</span>
+          <span class="tile-sub">url-encode/decode, double URL, entités HTML, \\uXXXX, hex en un coup</span>
+        </button>
+        <button class="tile" data-api="/api/crypto/vigenere-break">
+          <span class="tile-title">Casser Vigenère (auto)</span>
+          <span class="tile-sub">sans la clé : indice de coïncidence + kasiski, fréquences FR et EN</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="step-block">
+      <h3 class="sec-head">Vigenère (avec la clé)</h3>
+      <div class="button-row">
+        <input type="text" id="vig-key" placeholder="clé (ex: LEMON)">
+        <button id="btn-vig-decode" class="btn-primary">Déchiffrer</button>
+        <button id="btn-vig-encode">Chiffrer</button>
+      </div>
+    </div>
+
     <pre id="crypto-output" class="output"></pre>
   </div>
 
@@ -1295,6 +1348,16 @@ POST|http://cible/generate.php|text=hello"></textarea>
       </button>
     </div>
     <pre id="cyclic-find-output" class="output"></pre>
+  </div>
+
+  <div class="card">
+    <h2>Convertisseur de nombres</h2>
+    <p class="muted">int, hex, binaire, octets petit/gros boutiste et ASCII en un coup : pour lire une adresse fuitée ou fabriquer un paramètre.</p>
+    <div class="button-row">
+      <input type="text" id="int-input" placeholder="1337, 0x539, 0b10100111001 ou suite hex">
+      <button id="btn-int-convert" class="btn-primary">Convertir</button>
+    </div>
+    <pre id="int-output" class="output"></pre>
   </div>
 
   <div class="card">
