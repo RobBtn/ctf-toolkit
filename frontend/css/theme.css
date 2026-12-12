@@ -658,18 +658,6 @@ html[data-theme="phosphore"] {
   --shade: color-mix(in srgb, #000 60%, transparent); --checker-a: #111813; --checker-b: #0b100c;
   --accent-shadow: #1f6a3b;
 }
-html[data-theme="papier"] {
-  color-scheme: light;
-  --bg: #f1ede4; --bg-card: #faf7f1; --bg-elev: #ffffff; --bg-input: #ffffff; --bg-input-hover: #f6f1e7;
-  --bg-code: #ece6d9; --border: #d8cfbe; --border-strong: #b3a891;
-  --text: #1c1a16; --text-2: #46423a; --muted: #776f62;
-  --accent: #c33f1f; --accent-hover: #d4502f; --accent-2: #c33f1f; --accent-3: #2c5c8c; --accent-3-text: #2c5c8c;
-  --on-ink: #ffffff; --ink: #ffffff;
-  --ok: #2d8a54; --warn: #a86d12; --danger: #b8322a;
-  --shade: color-mix(in srgb, #3b2f1e 16%, transparent); --checker-a: #ebe5d8; --checker-b: #f6f2ea;
-  --accent-shadow: #1c1a16; --frame-bg: #ffffff;
-  --px-r: #c8322b; --px-g: #2d8a54; --px-b: #2c5c8c;
-}
 :root {
   --cat: var(--accent); --cat-2: var(--accent-shadow);
   --font-display: "Space Grotesk", system-ui, sans-serif;
@@ -699,7 +687,6 @@ body::before, .view .card::before { display: none !important; }
 .card h2 { box-shadow: inset 0 -0.34em 0 var(--cat-soft); font-weight: 700; }
 .card h3 { color: var(--accent-3-text); }
 code { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-hover); }
-html[data-theme="papier"] code { color: var(--accent); }
 ::selection { background: var(--accent); color: var(--on-ink); }
 .tile-title .ic, .wt-icon { color: var(--accent); }
 

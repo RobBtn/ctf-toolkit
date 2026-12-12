@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/theme.css">
-<script>try { document.documentElement.dataset.theme = localStorage.getItem("ctftk-theme") || "graphite"; } catch (e) {}</script>
+<script>try { const t = localStorage.getItem("ctftk-theme"); document.documentElement.dataset.theme = ["graphite", "cobalt", "phosphore"].includes(t) ? t : "graphite"; } catch (e) {}</script>
 </head>
 <body class="onboarding-active">
 <!-- Icônes : Lucide (https://lucide.dev), licence ISC -->
@@ -170,7 +170,6 @@
       <option value="graphite">Graphite et ambre</option>
       <option value="cobalt">Nuit cobalt</option>
       <option value="phosphore">Phosphore</option>
-      <option value="papier">Papier (clair)</option>
     </select>
   </label>
   <!-- Challenge actif : un seul, fixe, quel que soit l'onglet ouvert.
