@@ -881,3 +881,52 @@ body.palette-open { overflow: hidden; }
 .pl-actions button:hover { border-color: var(--accent); color: var(--text); }
 .pl-actions .pl-send { color: var(--accent); border-color: var(--accent); }
 @media (max-width: 760px) { .pl-row { grid-template-columns: 1fr; } }
+
+/* ════════════════════════════════════════════════════════════════════
+   Écran de démarrage : lockup de marque, accroche, tuiles « carte »
+   avec ombre riso lisible (l'ancienne tuile pleine lisait trop plat).
+   Thème-agnostique : prend la couleur d'action du thème choisi.
+   ════════════════════════════════════════════════════════════════════ */
+#ob-start .ob-center { max-width: 760px; }
+.ob-hero { text-align: center; margin-bottom: 34px; }
+.ob-wordmark {
+  font-family: "Unbounded", var(--font-ui); font-weight: 800; font-size: 13px;
+  letter-spacing: 0.01em; color: var(--accent); margin-bottom: 14px;
+  text-shadow: 2px 2px 0 var(--accent-shadow);
+}
+#ob-start .ob-title { margin-bottom: 12px; }
+.ob-tagline {
+  margin: 0 auto; max-width: 48ch; color: var(--text-2);
+  font-size: 14.5px; line-height: 1.5;
+}
+
+/* tuiles de démarrage : carte sombre, filet net, ombre décalée qui ressort */
+#ob-start-tiles { gap: 16px; }
+#ob-start-tiles button.tile {
+  position: relative; min-height: 148px; padding: 20px 22px 22px;
+  background: var(--bg-card); border: 2px solid var(--border);
+  box-shadow: 5px 5px 0 0 var(--shade); justify-content: flex-end;
+  transition: transform var(--dur-micro) var(--ease), box-shadow var(--dur-micro) var(--ease), border-color var(--dur-micro) var(--ease);
+}
+#ob-start-tiles button.tile::before {
+  content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 4px;
+  background: var(--border-strong);
+}
+#ob-start-tiles button.tile .tile-title { font-family: "Unbounded", var(--font-ui); font-size: 18px; letter-spacing: -0.02em; color: var(--text); }
+#ob-start-tiles button.tile .tile-sub { color: var(--muted); }
+#ob-start-tiles button.tile:hover {
+  transform: translate(-2px, -2px); box-shadow: 8px 8px 0 0 var(--accent-shadow);
+  border-color: var(--accent);
+}
+#ob-start-tiles button.tile:active { transform: translate(1px, 1px); box-shadow: 3px 3px 0 0 var(--accent-shadow); }
+
+/* la tuile primaire (« Continuer » / « Nouveau ») : encre d'action, ombre lisible */
+#ob-start-tiles button.tile.primary {
+  background: var(--bg-elev); border-color: var(--accent);
+  box-shadow: 6px 6px 0 0 var(--accent);
+}
+#ob-start-tiles button.tile.primary::before { background: var(--accent); }
+#ob-start-tiles button.tile.primary .tile-title { color: var(--accent); }
+#ob-start-tiles button.tile.primary .tile-sub { color: var(--text-2); }
+#ob-start-tiles button.tile.primary:hover { box-shadow: 9px 9px 0 0 var(--accent); transform: translate(-2px, -2px); }
+#ob-start-tiles button.tile.primary:active { box-shadow: 3px 3px 0 0 var(--accent); transform: translate(2px, 2px); }
