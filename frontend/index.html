@@ -1129,6 +1129,26 @@
       <button data-rsa2="hastad">Tenter Håstad</button>
     </div>
 
+    <h3>Factoriser n connaissant d (exposant privé)</h3>
+    <p class="muted" style="margin:0 0 6px">Tu as récupéré d (fuite, réutilisation…) : on retrouve p et q, et on déchiffre c si tu le donnes.</p>
+    <div class="button-row">
+      <input type="text" id="rsa2-fd-n" placeholder="n">
+      <input type="text" id="rsa2-fd-e" placeholder="e (défaut 65537)">
+      <input type="text" id="rsa2-fd-d" placeholder="d">
+      <input type="text" id="rsa2-fd-c" placeholder="c (chiffré, optionnel)">
+      <button data-rsa2="factor-with-d">Factoriser avec d</button>
+    </div>
+
+    <h3>Déchiffrer avec un facteur connu (ex: factordb)</h3>
+    <p class="muted" style="margin:0 0 6px">factordb ou une autre source t'a donné un facteur p de n : q = n/p suit, et on déchiffre c.</p>
+    <div class="button-row">
+      <input type="text" id="rsa2-kf-n" placeholder="n">
+      <input type="text" id="rsa2-kf-e" placeholder="e (défaut 65537)">
+      <input type="text" id="rsa2-kf-p" placeholder="p (un facteur de n)">
+      <input type="text" id="rsa2-kf-c" placeholder="c (chiffré, optionnel)">
+      <button data-rsa2="known-factor">Déchiffrer avec ce facteur</button>
+    </div>
+
     <h3>e petit sans padding (racine entière directe)</h3>
     <div class="button-row">
       <input type="text" id="rsa2-se-n" placeholder="n">

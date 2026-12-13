@@ -309,6 +309,34 @@ def rsa_small_e(body: RsaSmallEBody):
     return _stringify_big_ints(r)
 
 
+class RsaFactorWithDBody(BaseModel):
+    n: str
+    e: str = "65537"
+    d: str
+    c: str | None = None
+
+
+@router.post("/rsa/factor-with-d")
+def rsa_factor_with_d(body: RsaFactorWithDBody):
+    r = rsa_tools.factor_with_d(_parse_int(body.n), _parse_int(body.e), _parse_int(body.d),
+                                _parse_int(body.c) if body.c else None)
+    return _stringify_big_ints(r)
+
+
+class RsaKnownFactorBody(BaseModel):
+    n: str
+    e: str = "65537"
+    p: str
+    c: str | None = None
+
+
+@router.post("/rsa/known-factor")
+def rsa_known_factor(body: RsaKnownFactorBody):
+    r = rsa_tools.decrypt_with_factor(_parse_int(body.n), _parse_int(body.e), _parse_int(body.p),
+                                      _parse_int(body.c) if body.c else None)
+    return _stringify_big_ints(r)
+
+
 @router.post("/rsactftool")
 def rsactftool(n: str, e: str = "65537", c: str | None = None):
     if not tool_available("RsaCtfTool.py") and not tool_available("rsactftool"):

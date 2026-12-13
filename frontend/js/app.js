@@ -2062,6 +2062,18 @@ document.querySelectorAll("[data-rsa2]").forEach(btn => btn.addEventListener("cl
           e: parseInt($("#rsa2-hastad-e").value, 10) || 3,
         });
         break;
+      case "factor-with-d":
+        r = await API.post("/api/crypto/rsa/factor-with-d", {
+          n: $("#rsa2-fd-n").value, e: $("#rsa2-fd-e").value || "65537",
+          d: $("#rsa2-fd-d").value, c: $("#rsa2-fd-c").value || undefined,
+        });
+        break;
+      case "known-factor":
+        r = await API.post("/api/crypto/rsa/known-factor", {
+          n: $("#rsa2-kf-n").value, e: $("#rsa2-kf-e").value || "65537",
+          p: $("#rsa2-kf-p").value, c: $("#rsa2-kf-c").value || undefined,
+        });
+        break;
       case "small-e":
         r = await API.post("/api/crypto/rsa/small-e", {
           n: $("#rsa2-se-n").value, e: parseInt($("#rsa2-se-e").value, 10) || 3, c: $("#rsa2-se-c").value,
