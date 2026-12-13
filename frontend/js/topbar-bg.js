@@ -23,19 +23,20 @@ precision highp float;
 uniform vec2 uRes; uniform float uT; uniform vec2 uM; uniform vec3 uClick;
 uniform vec3 uBg, uA, uB;
 
-// écran -> coordonnées sur le plan de l'étoffe (plan incliné : le haut part au loin)
+// écran -> coordonnées sur le plan de l'étoffe. Barre large et basse :
+// perspective presque plate (sinon le haut recule et l'étoffe s'étire en
+// longues stries horizontales), et on compresse x / dilate y pour que la
+// faible hauteur porte quand même de vraies ondulations verticales.
 vec2 plane(vec2 uv){
-  float z = 1.25 - uv.y*.62 + uM.y*.05;
-  return vec2(uv.x + uM.x*.08, uv.y + .35) / z * 1.7;
+  float z = 1.05 - uv.y*.12 + uM.y*.03;
+  return vec2(uv.x*.42 + uM.x*.08, uv.y*2.2 + .35) / z * 1.7;
 }
 float H(vec2 p, vec2 mp, vec2 cp){
-  float t = uT*.11;
+  float t = uT*.09;                                        // plus lent, plus calme
   vec2 q = p;
-  q += .38*vec2(sin(1.6*q.y + t*1.3), sin(1.25*q.x - t*1.1));
-  q += .22*vec2(sin(2.4*q.y - t*.9 + 1.3), sin(2.2*q.x + t*.8 + .4));
-  float h = .55*sin(q.x*1.5 + q.y*.75 + t*2.)
-          + .38*sin(q.x*.65 - q.y*1.8 - t*1.4)
-          + .12*sin(q.x*2.9 + q.y*2.3 + t*1.1);
+  q += .2*vec2(sin(1.3*q.y + t*1.1), sin(1.1*q.x - t));    // un seul pli de distorsion (moins froissé)
+  float h = .55*sin(q.x*1.1 + q.y*1.3 + t*1.7)
+          + .32*sin(q.x*.7 - q.y*1.9 - t*1.2);             // deux ondes douces, plus d'harmonique fine
   vec2 d = p - mp;
   h += .5*exp(-dot(d, d)*1.8);                              // la souris soulève l'étoffe
   float rl = length(p - cp), age = uClick.z;
