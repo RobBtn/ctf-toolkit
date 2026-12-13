@@ -21,7 +21,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..calc import CalcError
+from ..calc import CalcError, evaluate, format_result
 from ..html_dom import Dom, form_fields, form_target
 from ..prog_rules import apply_format
 from ..qr_decode import decode_image
@@ -281,6 +281,177 @@ async def run(req: RunReq):
             "ok": bool(last.get("ok")), "flag": last.get("flag", ""), "html": s["html"],
             "images": await _page_images(s),
             "cookies": _cookies(s), "ms": round((time.perf_counter() - t_all) * 1000)}
+
+
+# ── tableau d'étapes : blocs reliés par des flèches ──────────────────────
+# Types de bloc : read (lire dans la page), const (valeur fixe), calc
+# (formule composée en blocs, entrées = noms des blocs reliés), write (écrire
+# dans un champ), submit (envoyer le formulaire), result (montrer la réponse).
+class FlowReq(BaseModel):
+    sid: str = ""
+    url: str = ""
+    reload: bool = True
+    submit: bool = True
+    nodes: list[dict] = []
+    links: list[dict] = []
+    stop: str = DEFAULT_STOP
+    rounds: int = 1
+
+
+def _topo(nodes: dict, links: list[dict]) -> list[str]:
+    indeg = {k: 0 for k in nodes}
+    for l in links:
+        if l.get("to") in indeg and l.get("from") in nodes:
+            indeg[l["to"]] += 1
+    order, ready = [], [k for k, d in indeg.items() if d == 0]
+    while ready:
+        k = ready.pop(0)
+        order.append(k)
+        for l in links:
+            if l.get("from") == k and l.get("to") in indeg:
+                indeg[l["to"]] -= 1
+                if indeg[l["to"]] == 0:
+                    ready.append(l["to"])
+    if len(order) != len(nodes):
+        raise CalcError("les flèches forment une boucle : un bloc dépend de lui-même")
+    return order
+
+
+def _shown(v) -> str:
+    if isinstance(v, (bytes, bytearray)):
+        try:
+            return bytes(v).decode("utf-8")
+        except UnicodeDecodeError:
+            return bytes(v).decode("latin-1")
+    if isinstance(v, str):
+        return v
+    try:
+        return format_result(v)
+    except Exception:  # noqa: BLE001
+        return str(v)
+
+
+async def _flow_round(s, req: FlowReq, stop_re, do_submit: bool) -> dict:
+    t0 = time.perf_counter()
+    nodes = {n["id"]: n for n in req.nodes if n.get("id")}
+    links = [l for l in req.links if l.get("from") in nodes and l.get("to") in nodes]
+    out: dict[str, dict] = {}
+    vals: dict[str, object] = {}
+    dom = Dom(s["html"])
+    page_url = s["url"]
+    res = {"nodes": out, "ok": True}
+
+    def inputs(nid):
+        return [l["from"] for l in links if l["to"] == nid]
+
+    try:
+        order = _topo(nodes, links)
+    except CalcError as e:
+        return {"nodes": out, "ok": False, "error": str(e), "ms": 0}
+    writes: list[tuple[dict, str]] = []
+    sent = None
+    for nid in order:
+        n, t = nodes[nid], nodes[nid].get("type")
+        ins = inputs(nid)
+        missing = [i for i in ins if i not in vals]
+        try:
+            if missing:
+                raise CalcError("une entrée n'a pas de valeur (bloc en erreur avant)")
+            if t == "read":
+                val, info = await _extract(s, dom, {**n, "name": n.get("name") or "valeur"})
+                vals[nid] = val
+                out[nid] = {"ok": True, "value": _shown(val), **({"repaired": info["repaired"]} if info.get("repaired") else {}),
+                            **({"raw": _shown(info["raw"])} if "raw" in info else {})}
+            elif t == "const":
+                v = n.get("value", "")
+                vals[nid] = int(v) if re.fullmatch(r"-?\d+", str(v).strip() or "x") else v
+                out[nid] = {"ok": True, "value": _shown(vals[nid])}
+            elif t == "calc":
+                formula = (n.get("formula") or "").strip()
+                if not formula:
+                    raise CalcError("calcul vide : compose-le avec les blocs")
+                env = {}
+                for i in ins:
+                    env[(nodes[i].get("name") or i)] = vals[i]
+                vals[nid] = evaluate(formula, env)
+                out[nid] = {"ok": True, "value": _shown(vals[nid])}
+            elif t == "write":
+                if not ins:
+                    raise CalcError("relie une flèche vers ce bloc : quelle valeur écrire ?")
+                field = dom.find(n.get("sel") or {})
+                if field is None or not field.attrs.get("name"):
+                    raise CalcError("champ introuvable (ou sans name) : désigne-le dans la page")
+                v = _shown(vals[ins[0]])
+                vals[nid] = v
+                writes.append((n, v))
+                out[nid] = {"ok": True, "value": f"{field.attrs['name']} = {v}"}
+            elif t == "submit":
+                mine = [w for w in writes if w[0]["id"] in ins] or writes
+                if not do_submit:
+                    vals[nid] = "(test : rien envoyé)"
+                    out[nid] = {"ok": True, "value": vals[nid], "skipped": True}
+                    continue
+                if not mine and not n.get("sel"):
+                    raise CalcError("rien à envoyer : relie un bloc « Écrire dans un champ » vers celui-ci")
+                anchor_node = dom.find(mine[0][0].get("sel") or {}) if mine else dom.find(n.get("sel") or {})
+                form = anchor_node.ancestor("form") if anchor_node is not None else None
+                method, action = form_target(form, page_url)
+                names = {}
+                for w, v in mine:
+                    f = dom.find(w.get("sel") or {})
+                    names[f.attrs["name"]] = v
+                fields = [f for f in form_fields(form) if f[0] not in names] + [[k, v] for k, v in names.items()]
+                btn = dom.find(n["sel"]) if n.get("sel") else None
+                if btn is not None and btn.attrs.get("name"):
+                    fields.append([btn.attrs["name"], btn.attrs.get("value", "")])
+                data: dict[str, list[str]] = {}
+                for k, v in fields:
+                    data.setdefault(k, []).append(v)
+                r = await _fetch_page(s, action, method, data)
+                text = Dom(r.text).text()
+                vals[nid] = text
+                sent = {"method": method, "url": action, "fields": fields, "status": r.status_code}
+                flag = _find_flag(stop_re, text, r.text)
+                out[nid] = {"ok": True, "value": text[:4000], "status": r.status_code, "flag": flag}
+                res["flag"] = res.get("flag") or flag
+            elif t == "result":
+                v = _shown(vals[ins[0]]) if ins else ""
+                vals[nid] = v
+                flag = _find_flag(stop_re, v, v) if v else ""
+                out[nid] = {"ok": True, "value": v[:4000], "flag": flag}
+                res["flag"] = res.get("flag") or flag
+            else:
+                out[nid] = {"ok": False, "error": f"type de bloc inconnu : {t}"}
+        except CalcError as e:
+            out[nid] = {"ok": False, "error": str(e)}
+            res["ok"] = False
+    res["sent"] = sent
+    res["ms"] = round((time.perf_counter() - t0) * 1000)
+    return res
+
+
+@router.post("/flow")
+async def flow(req: FlowReq):
+    sid, s = _session(req.sid)
+    try:
+        stop_re = re.compile(req.stop or DEFAULT_STOP)
+    except re.error as e:
+        raise HTTPException(400, f"regex du flag invalide : {e}") from None
+    t_all = time.perf_counter()
+    if req.reload or not s["html"]:
+        if not (req.url or s["url"]):
+            raise HTTPException(400, "charge d'abord une page")
+        await _fetch_page(s, req.url or s["url"])
+    rounds = []
+    for _ in range(max(1, min(req.rounds, 500)) if req.submit else 1):
+        r = await _flow_round(s, req, stop_re, req.submit)
+        rounds.append(r)
+        if r.get("flag") or not r["ok"] or not r.get("sent"):
+            break
+    last = rounds[-1]
+    return {"sid": sid, "url": s["url"], "rounds": len(rounds), "first": rounds[0], "last": last,
+            "flag": last.get("flag", ""), "html": s["html"], "images": await _page_images(s),
+            "ms": round((time.perf_counter() - t_all) * 1000)}
 
 
 class QrReq(BaseModel):

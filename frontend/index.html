@@ -1599,54 +1599,56 @@ POST|http://cible/generate.php|text=hello"></textarea>
   </div>
 
   <div id="prog-web" class="prog-pane" hidden>
-    <div class="pwn-layout">
-      <div class="card pwn-main">
-        <h2>Challenge sur une page web</h2>
-        <div class="button-row wp-url-row">
-          <input type="text" id="wp-url" placeholder="URL de la page du challenge (http://…)" spellcheck="false">
-          <button type="button" id="btn-wp-load" class="primary">Charger la page</button>
-          <span id="wp-status" class="status">pas de page</span>
-        </div>
-        <div class="wp-pickbar" role="group" aria-label="Ce que désigne le prochain clic dans la page">
-          <span class="muted">Clique dans la page pour désigner :</span>
-          <button type="button" class="wp-pick on" data-mode="qr">QR / image à lire</button>
-          <button type="button" class="wp-pick" data-mode="text">texte à lire</button>
-          <button type="button" class="wp-pick" data-mode="field">champ où écrire la réponse</button>
-          <button type="button" class="wp-pick" data-mode="submit">bouton qui valide</button>
-        </div>
-        <div class="wp-frame-wrap">
-          <iframe id="wp-frame" class="wp-frame" sandbox="allow-scripts" title="Aperçu de la page du challenge"></iframe>
-          <div id="wp-frame-empty" class="wp-frame-empty muted">Colle l'URL du challenge puis « Charger la page ». La page s'affiche ici : clique sur ce qu'il faut lire (image, QR, texte), puis sur le champ où écrire la réponse.</div>
-        </div>
-        <p class="muted wp-hint">L'aperçu est une copie inerte (scripts de la page coupés). Les cookies de session restent côté outil : « Résoudre » recharge la page, lit, calcule et envoie dans la même session, en quelques centaines de ms.</p>
+    <div class="card wp-page-card">
+      <h2>Challenge sur une page web</h2>
+      <div class="button-row wp-url-row">
+        <input type="text" id="wp-url" placeholder="URL de la page du challenge (http://…)" spellcheck="false">
+        <button type="button" id="btn-wp-load" class="primary">Charger la page</button>
+        <span id="wp-status" class="status">pas de page</span>
       </div>
-
-      <div class="card pwn-side">
-        <h2>Ce que l'outil fait</h2>
-        <h3 class="pr-sec-t">1. Lire dans la page</h3>
-        <div id="wp-vars" class="wp-vars"></div>
-        <button type="button" id="btn-wp-addregex" class="btn-link">+ variable lue par regex dans le texte de la page</button>
-
-        <h3 class="pr-sec-t">2. Calculer la réponse</h3>
-        <div class="pwn-rule wp-rule"><div class="pr-blocks-editor"></div></div>
-
-        <h3 class="pr-sec-t">3. L'envoyer</h3>
-        <div id="wp-target" class="wp-target"></div>
-
-        <div class="wp-solve-row">
-          <button type="button" id="btn-wp-solve" class="primary wp-solve">Résoudre : recharger, lire, envoyer</button>
-          <button type="button" id="btn-wp-test" title="Recharge et lit la page, calcule la réponse, sans rien envoyer">Tester sans envoyer</button>
-        </div>
-        <details class="pwn-free-regex">
-          <summary>Paramètres</summary>
-          <div class="pwn-auto-opts">
-            <label title="si la page de réponse pose la question suivante (plusieurs tours d'affilée)">Tours enchaînés <input type="number" id="wp-rounds" value="1" min="1" max="500"></label>
-            <label>S'arrêter dès que ça apparaît (regex du flag)
-              <input type="text" id="wp-stop" value="[A-Za-z0-9_]{2,}\{[^}\n]+\}" spellcheck="false"></label>
-          </div>
-        </details>
-        <div id="wp-result" class="wp-result" aria-live="polite"></div>
+      <div class="wp-pickbar" role="group" aria-label="Ce que crée le prochain clic dans la page">
+        <span class="muted">Un clic dans la page crée un bloc :</span>
+        <button type="button" class="wp-pick on" data-mode="qr">lire un QR / une image</button>
+        <button type="button" class="wp-pick" data-mode="text">lire un texte</button>
+        <button type="button" class="wp-pick" data-mode="field">champ à remplir</button>
+        <button type="button" class="wp-pick" data-mode="submit">bouton qui valide</button>
       </div>
+      <div class="wp-frame-wrap">
+        <iframe id="wp-frame" class="wp-frame" sandbox="allow-scripts" title="Aperçu de la page du challenge"></iframe>
+        <div id="wp-frame-empty" class="wp-frame-empty muted">Colle l'URL du challenge puis « Charger la page ». La page s'affiche ici : clique sur ce qu'il faut lire (image, QR, texte), puis sur le champ où écrire la réponse. Chaque clic pose un bloc dans le tableau des étapes.</div>
+      </div>
+      <p class="muted wp-hint">Aperçu inerte : les scripts de la page sont coupés. Les cookies de session restent côté outil, donc « Exécuter » recharge, lit, calcule et envoie dans la même session.</p>
+    </div>
+
+    <div class="card wp-board-card">
+      <div class="wp-board-head">
+        <h2>Étapes</h2>
+        <div class="wp-add" role="group" aria-label="Ajouter un bloc">
+          <span class="muted">ajouter :</span>
+          <button type="button" class="wp-addnode" data-type="read">Lire dans la page</button>
+          <button type="button" class="wp-addnode" data-type="const">Valeur fixe</button>
+          <button type="button" class="wp-addnode" data-type="calc">Calcul</button>
+          <button type="button" class="wp-addnode" data-type="write">Écrire dans un champ</button>
+          <button type="button" class="wp-addnode" data-type="submit">Envoyer le formulaire</button>
+          <button type="button" class="wp-addnode" data-type="result">Résultat</button>
+        </div>
+      </div>
+      <p class="muted wp-board-hint">Déplace un bloc par son titre. Tire une flèche depuis le rond de droite d'un bloc jusqu'à un autre bloc pour lui passer la donnée. Clique sur un bloc « Calcul » pour composer son opération.</p>
+      <div class="wp-board-scroll"><div id="wp-board" class="wp-board"></div></div>
+      <div id="wp-node-edit" class="wp-node-edit"></div>
+      <div class="wp-solve-row">
+        <button type="button" id="btn-wp-solve" class="primary wp-solve">Exécuter : recharger, lire, calculer, envoyer</button>
+        <button type="button" id="btn-wp-test" title="Recharge et lit la page, calcule, sans rien envoyer">Tester sans envoyer</button>
+      </div>
+      <details class="pwn-free-regex">
+        <summary>Paramètres</summary>
+        <div class="pwn-auto-opts">
+          <label title="si la page de réponse pose la question suivante (plusieurs tours d'affilée)">Tours enchaînés <input type="number" id="wp-rounds" value="1" min="1" max="500"></label>
+          <label>S'arrêter dès que ça apparaît (regex du flag)
+            <input type="text" id="wp-stop" value="[A-Za-z0-9_]{2,}\{[^}\n]+\}" spellcheck="false"></label>
+        </div>
+      </details>
+      <div id="wp-result" class="wp-result" aria-live="polite"></div>
     </div>
   </div>
 </section>

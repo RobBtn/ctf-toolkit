@@ -1495,3 +1495,57 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .wp-flag code { font-size: 1.05em; }
 .wp-resp { max-height: 180px; overflow: auto; white-space: pre-wrap; }
 .wp-rule { border: none; padding: 0; background: none; }
+
+/* ── Prog > Page web : tableau d'étapes (blocs reliés par des flèches) ── */
+.wp-page-card { margin-bottom: 16px; }
+.wp-page-card .wp-frame, .wp-page-card .wp-frame-empty { height: 440px; min-height: 0; }
+.wp-board-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.wp-board-head h2 { margin: 0; }
+.wp-add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.wp-addnode { border-radius: 999px; padding: 3px 11px; font-size: .9em; }
+.wp-board-hint { font-size: .86em; margin: 8px 0; }
+.wp-board-scroll { overflow: auto; border: 1px solid var(--border, #333); border-radius: 10px; }
+.wp-board { position: relative; min-height: 260px;
+  background-image: radial-gradient(color-mix(in srgb, currentColor 16%, transparent) 1px, transparent 1px); background-size: 18px 18px; }
+.wp-board-empty { position: absolute; left: 24px; top: 24px; right: 24px; }
+.wp-links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.wp-links marker path { fill: #adb5bd; }
+.wp-link { fill: none; stroke-width: 2.5; opacity: .9; }
+.wp-link-tmp { fill: none; stroke: #f59f00; stroke-width: 2.5; stroke-dasharray: 6 4; }
+.wp-link-del { position: absolute; width: 18px; height: 18px; padding: 0; border-radius: 50%; font-size: 12px; line-height: 16px; text-align: center;
+  opacity: .35; z-index: 3; }
+.wp-link-del:hover, .wp-link-del:focus-visible { opacity: 1; background: #e03131; color: #fff; border-color: transparent; }
+.wp-node { position: absolute; width: 224px; box-sizing: border-box; border: 1px solid var(--border, #333); border-top: 4px solid var(--nc);
+  border-radius: 10px; background: var(--card-bg, var(--bg, #1b1a20)); box-shadow: 0 4px 14px rgba(0,0,0,.25); z-index: 2; font-size: .88em; }
+.wp-node.sel { box-shadow: 0 0 0 2px var(--nc), 0 6px 18px rgba(0,0,0,.3); }
+.wp-node.picking { box-shadow: 0 0 0 3px #f59f00; }
+.wp-node.drop-ok { box-shadow: 0 0 0 3px #f59f00; }
+.wp-node.dragging { opacity: .85; z-index: 5; }
+.wp-node-h { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 4px 10px; cursor: grab; user-select: none; touch-action: none; }
+.wp-node.dragging .wp-node-h { cursor: grabbing; }
+.wp-node-t { font-weight: 600; color: var(--nc); }
+.wp-node-del { border: none; background: none; padding: 0 4px; font-size: 16px; line-height: 1; opacity: .55; cursor: pointer; color: inherit; }
+.wp-node-del:hover { opacity: 1; color: #e03131; }
+.wp-node-b { display: flex; flex-direction: column; gap: 5px; padding: 0 10px 6px; }
+.wp-node-b input, .wp-node-b select { width: 100%; box-sizing: border-box; font-size: .95em; padding: 3px 6px; min-width: 0; }
+.wn-row { display: flex; align-items: center; gap: 6px; }
+.wn-row .wn-name { flex: 1; }
+.wn-row select { flex: 1; }
+.wn-name { font-weight: 600; font-family: var(--mono, monospace); }
+.wn-where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wn-ins { opacity: .85; }
+.wn-formula { display: block; padding: 3px 6px; border-radius: 5px; background: rgba(112,72,232,.14); word-break: break-all; }
+.wn-formula.bad { opacity: .6; font-style: italic; }
+.wp-node-v { border-top: 1px dashed var(--border, #333); padding: 6px 10px 8px; display: flex; gap: 6px; align-items: flex-start; word-break: break-all; flex-wrap: wrap; }
+.wp-node-v .wp-qr-fix { width: 54px; height: 54px; }
+.wn-val-t { flex: 1; min-width: 0; }
+.wn-out { word-break: break-all; }
+.wn-resp { margin: 0; max-height: 120px; overflow: auto; white-space: pre-wrap; font-size: .95em; width: 100%; }
+.wp-node-v .wp-flag { width: 100%; padding: 4px 8px; }
+.wp-port { position: absolute; top: 12px; width: 14px; height: 14px; border-radius: 50%; background: var(--nc); border: 2px solid var(--card-bg, #1b1a20); box-sizing: border-box; }
+.wp-port.in { left: -8px; }
+.wp-port.out { right: -8px; cursor: crosshair; touch-action: none; }
+.wp-port.out:hover { transform: scale(1.35); }
+.wp-node-edit { margin-top: 12px; }
+.wp-node-edit:empty { display: none; }
+.wp-edit-hint { margin: 4px 0; }
