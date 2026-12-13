@@ -68,7 +68,9 @@ void main(){
   col += ink*pow(dif, 2.2)*(.3 + .5*crest);
   col += uB*sheen*.22;
   col += mix(vec3(1.), ink, .45)*spec*.55;
-  col *= 1. - .18*dot(uv*.8, uv*.8);
+  // barre très large et basse : pas de vignette horizontale (sinon les côtés
+  // noircissent et l'effet paraît centré). Léger assombrissement vertical seul.
+  col *= 1. - .25*uv.y*uv.y;
   col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)))*43758.5453) - .5)/160.;
   gl_FragColor = vec4(col, 1.);
 }`;
