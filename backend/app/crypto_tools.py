@@ -204,3 +204,74 @@ def freq_analysis(text: str) -> list[dict]:
         [{"char": c, "count": n, "pct": round(n / total * 100, 2)} for c, n in counts.items()],
         key=lambda r: -r["count"],
     )
+
+
+_COMMON_CRIBS = [" the ", "the ", " and ", "flag{", "CTF{", "ctf{", " flag", "http", " a ", " to "]
+
+
+def _looks_text(b: bytes) -> float:
+    if not b:
+        return 0.0
+    good = sum(1 for x in b if 32 <= x < 127 or x in (9, 10, 13))
+    return good / len(b)
+
+
+def xor_crib_drag(cipher_hexes: list[str], cribs: list[str]) -> dict:
+    """Clé réutilisée (two-time pad) : deux chiffrés XORés avec LA MÊME clé.
+    c1 ⊕ c2 = m1 ⊕ m2 (la clé disparaît). On « drague » chaque mot probable
+    (crib) le long de ce XOR : là où ça donne du texte lisible, le résultat
+    EST un morceau de l'autre message en clair."""
+    cts = []
+    for h in cipher_hexes:
+        hh = re.sub(r"[^0-9a-fA-F]", "", h)
+        if len(hh) % 2:
+            hh = hh[:-1]
+        try:
+            cts.append(bytes.fromhex(hh))
+        except ValueError:
+            continue
+    if len(cts) < 2:
+        return {"verdict": "Donne au moins deux chiffrés en hexadécimal (un par ligne), chiffrés "
+                           "avec la même clé.", "ok": False}
+
+    all_cribs = []
+    seen = set()
+    for c in (cribs or []) + _COMMON_CRIBS:
+        c = c.strip() if c.strip() else c  # garde les espaces internes/latéraux voulus
+        if c and c.lower() not in seen:
+            seen.add(c.lower())
+            all_cribs.append(c)
+
+    # On travaille sur la première paire (la plus courante) ; les autres paires
+    # sont signalées pour info.
+    a, b = cts[0], cts[1]
+    x = bytes(p ^ q for p, q in zip(a, b))
+    hits = []
+    for crib in all_cribs:
+        cb = crib.encode("latin1", "ignore")
+        if not cb or len(cb) > len(x):
+            continue
+        for pos in range(len(x) - len(cb) + 1):
+            frag = bytes(x[pos + i] ^ cb[i] for i in range(len(cb)))
+            if _looks_text(frag) == 1.0 and any(65 <= ch <= 90 or 97 <= ch <= 122 or ch == 0x20 for ch in frag):
+                hits.append({
+                    "crib": crib, "position": pos,
+                    "revele_dans_autre": frag.decode("latin1"),
+                    "score": round(_text_score(frag.decode("latin1")), 2),
+                })
+    # garde les plus plausibles d'abord (mots courants révélés), dédoublonne
+    hits.sort(key=lambda h: (-h["score"], h["position"]))
+    strong = [h for h in hits if h["score"] > 0]
+    # les fragments lisibles mais sans mot reconnu restent des pistes faibles :
+    # on ne les montre que s'il n'y a rien de mieux.
+    hits = strong[:40] if strong else hits[:15]
+    if hits:
+        verdict = (f"{len(hits)} position(s) où un mot probable révèle du texte lisible dans l'autre "
+                   "message. Chaque ligne « revele_dans_autre » est un morceau de l'autre clair : "
+                   "prolonge-le à la main (devine la suite, re-XORe) pour étendre le déchiffrement.")
+    else:
+        verdict = ("Aucun mot probable n'a révélé de texte lisible. Essaie un crib adapté au "
+                   "contenu (ajoute une ligne « crib: TON_MOT »), ou vérifie que les deux chiffrés "
+                   "partagent bien la même clé et sont alignés au même offset.")
+    return {"ok": True, "verdict": verdict, "c1_xor_c2_hex": x.hex(),
+            "longueur_commune": len(x), "paires_fournies": len(cts), "resultats": hits}
