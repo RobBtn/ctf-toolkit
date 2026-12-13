@@ -2627,6 +2627,19 @@ $("#btn-jwt-crack").addEventListener("click", async () => {
   catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
+// ── JWT : confusion RS->HS et forge HS256/kid ───────────────────────
+function jwtJson(sel) { const v = $(sel).value.trim(); if (!v) return {}; try { return JSON.parse(v); } catch (e) { throw new Error("payload JSON invalide : " + e.message); } }
+$("#btn-jwt-confusion").addEventListener("click", async () => {
+  const out = $("#jwt-output"); out.textContent = "…";
+  try { out.textContent = formatResult(await API.post("/api/web/jwt/confusion-rs-hs", { payload: jwtJson("#jwt-conf-payload"), public_key: $("#jwt-pubkey").value })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-jwt-forge-hs").addEventListener("click", async () => {
+  const out = $("#jwt-output"); out.textContent = "…";
+  try { out.textContent = formatResult(await API.post("/api/web/jwt/forge-hs256", { payload: jwtJson("#jwt-forge-payload"), secret: $("#jwt-forge-secret").value, kid: $("#jwt-forge-kid").value || undefined })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
 // ── Session Flask ────────────────────────────────────────────────────
 $("#btn-flask-decode").addEventListener("click", async () => {
   const out = $("#flask-output"); out.textContent = "…";

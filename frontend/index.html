@@ -1546,6 +1546,25 @@ POST|http://cible/generate.php|text=hello"></textarea>
         <button id="btn-jwt-forge-none">Forger alg=none (même payload)</button>
         <button id="btn-jwt-crack">Cracker le secret HS256 (rockyou)</button>
       </div>
+      <div class="step-block" style="margin-top:12px">
+        <h3 class="sec-head">Confusion RS256 → HS256</h3>
+        <p class="muted" style="margin:0 0 6px">La cible vérifie en RS256 avec sa clé publique : signe un token HS256 avec cette même clé publique. Colle la clé publique RSA (PEM) et le payload voulu.</p>
+        <textarea id="jwt-pubkey" rows="4" placeholder="-----BEGIN PUBLIC KEY-----&#10;...&#10;-----END PUBLIC KEY-----"></textarea>
+        <div class="button-row">
+          <input type="text" id="jwt-conf-payload" placeholder='payload JSON (ex: {"user":"admin"})' style="flex:1">
+          <button id="btn-jwt-confusion">Forger HS256 avec la clé publique</button>
+        </div>
+      </div>
+      <div class="step-block" style="margin-top:12px">
+        <h3 class="sec-head">Forger HS256 + injection kid</h3>
+        <p class="muted" style="margin:0 0 6px">kid qui pointe vers un fichier au contenu connu (ou /dev/null = clé vide) : signe avec la valeur que le serveur va lire.</p>
+        <div class="button-row">
+          <input type="text" id="jwt-forge-payload" placeholder='payload JSON (ex: {"admin":true})' style="flex:1">
+          <input type="text" id="jwt-forge-secret" placeholder="clé attendue (vide pour /dev/null)">
+          <input type="text" id="jwt-forge-kid" placeholder="kid (ex: ../../../../dev/null)">
+          <button id="btn-jwt-forge-hs">Forger</button>
+        </div>
+      </div>
       <pre id="jwt-output" class="output"></pre>
     </div>
 
