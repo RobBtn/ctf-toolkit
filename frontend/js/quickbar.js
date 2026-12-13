@@ -6,7 +6,7 @@
 // Avant : changer de challenge = 3 écrans plein écran (CTF -> catégorie ->
 // challenge), et aucun moyen d'ajouter un fichier à un challenge existant
 // (seulement à la création). Maintenant :
-//   - « Changer ▾ » (ou Ctrl+K) : liste de tous les challenges, récents
+//   - « Changer ▾ » (ou Alt+C) : liste de tous les challenges, récents
 //     d'abord, avec recherche -- un clic suffit ;
 //   - « + Fichier » : depuis l'ordinateur ou les Téléchargements récents,
 //     ou glisser-déposer n'importe où sur la page ; le fichier arrive dans
@@ -194,7 +194,8 @@
 
   // ── Clavier / clic à l'extérieur ────────────────────────────────────
   window.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !onboardingOpen()) {
+    // Alt+C (« Changer ») : Ctrl+K est déjà pris par la recherche d'outils
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyC" && !onboardingOpen()) {
       e.preventDefault();
       if (pop("#quick-switch").hidden) openSwitcher(); else closePops();
     } else if (e.key === "Escape") {

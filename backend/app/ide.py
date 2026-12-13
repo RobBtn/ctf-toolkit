@@ -22,7 +22,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from .config import detect_terminal
+from .config import detect_terminal, wsl_terminal_argv
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -79,6 +79,8 @@ def _term_wrap(cmd: list[str], cwd: Path) -> list[str] | None:
     if not term:
         return None
     t = Path(term).name
+    if t == "wt.exe":  # WSL : Windows Terminal sur la même distribution
+        return wsl_terminal_argv(str(cwd), cmd)
     return {
         "kitty": ["kitty", "--directory", str(cwd)] + cmd,
         "alacritty": ["alacritty", "--working-directory", str(cwd), "-e"] + cmd,

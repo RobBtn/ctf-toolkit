@@ -110,7 +110,7 @@ Variables d'environnement (optionnelles, mêmes noms que la fonction `ctf`) :
    téléchargements récents (ou dépose-en d'autres si besoin), donne un nom,
    et l'extraction + le recon de base tournent automatiquement : `file`,
    `exiftool`, `binwalk`, `strings`, QR, spectrogramme audio...
-   **Dans le bandeau, à tout moment** : « Changer ▾ » (ou **Ctrl+K**) pour
+   **Dans le bandeau, à tout moment** : « Changer ▾ » (ou **Alt+C**) pour
    passer d'un challenge à l'autre en un clic (recherche, flèches,
    Entrée) ; « + Fichier » pour ajouter une image/un fichier au challenge
    actif (depuis l'ordinateur ou les Téléchargements, ou en le glissant
