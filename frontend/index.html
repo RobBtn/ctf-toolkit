@@ -1044,6 +1044,21 @@
     </div>
 
     <div class="step-block">
+      <h3 class="sec-head">Générateurs « aléatoires » prévisibles</h3>
+      <p class="muted" style="margin:0 0 10px">Un jeton ou un OTP tiré d'un PRNG non cryptographique est prévisible si on en voit assez de sorties. Colle les sorties (une par ligne, décimal ou 0x) dans la zone de texte ci-dessus, puis :</p>
+      <div class="tile-grid cols-2">
+        <button class="tile" data-api="/api/crypto/mt19937-predict">
+          <span class="tile-title">Prédire Mersenne Twister (MT19937)</span>
+          <span class="tile-sub">le random de Python/PHP/… : avec 624 sorties 32 bits consécutives, reconstruit l'état et prédit la suite exacte</span>
+        </button>
+        <button class="tile" data-api="/api/crypto/lcg-solve">
+          <span class="tile-title">Casser un LCG (congruentiel linéaire)</span>
+          <span class="tile-sub">s→(a·s+c) mod m : retrouve m, a, c même inconnus à partir de quelques sorties, puis prédit</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="step-block">
       <h3 class="sec-head">Vigenère (avec la clé)</h3>
       <div class="button-row">
         <input type="text" id="vig-key" placeholder="clé (ex: LEMON)">
