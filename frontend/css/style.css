@@ -774,7 +774,13 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 /* Liseré du haut : léger balayage de couleur, très lent (18s) -- une
    touche vivante sans jamais attirer l'œil activement. Pseudo-élément
    plutôt que border-image, qui ne sait pas animer un dégradé. */
-.topbar { position: sticky; border-bottom: none; }
+.topbar { position: sticky; border-bottom: none; overflow: hidden; }
+/* Fond liquide (même étoffe que l'accueil), posé derrière le contenu. */
+.topbar-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  z-index: 0; pointer-events: none; opacity: .3;
+}
+.topbar > *:not(.topbar-bg) { position: relative; z-index: 1; }
 .topbar::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px;
   background: var(--accent);

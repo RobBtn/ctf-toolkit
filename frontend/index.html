@@ -1168,6 +1168,9 @@
       <button type="button" class="web-tool-btn" data-tool="catcher">
         <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg></span><span class="wt-label"><b>Bot admin / catcher</b><span class="wt-desc">Reçoit la requête d'un bot admin sur un lien à toi (XSS, SSRF).</span></span>
       </button>
+      <button type="button" class="web-tool-btn" data-tool="raw">
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-syringe"></use></svg></span><span class="wt-label"><b>Requête brute (Repeater)</b><span class="wt-desc">Colle une requête HTTP entière, {PAYLOAD} où tu veux, envoie-la ou lance un moteur d'injection dessus.</span></span>
+      </button>
       <button type="button" class="web-tool-btn" data-tool="advanced">
         <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-wrench"></use></svg></span><span class="wt-label"><b>Recon, fuzzing, sqlmap, hydra, nuclei, Caido</b><span class="wt-desc">Lance les gros outils externes : sqlmap, ffuf, nuclei, hydra, Caido.</span></span>
       </button>
@@ -1300,6 +1303,29 @@
       <pre id="attack-family-output" class="output"></pre>
     </div>
 
+    <div class="web-tool-panel" id="web-panel-raw" data-panel="raw" style="display:none">
+      <p class="muted" style="margin:10px 0">
+        Colle une requête HTTP complète (comme dans Burp/Caido Repeater) : ligne de requête, en-têtes,
+        ligne vide, puis le corps. Mets <code>{PAYLOAD}</code> à l'endroit exact à tester -- dans le chemin,
+        un en-tête, le cookie ou le corps. Le schéma et l'hôte viennent de l'en-tête <code>Host</code>
+        (schéma <code>https</code> si l'URL en haut de page est en https, sinon <code>http</code>).
+      </p>
+      <textarea id="raw-req" rows="12" spellcheck="false" style="width:100%;font-family:monospace" placeholder="POST /login.php?id={PAYLOAD} HTTP/1.1&#10;Host: cible:8080&#10;Cookie: sess=abc; role={PAYLOAD}&#10;Content-Type: application/x-www-form-urlencoded&#10;&#10;user=admin&amp;pass={PAYLOAD}"></textarea>
+      <div class="button-row" style="margin-top:10px">
+        <label class="field-label" for="raw-engine" style="margin:0">Que faire</label>
+        <select id="raw-engine" style="flex:1">
+          <option value="send">Envoyer tel quel (une fois) -- pas besoin de {PAYLOAD}</option>
+          <option value="sqli">SQLi (détection + extraction auto)</option>
+          <option value="cmdi">Injection de commande (auto)</option>
+          <option value="lfi">Inclusion / traversée de fichier (LFI)</option>
+          <option value="xss_stored">XSS stockée (revisite plusieurs pages)</option>
+          <option value="ssti_stored">SSTI stockée (6 moteurs)</option>
+        </select>
+        <button id="btn-raw-launch" class="tile primary" style="flex:0 0 auto">Lancer</button>
+      </div>
+      <pre id="raw-output" class="output"></pre>
+    </div>
+
     <div class="web-tool-panel" id="web-panel-advanced" data-panel="advanced" style="display:none">
       <div class="button-row">
         <button id="btn-link-caido">Lier Caido</button>
@@ -1325,7 +1351,7 @@
 
     <div class="web-tool-panel" id="web-panel-injections" data-panel="injections" style="display:none">
     <p class="muted">
-      <code>{PAYLOAD}</code> dans l'URL (et éventuellement les données POST) marque le point d'injection.
+      <code>{PAYLOAD}</code> marque le point d'injection : dans l'URL, dans les données POST, <b>ou dans le cookie</b> ci-dessous (le point d'injection n'est plus forcément un paramètre d'URL).
       "Configurer l'extraction SQL avancée" à l'étape 3 ci-dessus pré-remplit ces champs depuis le point choisi.
       1) Calibre avec un payload vrai/faux pour obtenir l'oracle, 2) lance l'extraction.
     </p>
@@ -1335,7 +1361,7 @@
     </div>
     <div class="button-row">
       <input type="text" id="sqli-data" placeholder="corps POST (optionnel), ex: id={PAYLOAD}&submit=1">
-      <input type="text" id="sqli-cookie" placeholder="cookie (optionnel)">
+      <input type="text" id="sqli-cookie" placeholder="cookie (optionnel) -- {PAYLOAD} ici injecte DANS le cookie">
       <button id="btn-copy-curl-sqli" type="button" title="Copier en commande curl">Copier en curl</button>
     </div>
 
@@ -1938,6 +1964,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
 <script src="js/ui-polish.js"></script>
 <script src="js/themes.js"></script>
 <script src="js/ob-bg.js"></script>
+<script src="js/topbar-bg.js"></script>
 <script src="js/quickbar.js"></script>
 </body>
 </html>

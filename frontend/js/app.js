@@ -2687,6 +2687,33 @@ function collectFamilyValues(idPrefix, fields) {
 }
 
 const ID_RANGE_HELP = "deux nombres séparés par une virgule, ex: 1,50 -- essaie chaque ID de cette plage";
+
+// Point d'injection libre : {PAYLOAD} ne se limite plus à l'URL/au corps POST.
+// Mets {PAYLOAD} dans le cookie ou dans un en-tête ci-dessous et le payload y
+// est injecté à chaque requête (SQLi/commande/LFI dans un cookie, un
+// X-Forwarded-For, etc.) -- plus besoin de remplir une valeur à la main.
+function parseHeaderLines(s) {
+  const h = {};
+  for (const line of s.split("\n")) {
+    const i = line.indexOf(":");
+    if (i < 0) continue;
+    const k = line.slice(0, i).trim();
+    if (k) h[k] = line.slice(i + 1).trim();
+  }
+  return h;
+}
+const INJECT_COOKIE_FIELD = {
+  key: "cookie", label: "Cookie (optionnel -- {PAYLOAD} injecte DANS le cookie)",
+  placeholder: "session=abc; id={PAYLOAD}",
+  help: "cookie envoyé à chaque requête. Mets {PAYLOAD} ici pour injecter dans le cookie au lieu de l'URL/du corps.",
+};
+const INJECT_HEADERS_FIELD = {
+  key: "headers", type: "textarea",
+  label: "En-têtes en plus (optionnel -- {PAYLOAD} possible)",
+  placeholder: "X-Forwarded-For: {PAYLOAD}\nAuthorization: Bearer ...",
+  help: "un en-tête par ligne : Nom: valeur. {PAYLOAD} dans une valeur l'injecte dans cet en-tête.",
+  transform: parseHeaderLines,
+};
 const ATTACK_FAMILIES = {
   bypass: {
     label: "Contournement d'en-tête (IP/LAN, user-agent admin...)",
@@ -2713,7 +2740,7 @@ const ATTACK_FAMILIES = {
       { key: "base_value", label: "Valeur de base", default: "1", help: "une valeur légitime à faire varier (un id existant, un login...)" },
       { key: "engine", label: "Moteur SQL", type: "select", options: ["mysql", "postgres", "mssql", "sqlite"], help: "pour choisir les bonnes fonctions au moment d'extraire une donnée" },
       { key: "query", label: "Donnée à extraire", default: "database()", help: "sous-requête SQL lue caractère par caractère une fois l'injection confirmée" },
-      { key: "cookie", label: "Cookie (optionnel)" },
+      INJECT_COOKIE_FIELD, INJECT_HEADERS_FIELD,
     ],
   },
   cmdi: {
@@ -2724,7 +2751,7 @@ const ATTACK_FAMILIES = {
       { key: "method", label: "Méthode", type: "select", options: ["GET", "POST"], default: () => webSelected?.method || "GET" },
       { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
       { key: "base_value", label: "Valeur de base", default: "127.0.0.1", help: "ex: une IP légitime si le champ sert à un ping" },
-      { key: "cookie", label: "Cookie (optionnel)" },
+      INJECT_COOKIE_FIELD, INJECT_HEADERS_FIELD,
     ],
   },
   idor: {
@@ -2754,7 +2781,7 @@ const ATTACK_FAMILIES = {
       { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
       { key: "source_page", label: "Page où se trouve ce champ (optionnel)", default: () => $("#web-url").value.trim(), help: "pour suivre ses liens (panel admin, export...)" },
       { key: "echo_urls", label: "Pages à revérifier en plus (une par ligne)", type: "textarea", transform: v => v.split("\n").map(s => s.trim()).filter(Boolean) },
-      { key: "cookie", label: "Cookie (optionnel)" },
+      INJECT_COOKIE_FIELD, INJECT_HEADERS_FIELD,
     ],
   },
   ssti_stored: {
@@ -2766,7 +2793,7 @@ const ATTACK_FAMILIES = {
       { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
       { key: "source_page", label: "Page où se trouve ce champ (optionnel)", default: () => $("#web-url").value.trim() },
       { key: "echo_urls", label: "Pages à revérifier en plus (une par ligne)", type: "textarea", transform: v => v.split("\n").map(s => s.trim()).filter(Boolean) },
-      { key: "cookie", label: "Cookie (optionnel)" },
+      INJECT_COOKIE_FIELD, INJECT_HEADERS_FIELD,
     ],
   },
   lfi: {
@@ -2776,7 +2803,7 @@ const ATTACK_FAMILIES = {
       { key: "url_template", label: "URL avec {PAYLOAD}", default: () => webSelected?.url_template || $("#web-url").value.trim(), help: "{PAYLOAD} marque où va le chemin, ex: page.php?file={PAYLOAD}" },
       { key: "method", label: "Méthode", type: "select", options: ["GET", "POST"], default: () => webSelected?.method || "GET" },
       { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
-      { key: "cookie", label: "Cookie (optionnel)" },
+      INJECT_COOKIE_FIELD, INJECT_HEADERS_FIELD,
     ],
   },
   readfile: {
@@ -2787,7 +2814,7 @@ const ATTACK_FAMILIES = {
       { key: "target_file", label: "Fichier à lire", default: "/etc/passwd", help: "ex: /etc/passwd, /flag.txt, config.php, index.php" },
       { key: "method", label: "Méthode", type: "select", options: ["GET", "POST"], default: () => webSelected?.method || "GET" },
       { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
-      { key: "cookie", label: "Cookie (optionnel)" },
+      INJECT_COOKIE_FIELD, INJECT_HEADERS_FIELD,
     ],
   },
   open_redirect: {
@@ -2967,6 +2994,74 @@ $("#btn-tool-launch")?.addEventListener("click", async () => {
     const values = collectFamilyValues("tool", fam.fields);
     out.textContent = formatResult(await API.post(fam.endpoint, fam.buildBody(values)));
   } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+// ── Requête brute (Repeater) : coller une requête HTTP entière et soit
+// l'envoyer telle quelle, soit la donner à un moteur d'injection existant --
+// {PAYLOAD} peut être N'IMPORTE OÙ (chemin, en-tête, cookie, corps), on ne
+// découpe plus en champs séparés. Le Cookie reste dans les en-têtes : le
+// backend y substitue {PAYLOAD} comme dans tout autre en-tête.
+function parseRawRequest(raw) {
+  const text = (raw || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const sep = text.indexOf("\n\n");
+  const head = sep >= 0 ? text.slice(0, sep) : text;
+  const body = sep >= 0 ? text.slice(sep + 2) : "";
+  const lines = head.split("\n").filter(l => l.length);
+  if (!lines.length) throw new Error("requête vide");
+  const m = lines[0].match(/^(\S+)\s+(\S+)(?:\s+HTTP\/[\d.]+)?\s*$/);
+  if (!m) throw new Error("première ligne invalide (attendu : MÉTHODE /chemin HTTP/1.1)");
+  const method = m[1].toUpperCase();
+  let path = m[2];
+  const headers = {};
+  let host = "";
+  for (const line of lines.slice(1)) {
+    const c = line.indexOf(":");
+    if (c < 0) continue;
+    const k = line.slice(0, c).trim();
+    const v = line.slice(c + 1).trim();
+    const lk = k.toLowerCase();
+    if (lk === "host") { host = v; continue; }
+    if (lk === "content-length") continue; // recalculé par httpx après substitution
+    headers[k] = v;
+  }
+  if (!/^https?:\/\//i.test(path)) {
+    if (!host) throw new Error("en-tête Host manquant (nécessaire pour construire l'URL)");
+    let scheme = "http";
+    try { if (new URL($("#web-url").value.trim()).protocol === "https:") scheme = "https"; } catch (e) { /* URL en haut vide/invalide */ }
+    path = scheme + "://" + host + (path.startsWith("/") ? path : "/" + path);
+  }
+  return { method, url: path, headers, body: body.length ? body : null };
+}
+
+$("#btn-raw-launch")?.addEventListener("click", async () => {
+  const out = $("#raw-output");
+  out.textContent = "…";
+  let p;
+  try { p = parseRawRequest($("#raw-req").value); }
+  catch (e) { out.textContent = "Erreur de lecture de la requête : " + e.message; return; }
+  const engine = $("#raw-engine").value;
+  const vc = viaCaido();
+  if (engine !== "send") {
+    const hay = p.url + " " + (p.body || "") + " " + Object.values(p.headers).join(" ");
+    if (!hay.includes("{PAYLOAD}")) {
+      out.textContent = "Mets {PAYLOAD} quelque part dans la requête (chemin, en-tête, cookie ou corps) pour ce moteur.";
+      return;
+    }
+  }
+  const RAW_ENGINES = {
+    send:        { ep: "/api/web/request",           tmpl: false },
+    sqli:        { ep: "/api/web/sqli/auto-detect",  tmpl: true, extra: { base_value: "1" } },
+    cmdi:        { ep: "/api/web/cmdi/auto-detect",  tmpl: true, extra: { base_value: "" } },
+    lfi:         { ep: "/api/web/lfi/test",          tmpl: true },
+    xss_stored:  { ep: "/api/web/xss/probe-stored",  tmpl: true },
+    ssti_stored: { ep: "/api/web/ssti/probe-stored", tmpl: true },
+  };
+  const cfg = RAW_ENGINES[engine];
+  const body = cfg.tmpl
+    ? { url_template: p.url, method: p.method, data_template: p.body, headers: p.headers, via_caido: vc, ...(cfg.extra || {}) }
+    : { url: p.url, method: p.method, data: p.body, headers: p.headers, via_caido: vc };
+  try { out.textContent = formatResult(await API.post(cfg.ep, body)); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
 let currentCatcherId = null;

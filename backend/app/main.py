@@ -123,6 +123,18 @@ async def journal_middleware(request: Request, call_next):
     return response
 
 
+@app.middleware("http")
+async def no_stale_frontend(request: Request, call_next):
+    """Les fichiers de l'interface (HTML, JS, CSS) sont revalidés à chaque
+    chargement : sans ça, le navigateur garde l'ancienne version en cache
+    après une mise à jour et un simple rechargement ne suffit pas. Un
+    fichier inchangé coûte juste une réponse 304."""
+    response = await call_next(request)
+    if not request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-cache")
+    return response
+
+
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 if FRONTEND_DIR.exists():
     app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

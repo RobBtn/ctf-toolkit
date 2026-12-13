@@ -1578,7 +1578,7 @@ body.onboarding-active #onboarding { background: var(--bg); }
   animation: ob-fade 1.6s cubic-bezier(.2, .8, .2, 1) both;
 }
 @keyframes ob-fade { from { opacity: 0; } to { opacity: 1; } }
-#onboarding .ob-screen { position: relative; z-index: 1; padding: clamp(40px, 6vh, 90px) clamp(20px, 4vw, 80px); }
+#onboarding .ob-screen { position: relative; z-index: 1; padding: clamp(16px, 4vh, 60px) clamp(20px, 4vw, 80px); }
 #onboarding::after {
   content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
   background: radial-gradient(clamp(300px, 30vw, 620px) circle at var(--ob-mx, 50%) var(--ob-my, 40%),
@@ -1594,9 +1594,9 @@ body.onboarding-active #onboarding { background: var(--bg); }
 #onboarding#onboarding #ob-start .ob-center { max-width: min(1240px, 88vw); }
 #onboarding#onboarding .ob-center { max-width: min(1100px, 88vw); }
 #onboarding#onboarding .ob-center.ob-wide { max-width: min(760px, 88vw); }
-#onboarding#onboarding .ob-hero { margin-bottom: clamp(28px, 4.5vh, 64px); }
+#onboarding#onboarding .ob-hero { margin-bottom: clamp(16px, 3.5vh, 48px); }
 #onboarding#onboarding .ob-wordmark {
-  display: inline-flex; align-items: center; gap: 10px; margin-bottom: clamp(14px, 2vh, 26px);
+  display: inline-flex; align-items: center; gap: 10px; margin-bottom: clamp(8px, 1.6vh, 22px);
   font-family: "Unbounded", var(--font-ui); font-weight: 700; font-size: clamp(11px, .8vw, 14px);
   letter-spacing: .34em; text-transform: uppercase; color: var(--text-2); text-shadow: none;
   padding: 7px 16px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
@@ -1609,27 +1609,27 @@ body.onboarding-active #onboarding { background: var(--bg); }
 @keyframes ob-pulse { 50% { opacity: .35; transform: scale(.7); } }
 #onboarding#onboarding .ob-title {
   font-family: "Unbounded", var(--font-ui); font-weight: 800; line-height: 1.02; letter-spacing: -0.045em;
-  font-size: clamp(30px, 3.4vw, 64px); margin-bottom: clamp(22px, 3.5vh, 44px); text-shadow: none;
+  font-size: clamp(24px, min(3.4vw, 5vh), 60px); margin-bottom: clamp(14px, 3vh, 40px); text-shadow: none;
   background: linear-gradient(105deg, var(--text) 0%, var(--text) 38%, color-mix(in srgb, var(--accent) 80%, var(--text)) 50%, var(--text) 62%, var(--text) 100%);
   background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 #onboarding#onboarding #ob-start .ob-title::after { content: none; }
-#onboarding#onboarding #ob-start .ob-title { font-size: clamp(38px, 5.4vw, 108px); margin-bottom: clamp(12px, 2vh, 24px); }
+#onboarding#onboarding #ob-start .ob-title { font-size: clamp(30px, min(5vw, 8vh), 96px); margin-bottom: clamp(8px, 1.6vh, 20px); }
 #onboarding#onboarding .ob-tagline {
-  max-width: 56ch; font-size: clamp(14px, 1.1vw, 21px); line-height: 1.55;
+  max-width: 56ch; font-size: clamp(13px, min(1.1vw, 1.9vh), 20px); line-height: 1.5;
   color: color-mix(in srgb, var(--text) 66%, transparent);
 }
 #onboarding .ob-breadcrumb { text-align: center; color: var(--muted); }
 
 /* ── tuiles ────────────────────────────────────────────────────────── */
-#onboarding#onboarding .tile-grid { perspective: 1200px; gap: clamp(12px, 1.3vw, 24px); }
+#onboarding#onboarding .tile-grid { perspective: 1200px; gap: clamp(10px, min(1.2vw, 1.8vh), 22px); }
 #onboarding#onboarding #ob-start-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #onboarding#onboarding button.tile {
   --r: clamp(16px, 1.4vw, 26px);
   position: relative; overflow: hidden; isolation: isolate; text-align: left;
   display: flex; flex-direction: column; justify-content: flex-end; gap: 6px;
-  min-height: clamp(120px, 9vw, 180px); padding: clamp(18px, 1.5vw, 30px);
-  padding-right: calc(clamp(18px, 1.5vw, 30px) + clamp(40px, 3vw, 54px));
+  min-height: clamp(64px, 9vh, 130px); padding: clamp(12px, min(1.4vw, 2.2vh), 26px);
+  padding-right: calc(clamp(12px, min(1.4vw, 2.2vh), 26px) + clamp(34px, min(2.8vw, 4.6vh), 50px));
   border-radius: var(--r); border: 1px solid color-mix(in srgb, var(--text) 11%, transparent);
   background:
     linear-gradient(160deg, color-mix(in srgb, var(--text) 7%, transparent), color-mix(in srgb, var(--text) 1.5%, transparent) 60%),
@@ -1639,18 +1639,18 @@ body.onboarding-active #onboarding { background: var(--bg); }
   transform: perspective(1200px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   transition: transform .5s cubic-bezier(.16, 1, .3, 1), box-shadow .5s cubic-bezier(.16, 1, .3, 1), border-color .3s, background .3s;
 }
-#onboarding#onboarding #ob-start-tiles button.tile { min-height: clamp(170px, 15vw, 300px); }
+#onboarding#onboarding #ob-start-tiles button.tile { min-height: clamp(96px, 17vh, 220px); }
 #onboarding#onboarding button.tile .tile-title {
   font-family: "Unbounded", var(--font-ui); font-weight: 700; letter-spacing: -0.025em; color: var(--text);
-  font-size: clamp(16px, 1.25vw, 24px); line-height: 1.15;
+  font-size: clamp(14px, min(1.2vw, 2.1vh), 22px); line-height: 1.15;
 }
-#onboarding#onboarding #ob-start-tiles button.tile .tile-title { font-size: clamp(19px, 1.75vw, 34px); }
-#onboarding#onboarding button.tile .tile-sub { font-size: clamp(12.5px, .9vw, 16px); color: color-mix(in srgb, var(--text) 58%, transparent); line-height: 1.45; }
+#onboarding#onboarding #ob-start-tiles button.tile .tile-title { font-size: clamp(16px, min(1.6vw, 2.8vh), 30px); }
+#onboarding#onboarding button.tile .tile-sub { font-size: clamp(11.5px, min(.9vw, 1.6vh), 15px); color: color-mix(in srgb, var(--text) 58%, transparent); line-height: 1.45; }
 
 /* icône en pastille, en haut à gauche */
 #onboarding .tile-ic {
-  position: absolute; top: clamp(18px, 1.5vw, 30px); left: clamp(18px, 1.5vw, 30px);
-  display: grid; place-items: center; width: clamp(40px, 3vw, 58px); aspect-ratio: 1; border-radius: 30%;
+  position: absolute; top: clamp(12px, min(1.4vw, 2.2vh), 26px); left: clamp(12px, min(1.4vw, 2.2vh), 26px);
+  display: grid; place-items: center; width: clamp(30px, min(2.8vw, 4.8vh), 52px); aspect-ratio: 1; border-radius: 30%;
   color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
   transition: transform .6s cubic-bezier(.16, 1, .3, 1), background .3s, color .3s;
@@ -1658,8 +1658,8 @@ body.onboarding-active #onboarding { background: var(--bg); }
 #onboarding .tile-ic .ic { width: 46%; height: 46%; }
 /* flèche en rond, en bas à droite */
 #onboarding .tile-go {
-  position: absolute; right: clamp(16px, 1.4vw, 28px); bottom: clamp(16px, 1.4vw, 28px);
-  display: grid; place-items: center; width: clamp(36px, 2.7vw, 50px); aspect-ratio: 1; border-radius: 50%;
+  position: absolute; right: clamp(12px, min(1.3vw, 2vh), 26px); bottom: clamp(12px, min(1.3vw, 2vh), 26px);
+  display: grid; place-items: center; width: clamp(30px, min(2.6vw, 4.4vh), 46px); aspect-ratio: 1; border-radius: 50%;
   color: var(--text-2); border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
   transition: transform .6s cubic-bezier(.16, 1, .3, 1), background .3s, color .3s, border-color .3s;
 }
@@ -1731,7 +1731,7 @@ body.onboarding-active #onboarding { background: var(--bg); }
 
 /* champs et listes des écrans suivants */
 #onboarding#onboarding input[type="text"] {
-  font-size: clamp(15px, 1.1vw, 20px); padding: 14px 18px; border-radius: 14px;
+  font-size: clamp(14px, min(1.1vw, 1.9vh), 19px); padding: clamp(9px, 1.6vh, 14px) 16px; border-radius: 14px;
   background: color-mix(in srgb, var(--bg-card) 55%, transparent); backdrop-filter: blur(16px);
   border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
 }
@@ -1742,7 +1742,7 @@ body.onboarding-active #onboarding { background: var(--bg); }
 
 /* « Entrer sans challenge » */
 #onboarding#onboarding .ob-free {
-  display: flex; align-items: center; gap: 12px; margin: clamp(20px, 3vh, 40px) auto 0; padding: 12px 14px 12px 22px;
+  display: flex; align-items: center; gap: 12px; margin: clamp(12px, 2.6vh, 36px) auto 0; padding: clamp(7px, 1.2vh, 12px) 12px clamp(7px, 1.2vh, 12px) 20px;
   border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
   background: color-mix(in srgb, var(--bg-card) 42%, transparent); backdrop-filter: blur(18px);
   color: var(--text-2); font-size: clamp(13px, .95vw, 17px); font-weight: 500;
@@ -1779,3 +1779,8 @@ body.onboarding-active #onboarding { background: var(--bg); }
 @media (prefers-reduced-motion: reduce) {
   #onboarding#onboarding button.tile, #onboarding#onboarding button.tile:hover { transform: none; }
 }
+
+/* tout tient sur une page : la tuile à icône garde la place de sa pastille */
+#onboarding#onboarding #ob-start-tiles button.tile { padding-top: calc(clamp(12px, min(1.4vw, 2.2vh), 26px) + clamp(30px, min(2.8vw, 4.8vh), 52px) + 8px); }
+#onboarding#onboarding .tile-grid:not(#ob-start-tiles) { grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); }
+#onboarding .ob-screen#ob-new-file .downloads-list { max-height: 34vh; overflow: auto; }
