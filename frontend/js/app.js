@@ -2100,6 +2100,12 @@ async function loadWordlists() {
 
 function viaCaido() { return $("#via-caido").checked; }
 
+$("#btn-js-recon").addEventListener("click", async () => {
+  const out = $("#js-recon-output"); out.style.display = ""; out.textContent = "Téléchargement et analyse des scripts…";
+  try { out.textContent = formatResult(await API.post("/api/web/js-recon", { url: $("#web-url").value.trim(), via_caido: viaCaido() })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
 async function refreshCaidoStatus() {
   const el = $("#caido-status");
   try {

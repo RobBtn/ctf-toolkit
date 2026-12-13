@@ -10,7 +10,7 @@ import json
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from .. import web_tokens
+from .. import web_recon, web_tokens
 from ..config import find_rockyou
 
 router = APIRouter(prefix="/api/web", tags=["web"])
@@ -113,3 +113,14 @@ def jwt_forge_hs256(body: JwtForgeHs256Body):
             "verdict": "Si le serveur résout le kid vers une valeur que tu connais (fichier au "
                        "contenu prévisible, /dev/null = clé vide, ou injection renvoyant une valeur "
                        "choisie), signe avec cette valeur et il acceptera le token."}
+
+
+class JsReconBody(BaseModel):
+    url: str
+    via_caido: bool = False
+
+
+@router.post("/js-recon")
+async def js_recon(body: JsReconBody):
+    """Récupère la page et ses scripts, en extrait endpoints et secrets."""
+    return await web_recon.recon(body.url, body.via_caido)
