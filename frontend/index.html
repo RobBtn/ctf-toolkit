@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="css/theme.css">
 <script>try { document.documentElement.dataset.theme = localStorage.getItem("ctftk-theme") || "graphite"; } catch (e) {}</script>
 </head>
-<body>
+<body class="onboarding-active">
 <!-- Icônes : Lucide (https://lucide.dev), licence ISC -->
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
 <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol><symbol id="i-corner-down-left" viewBox="0 0 24 24"><path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
@@ -78,6 +78,9 @@
           <span class="tile-sub">déjà commencé précédemment</span>
         </button>
       </div>
+      <button type="button" class="ob-free" id="ob-btn-free">
+        Entrer sans challenge : toutes les catégories <span class="ob-free-arrow">→</span> <kbd>Échap</kbd>
+      </button>
     </div>
   </div>
 
@@ -1906,5 +1909,6 @@ POST|http://cible/generate.php|text=hello"></textarea>
 <script src="js/app.js"></script>
 <script src="js/ui-polish.js"></script>
 <script src="js/themes.js"></script>
+<script src="js/ob-bg.js"></script>
 </body>
 </html>

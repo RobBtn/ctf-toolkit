@@ -469,9 +469,15 @@ async function offerQuickCreateTile() {
 }
 function endOnboarding(category) {
   document.body.classList.remove("onboarding-active");
-  switchTab(TAB_BY_CATEGORY[(category || "").toLowerCase()] || "dashboard");
+  if (category) switchTab(TAB_BY_CATEGORY[category.toLowerCase()] || "dashboard");
+  else updateSaveChallBtn(); // entrée libre : on reste sur l'onglet ouvert
 }
 $("#btn-reopen-onboarding").addEventListener("click", startOnboarding);
+$("#ob-btn-free").addEventListener("click", () => endOnboarding(""));
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !document.body.classList.contains("onboarding-active")) return;
+  if (ob.stack.length > 1) obBack(); else endOnboarding("");
+});
 
 async function offerContinueTile() {
   const grid = $("#ob-start-tiles");
@@ -4430,10 +4436,10 @@ $("#btn-grep-flags").addEventListener("click", async () => {
 
 // ── Init ─────────────────────────────────────────────────────────────
 (async function init() {
-  // Plus d'écran de démarrage imposé : on arrive directement dans l'outil,
-  // toutes les catégories ouvertes, sans challenge. On en enregistre un
-  // quand on veut (« Enregistrer le challenge »), ou on en rouvre un
-  // (« Ouvrir un challenge », qui mène à l'ancien écran de démarrage).
+  // Accueil au lancement, mais jamais bloquant : « Entrer sans challenge »
+  // (ou Échap) ouvre toutes les catégories sans challenge. On en enregistre
+  // un quand on veut (« Enregistrer le challenge » dans un onglet).
+  startOnboarding();
   renderActiveBadge();
   await loadToolsStatus();
   await loadWordlists();
