@@ -192,9 +192,9 @@
     "semantic_hash": ""
   },
   "frontend/js/app.js": {
-    "mtime": 1797165356.497052,
-    "seen": 1797165430.469515,
-    "ast_hash": "361dd6e068d28b3d6dfceddfd1c515a5",
+    "mtime": 1797165802.8477058,
+    "seen": 1797165892.7560523,
+    "ast_hash": "34820577c7688523a3892b9e48df04c7",
     "semantic_hash": ""
   },
   "frontend/js/ui-polish.js": {
@@ -246,9 +246,9 @@
     "semantic_hash": ""
   },
   "frontend/index.html": {
-    "mtime": 1797165380.504213,
-    "seen": 1797165430.469515,
-    "ast_hash": "5b25d0c6cbf9d2824a6fb172e2911d6a",
+    "mtime": 1797165766.3347063,
+    "seen": 1797165892.7560523,
+    "ast_hash": "19a1330a993994b14ac390dcc32ae691",
     "semantic_hash": ""
   },
   "frontend/vendor/cyberchef/README.md": {
