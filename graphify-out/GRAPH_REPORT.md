@@ -1,17 +1,17 @@
 # Graph Report - ctf-toolkit  (2026-12-13)
 
 ## Corpus Check
-- 51 files · ~108,485 words
+- 52 files · ~109,464 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 6 file(s) not represented in the graph (top: (none) 3, .css 2, .fish 1)
 
 ## Summary
-- 1339 nodes · 3084 edges · 73 communities (60 shown, 13 thin omitted)
-- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 63 edges (avg confidence: 0.88)
+- 1347 nodes · 3093 edges · 83 communities (68 shown, 15 thin omitted)
+- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 66 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ac793b7f`
+- Built from commit: `fc354d87`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -26,7 +26,7 @@
 - calc_helpers.py
 - offerQuickCreateTile
 - BaseModel
-- main.py
+- osint.py
 - stego_lab.py
 - classic_ciphers.py
 - send_request
@@ -37,7 +37,7 @@
 - crypto_tools.py
 - scan
 - angecryption.py
-- ctf_banner.py
+- web_proxy
 - webprog.py
 - rsa_tools.py
 - renderPwnRules
@@ -71,6 +71,7 @@
 - lcount
 - num2words
 - nums
+- forensics.py
 - xorstr
 - renderFamilyFields
 - api.js
@@ -80,14 +81,23 @@
 - pwn.py
 - stego_tools.py
 - caido_integration.py
-- list_challenges_summary
+- make_client
 - updatePwnRuleValues
 - renderBlockEditor
+- main.py
 - pwnRegTest
 - ob-bg.js
-- challenges_core.py
-- make_client
+- run_cmd
+- journal_middleware
+- find_flag_hints
+- app/__init__.py
+- audio_bpm_detect
 - crack
+- topbar-bg.js
+- ensure_solve
+- ssh_ws
+- bypass_sweep
+- whitespace_decode
 
 ## God Nodes (most connected - your core abstractions)
 1. `run_cmd()` - 56 edges
@@ -116,19 +126,19 @@
 ## Import Cycles
 - None detected.
 
-## Communities (73 total, 13 thin omitted)
+## Communities (83 total, 15 thin omitted)
 
 ### Community 0 - "re"
-Cohesion: 0.17
-Nodes (10): _b64d(), CalcError, _div(), evaluate(), ev(), _fact(), _iroot(), _mul() (+2 more)
+Cohesion: 0.19
+Nodes (9): CalcError, _div(), evaluate(), ev(), _fact(), _iroot(), _mul(), _num() (+1 more)
 
 ### Community 1 - "app.js"
 Cohesion: 0.02
 Nodes (78): ATTACK_FAMILIES, AUDIO_MODE_LABEL, audioChain, audioOrigPlayer, audioResultPlayer, BITS_PRESETS, BLK_CATS, BLK_FUNC_BY (+70 more)
 
 ### Community 2 - "tool_available"
-Cohesion: 0.07
-Nodes (36): run_cmd_full(), tool_available(), binwalk(), carve(), _decode_possible_creds(), entropy(), extract_http_objects(), hexdump() (+28 more)
+Cohesion: 0.11
+Nodes (23): checksec(), cyclic(), cyclic_find(), CyclicBody, CyclicFindBody, disasm(), _find_dynsym_address(), _find_string_offset() (+15 more)
 
 ### Community 3 - "idor_sweep"
 Cohesion: 0.40
@@ -136,15 +146,15 @@ Nodes (3): idor_sweep_route(), IdorSweepBody, idor_sweep()
 
 ### Community 4 - "web_attack.py"
 Cohesion: 0.08
-Nodes (37): bypass_sweep_route(), BypassSweepBody, catcher_poll(), catcher_stop(), CatcherIdBody, cmdi_auto_detect_route(), cmdi_test(), CmdiAutoDetectBody (+29 more)
+Nodes (30): caido_send(), CaidoSendBody, catcher_poll(), catcher_stop(), CatcherIdBody, cmdi_auto_detect_route(), CmdiAutoDetectBody, cors_check_route() (+22 more)
 
 ### Community 5 - "resolve_in_challenge"
-Cohesion: 0.09
-Nodes (14): resolve_in_challenge(), BitsBody, carve_offset(), CarveOffsetBody, ColorBody, diff(), DiffBody, extract_appended_route() (+6 more)
+Cohesion: 0.15
+Nodes (15): resolve_in_challenge(), AngeDecryptBody, BitsBody, carve_offset(), CarveOffsetBody, ColorBody, colors(), diff() (+7 more)
 
 ### Community 6 - "run_cmd"
-Cohesion: 0.13
-Nodes (24): challenge_dir(), run_cmd(), analyze_image(), audio_bpm_detect(), audio_channels(), audio_reshape(), binwalk_extract(), bitplanes() (+16 more)
+Cohesion: 0.14
+Nodes (16): challenge_dir(), analyze_image(), audio_channels(), binwalk_extract(), bitplanes(), channels(), gif_frames_route(), pdf_scan() (+8 more)
 
 ### Community 7 - "calc_helpers.py"
 Cohesion: 0.07
@@ -158,9 +168,9 @@ Nodes (11): autoChallName(), baseName(), currentTabCategory(), lastCategory(), o
 Cohesion: 0.18
 Nodes (16): _parse_int(), rsa_batch_gcd(), rsa_common_modulus(), rsa_fermat(), rsa_hastad(), rsa_small_e(), rsa_wiener(), RsaBatchGcdBody (+8 more)
 
-### Community 10 - "main.py"
-Cohesion: 0.07
-Nodes (15): log_action(), journal_middleware(), no_stale_frontend(), _resolve(), zip_crack(), dns_lookup(), gps(), grep_flags() (+7 more)
+### Community 10 - "osint.py"
+Cohesion: 0.22
+Nodes (7): dns_lookup(), gps(), grep_flags(), hashes(), _looks_like_flag(), _resolve(), reverse_image_links()
 
 ### Community 11 - "stego_lab.py"
 Cohesion: 0.15
@@ -172,15 +182,15 @@ Nodes (21): a1z26_decode(), atbash(), _b91_decode(), bacon_decode(), _base_decod
 
 ### Community 13 - "send_request"
 Cohesion: 0.11
-Nodes (14): _build_form_data(), _build_xss_chain_payload(), _crawl_and_check(), _fetch_forms(), _finalize_chain_result(), _same_origin_links(), weak_auth_sweep(), _try() (+6 more)
+Nodes (13): _build_form_data(), _build_xss_chain_payload(), _crawl_and_check(), _fetch_forms(), _same_origin_links(), weak_auth_sweep(), _try(), WeakAuthSweepBody (+5 more)
 
 ### Community 14 - "get"
-Cohesion: 0.08
-Nodes (21): get_challenge_detail(), get_current_workspace(), last_used_ctf(), list_categories(), list_challenges(), list_ctfs(), list_recent_downloads(), recent_categories() (+13 more)
+Cohesion: 0.07
+Nodes (25): get_challenge_detail(), get_current_workspace(), last_used_ctf(), list_categories(), list_challenges(), list_challenges_summary(), list_ctfs(), list_recent_downloads() (+17 more)
 
 ### Community 15 - "web_tools.py"
-Cohesion: 0.07
-Nodes (26): sqli_auto_detect_route(), sqli_blind_extract(), SqliAutoDetectBody, SqliExtractBody, web_proxy(), blind_extract(), ask(), build_payload() (+18 more)
+Cohesion: 0.13
+Nodes (12): sqli_auto_detect_route(), sqli_blind_extract(), SqliExtractBody, blind_extract(), ask(), build_payload(), evaluate_oracle(), ExtractProgress (+4 more)
 
 ### Community 16 - "qr_decode.py"
 Cohesion: 0.08
@@ -195,16 +205,16 @@ Cohesion: 0.14
 Nodes (9): freq_analysis(), guess_repeating_xor_keylen(), multi_decode_attempts(), record(), _printable_score(), xor_repeating_key(), xor_single_byte_bruteforce(), xor_repeating() (+1 more)
 
 ### Community 19 - "scan"
-Cohesion: 0.18
-Nodes (5): _extract_sink_hints(), _FormParser, recon(), scan(), UrlBody
+Cohesion: 0.22
+Nodes (4): _extract_sink_hints(), _FormParser, scan(), UrlBody
 
 ### Community 20 - "angecryption.py"
-Cohesion: 0.13
-Nodes (10): craft(), detect_type(), parse_iv(), parse_key(), solve(), _xor(), AngeCraftBody, angecryption_craft() (+2 more)
+Cohesion: 0.14
+Nodes (9): craft(), detect_type(), parse_iv(), parse_key(), solve(), _xor(), AngeCraftBody, angecryption_craft() (+1 more)
 
-### Community 21 - "ctf_banner.py"
-Cohesion: 0.60
-Nodes (3): main(), render(), try_figlet()
+### Community 21 - "web_proxy"
+Cohesion: 0.15
+Nodes (12): web_proxy(), proxy_cookie_namespace(), _proxy_wrap(), rewrite_css_urls_for_proxy(), _rewrite_cssurl(), rewrite_html_for_proxy(), _fix_form_tag(), _rewrite_attr() (+4 more)
 
 ### Community 22 - "webprog.py"
 Cohesion: 0.12
@@ -236,7 +246,7 @@ Nodes (8): catcher_start(), _CatcherServer, ssti_probe_stored(), StoredSstiProbe
 
 ### Community 29 - "config.py"
 Cohesion: 0.15
-Nodes (13): _detect_downloads_dir(), detect_editor(), detect_image_viewer(), detect_terminal(), find_rockyou(), install_missing(), status(), detect_distro() (+5 more)
+Nodes (12): detect_editor(), detect_image_viewer(), detect_terminal(), find_rockyou(), install_missing(), status(), detect_distro(), extend_path() (+4 more)
 
 ### Community 30 - "ide.py"
 Cohesion: 0.20
@@ -267,20 +277,20 @@ Cohesion: 0.25
 Nodes (7): divisors(), factor(), isprime(), nextprime(), phi(), _pollard(), prevprime()
 
 ### Community 37 - "challenges.py"
-Cohesion: 0.13
-Nodes (16): set_current_workspace(), set_flag(), update_notes(), kitty_remote_socket(), launch_detached(), create_challenge(), CurrentWorkspaceBody, FlagBody (+8 more)
+Cohesion: 0.11
+Nodes (19): set_current_workspace(), update_notes(), _detect_downloads_dir(), kitty_remote_socket(), launch_detached(), create_challenge(), CurrentWorkspaceBody, FlagBody (+11 more)
 
 ### Community 39 - "_pack"
 Cohesion: 0.40
 Nodes (5): p16(), p32(), p64(), p8(), _pack()
 
 ### Community 40 - "_fix_png_dimensions_full"
-Cohesion: 0.22
-Nodes (4): _ensure_wav_pcm16(), _fix_png_dimensions_full(), crop_bottom_strip(), ocr_preprocess()
+Cohesion: 0.14
+Nodes (7): _fix_png_dimensions_full(), fix_png_dimensions_route(), identify(), jpeg_sof_info(), crop_bottom_strip(), jpeg_find_sof_dimensions(), ocr_preprocess()
 
 ### Community 41 - "crypto.py"
-Cohesion: 0.16
-Nodes (20): a1z26(), atbash(), basex(), classic_sweep(), crack_archive(), decode_attempts(), freq_analysis(), hash_text() (+12 more)
+Cohesion: 0.18
+Nodes (19): a1z26(), atbash(), basex(), classic_sweep(), decode_attempts(), freq_analysis(), hash_text(), hashid() (+11 more)
 
 ### Community 44 - "CyberChef (build local, non versionné)"
 Cohesion: 0.40
@@ -291,8 +301,8 @@ Cohesion: 0.14
 Nodes (30): angeCall(), audioStepLabel(), enc(), escapeHtml(), highlightVars(), ic(), load(), loadToolsStatus() (+22 more)
 
 ### Community 47 - "process_utils.py"
-Cohesion: 0.31
-Nodes (3): CmdResult, run_cmd_async(), _truncate()
+Cohesion: 0.33
+Nodes (4): CmdResult, run_cmd_async(), run_cmd_full(), _truncate()
 
 ### Community 49 - "run.sh"
 Cohesion: 0.50
@@ -307,28 +317,36 @@ Cohesion: 0.50
 Nodes (3): CTF_DIR, start.sh script, WORDLISTS
 
 ### Community 52 - "pwn_ws"
-Cohesion: 0.17
-Nodes (13): _encode(), _legacy_rules(), pwn_ws(), auto_check(), _do_check(), flag_in(), pump_reader(), send_raw() (+5 more)
+Cohesion: 0.18
+Nodes (12): _legacy_rules(), pwn_ws(), auto_check(), _do_check(), flag_in(), pump_reader(), send_raw(), stop_auto() (+4 more)
+
+### Community 56 - "forensics.py"
+Cohesion: 0.24
+Nodes (10): binwalk(), carve(), _decode_possible_creds(), entropy(), extract_http_objects(), hexdump(), pcap_stats(), _resolve() (+2 more)
 
 ### Community 58 - "renderFamilyFields"
 Cohesion: 0.29
 Nodes (7): buildFamilyField(), refreshAttackFamilyFields(), refreshToolFamilyFields(), renderFamilyFields(), renderTargetBanner(), renderWebCandidates(), selectWebCandidate()
 
 ### Community 62 - "pathlib"
-Cohesion: 0.28
-Nodes (3): main(), _namespace(), run()
+Cohesion: 0.17
+Nodes (7): format_result(), to_wire(), formula_answer(), main(), _namespace(), run(), _decode()
 
 ### Community 63 - "pwn.py"
-Cohesion: 0.13
-Nodes (14): format_result(), to_wire(), apply_format(), choose_rule(), extract_vars(), _fmt_int(), formula_answer(), _decode() (+6 more)
+Cohesion: 0.14
+Nodes (11): apply_format(), choose_rule(), extract_vars(), _fmt_int(), _encode(), eval_rule(), EvalRequest, export_solve() (+3 more)
 
 ### Community 64 - "stego_tools.py"
-Cohesion: 0.07
-Nodes (19): adjust_and_save(), build_polyglot(), _container_end(), detect_hidden_boundary_data(), extract_appended(), fix_png_dimensions(), generate_bitplanes(), gif_frames() (+11 more)
+Cohesion: 0.08
+Nodes (18): lsb_quick(), adjust_and_save(), build_polyglot(), carve_offset(), _container_end(), detect_hidden_boundary_data(), diff_images(), extract_appended() (+10 more)
 
 ### Community 65 - "caido_integration.py"
-Cohesion: 0.21
-Nodes (8): get_caido_address(), get_caido_ca_cert_path(), get_caido_proxy_url(), is_running(), launch(), wait_reachable(), caido_launch(), caido_status()
+Cohesion: 0.22
+Nodes (7): get_caido_address(), get_caido_ca_cert_path(), is_running(), launch(), wait_reachable(), caido_launch(), caido_status()
+
+### Community 66 - "make_client"
+Cohesion: 0.18
+Nodes (8): cmdi_test(), CmdiBody, lfi_test(), ProbeBody, ssti_test(), xss_test(), is_xss_hit(), make_client()
 
 ### Community 67 - "updatePwnRuleValues"
 Cohesion: 0.28
@@ -346,37 +364,61 @@ Nodes (18): activate(), close(), endOnboarding(), makeSshTerminal(), append(), s
 Cohesion: 0.32
 Nodes (4): frame(), readTheme(), rgb(), wake()
 
-### Community 72 - "challenges_core.py"
-Cohesion: 0.19
-Nodes (8): create_challenge(), ensure_solve(), _extract_archive(), find_main_binary(), _notes_header(), render_solve(), _run_recon(), slugify()
+### Community 72 - "run_cmd"
+Cohesion: 0.17
+Nodes (15): get_caido_proxy_url(), create_challenge(), _extract_archive(), _notes_header(), _run_recon(), run_cmd(), tool_available(), crack_archive() (+7 more)
 
-### Community 74 - "make_client"
-Cohesion: 0.09
-Nodes (14): caido_send(), CaidoSendBody, custom_request(), CustomRequestBody, _file_read_variants(), graphql_introspect_route(), GraphqlBody, _looks_like_file() (+6 more)
+### Community 73 - "journal_middleware"
+Cohesion: 0.29
+Nodes (3): log_action(), journal_middleware(), no_stale_frontend()
+
+### Community 74 - "find_flag_hints"
+Cohesion: 0.14
+Nodes (8): custom_request(), CustomRequestBody, graphql_introspect_route(), GraphqlBody, sensitive_files_route(), SensitiveFilesBody, find_flag_hints(), _looks_like_flag()
+
+### Community 76 - "audio_bpm_detect"
+Cohesion: 0.25
+Nodes (3): audio_bpm_detect(), audio_reshape(), _ensure_wav_pcm16()
 
 ### Community 77 - "crack"
 Cohesion: 0.40
 Nodes (3): crack(), CrackBody, _guess_john_format()
 
+### Community 78 - "topbar-bg.js"
+Cohesion: 0.32
+Nodes (4): frame(), readTheme(), rgb(), wake()
+
+### Community 79 - "ensure_solve"
+Cohesion: 0.40
+Nodes (3): ensure_solve(), find_main_binary(), render_solve()
+
+### Community 80 - "ssh_ws"
+Cohesion: 0.50
+Nodes (3): ssh_ws(), pump_reader(), _recv()
+
+### Community 81 - "bypass_sweep"
+Cohesion: 0.40
+Nodes (3): bypass_sweep_route(), BypassSweepBody, bypass_sweep()
+
 ## Knowledge Gaps
 - **4 isolated node(s):** `CTF_DIR`, `WORDLISTS`, `CTF_DIR`, `WORDLISTS`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 420 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **13 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 423 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **15 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `run_cmd()` connect `run_cmd` to `tool_available`, `web_attack.py`, `challenges.py`, `challenges_core.py`, `crypto.py`, `main.py`, `_fix_png_dimensions_full`, `crack`, `send_request`, `process_utils.py`, `scan`?**
-  _High betweenness centrality (0.045) - this node is a cross-community bridge._
+- **Why does `run_cmd()` connect `run_cmd` to `tool_available`, `web_attack.py`, `challenges.py`, `resolve_in_challenge`, `run_cmd`, `_fix_png_dimensions_full`, `crypto.py`, `osint.py`, `audio_bpm_detect`, `crack`, `get`, `process_utils.py`, `forensics.py`?**
+  _High betweenness centrality (0.047) - this node is a cross-community bridge._
 - **What connects `CTF_DIR`, `WORDLISTS`, `CTF_DIR` to the rest of the system?**
   _4 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `app.js` be split into smaller, more focused modules?**
   _Cohesion score 0.023443223443223443 - nodes in this community are weakly interconnected._
-- **Why does `tool_available()` connect `tool_available` to `caido_integration.py`, `web_attack.py`, `challenges.py`, `run_cmd`, `challenges_core.py`, `crypto.py`, `main.py`, `_fix_png_dimensions_full`, `crack`, `send_request`, `process_utils.py`, `scan`, `config.py`?**
-  _High betweenness centrality (0.035) - this node is a cross-community bridge._
+- **Why does `tool_available()` connect `run_cmd` to `caido_integration.py`, `tool_available`, `web_attack.py`, `challenges.py`, `resolve_in_challenge`, `run_cmd`, `_fix_png_dimensions_full`, `crypto.py`, `osint.py`, `audio_bpm_detect`, `crack`, `get`, `process_utils.py`, `forensics.py`, `config.py`?**
+  _High betweenness centrality (0.037) - this node is a cross-community bridge._
 - **Should `tool_available` be split into smaller, more focused modules?**
-  _Cohesion score 0.07344632768361582 - nodes in this community are weakly interconnected._
-- **Why does `challenge_dir()` connect `run_cmd` to `tool_available`, `web_attack.py`, `challenges.py`, `resolve_in_challenge`, `challenges_core.py`, `_fix_png_dimensions_full`, `main.py`, `make_client`, `get`, `angecryption.py`, `ide.py`, `pwn.py`?**
-  _High betweenness centrality (0.013) - this node is a cross-community bridge._
+  _Cohesion score 0.10526315789473684 - nodes in this community are weakly interconnected._
+- **Why does `Utilisation` connect `Utilisation` to `tool_available`, `CTF Toolkit`, `factor`, `_pack`, `forensics.py`?**
+  _High betweenness centrality (0.015) - this node is a cross-community bridge._
 - **Should `web_attack.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.07918552036199095 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.07862679955703211 - nodes in this community are weakly interconnected._
