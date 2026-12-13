@@ -1565,128 +1565,217 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .save-chall-pop .scp-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* ════════════════════════════════════════════════════════════════════
-   Accueil : fond 3D liquide (js/ob-bg.js) + verre dépoli.
-   Les tuiles flottent sur le fond, s'inclinent vers le curseur et
-   portent un reflet qui le suit. Couche finale : prime sur le reste.
+   Accueil : étoffe 3D en fond (js/ob-bg.js), mise en page à l'échelle de
+   l'écran, tuiles « verre » avec icône, flèche, liseré tournant, reflet
+   qui suit le curseur et balayage de lumière. Le double #onboarding
+   passe devant les couches plus anciennes sans !important.
    ════════════════════════════════════════════════════════════════════ */
+@property --ob-ang { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
 body.onboarding-active #onboarding { background: var(--bg); }
 #onboarding .ob-bg {
-  position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0;
-  display: block; pointer-events: none;
-  animation: ob-bg-in 1.4s var(--ease) both;
+  position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; display: block; pointer-events: none;
+  animation: ob-fade 1.6s cubic-bezier(.2, .8, .2, 1) both;
 }
-@keyframes ob-bg-in { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: none; } }
-#onboarding .ob-screen { position: relative; z-index: 1; }
-#onboarding .ob-back { z-index: 3; backdrop-filter: blur(12px); background: color-mix(in srgb, var(--bg-card) 60%, transparent); }
-
-/* halo doux sous le curseur, par-dessus le rendu */
+@keyframes ob-fade { from { opacity: 0; } to { opacity: 1; } }
+#onboarding .ob-screen { position: relative; z-index: 1; padding: clamp(40px, 6vh, 90px) clamp(20px, 4vw, 80px); }
 #onboarding::after {
   content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
-  background: radial-gradient(420px circle at var(--ob-mx, 50%) var(--ob-my, 40%),
-    color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%);
+  background: radial-gradient(clamp(300px, 30vw, 620px) circle at var(--ob-mx, 50%) var(--ob-my, 40%),
+    color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%);
 }
+#onboarding#onboarding .ob-back {
+  z-index: 3; border-radius: 999px; padding: 9px 18px; border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--bg-card) 50%, transparent); backdrop-filter: blur(16px); color: var(--text-2);
+}
+#onboarding#onboarding .ob-back:hover { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--bg-card) 70%, transparent); }
 
-/* titre : dégradé qui glisse lentement entre les deux encres du thème */
-.ob-wordmark {
-  font-family: "Unbounded", var(--font-ui); letter-spacing: .32em; text-transform: uppercase;
-  font-size: 11.5px; color: var(--text-2); opacity: .85;
+/* ── texte, à l'échelle de l'écran ─────────────────────────────────── */
+#onboarding#onboarding #ob-start .ob-center { max-width: min(1240px, 88vw); }
+#onboarding#onboarding .ob-center { max-width: min(1100px, 88vw); }
+#onboarding#onboarding .ob-center.ob-wide { max-width: min(760px, 88vw); }
+#onboarding#onboarding .ob-hero { margin-bottom: clamp(28px, 4.5vh, 64px); }
+#onboarding#onboarding .ob-wordmark {
+  display: inline-flex; align-items: center; gap: 10px; margin-bottom: clamp(14px, 2vh, 26px);
+  font-family: "Unbounded", var(--font-ui); font-weight: 700; font-size: clamp(11px, .8vw, 14px);
+  letter-spacing: .34em; text-transform: uppercase; color: var(--text-2); text-shadow: none;
+  padding: 7px 16px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  background: color-mix(in srgb, var(--bg-card) 40%, transparent); backdrop-filter: blur(12px);
 }
-#onboarding .ob-title {
-  font-family: "Unbounded", var(--font-ui); font-weight: 800; letter-spacing: -0.035em;
-  background: linear-gradient(100deg, var(--text) 20%, var(--accent) 45%, var(--accent-3) 60%, var(--text) 85%);
-  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: ob-shine 9s ease-in-out infinite;
+#onboarding#onboarding .ob-wordmark::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+  box-shadow: 0 0 12px var(--accent); animation: ob-pulse 2.6s ease-in-out infinite;
 }
-@keyframes ob-shine { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
-.ob-tagline { color: color-mix(in srgb, var(--text) 72%, transparent); }
+@keyframes ob-pulse { 50% { opacity: .35; transform: scale(.7); } }
+#onboarding#onboarding .ob-title {
+  font-family: "Unbounded", var(--font-ui); font-weight: 800; line-height: 1.02; letter-spacing: -0.045em;
+  font-size: clamp(30px, 3.4vw, 64px); margin-bottom: clamp(22px, 3.5vh, 44px); text-shadow: none;
+  background: linear-gradient(105deg, var(--text) 0%, var(--text) 38%, color-mix(in srgb, var(--accent) 80%, var(--text)) 50%, var(--text) 62%, var(--text) 100%);
+  background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+#onboarding#onboarding #ob-start .ob-title::after { content: none; }
+#onboarding#onboarding #ob-start .ob-title { font-size: clamp(38px, 5.4vw, 108px); margin-bottom: clamp(12px, 2vh, 24px); }
+#onboarding#onboarding .ob-tagline {
+  max-width: 56ch; font-size: clamp(14px, 1.1vw, 21px); line-height: 1.55;
+  color: color-mix(in srgb, var(--text) 66%, transparent);
+}
+#onboarding .ob-breadcrumb { text-align: center; color: var(--muted); }
 
-/* tuiles en verre */
-#onboarding .tile-grid { perspective: 900px; }
-#onboarding button.tile,
-#ob-start-tiles button.tile,
-#ob-start-tiles button.tile.primary {
-  position: relative; overflow: hidden; isolation: isolate;
-  background: color-mix(in srgb, var(--bg-card) 52%, transparent);
-  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
-  border-radius: 18px; box-shadow: 0 10px 40px -18px rgba(0, 0, 0, .7);
-  backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3);
-  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
-  transition: transform .35s cubic-bezier(.2, .8, .2, 1), border-color .25s, box-shadow .35s, background .25s;
-  will-change: transform;
+/* ── tuiles ────────────────────────────────────────────────────────── */
+#onboarding#onboarding .tile-grid { perspective: 1200px; gap: clamp(12px, 1.3vw, 24px); }
+#onboarding#onboarding #ob-start-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#onboarding#onboarding button.tile {
+  --r: clamp(16px, 1.4vw, 26px);
+  position: relative; overflow: hidden; isolation: isolate; text-align: left;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 6px;
+  min-height: clamp(120px, 9vw, 180px); padding: clamp(18px, 1.5vw, 30px);
+  padding-right: calc(clamp(18px, 1.5vw, 30px) + clamp(40px, 3vw, 54px));
+  border-radius: var(--r); border: 1px solid color-mix(in srgb, var(--text) 11%, transparent);
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--text) 7%, transparent), color-mix(in srgb, var(--text) 1.5%, transparent) 60%),
+    color-mix(in srgb, var(--bg-card) 46%, transparent);
+  backdrop-filter: blur(22px) saturate(1.4); -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent), 0 30px 60px -34px rgba(0, 0, 0, .9);
+  transform: perspective(1200px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform .5s cubic-bezier(.16, 1, .3, 1), box-shadow .5s cubic-bezier(.16, 1, .3, 1), border-color .3s, background .3s;
 }
-#onboarding button.tile::before,
-#ob-start-tiles button.tile::before,
-#ob-start-tiles button.tile.primary::before {
-  content: ""; position: absolute; inset: 0; top: 0; left: 0; width: auto; height: auto; z-index: -1;
-  background: radial-gradient(260px circle at var(--tx, 50%) var(--ty, 50%),
-    color-mix(in srgb, var(--accent) 26%, transparent), transparent 65%);
-  opacity: 0; transition: opacity .3s;
+#onboarding#onboarding #ob-start-tiles button.tile { min-height: clamp(170px, 15vw, 300px); }
+#onboarding#onboarding button.tile .tile-title {
+  font-family: "Unbounded", var(--font-ui); font-weight: 700; letter-spacing: -0.025em; color: var(--text);
+  font-size: clamp(16px, 1.25vw, 24px); line-height: 1.15;
 }
-#onboarding button.tile::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; padding: 1px;
-  background: radial-gradient(180px circle at var(--tx, 50%) var(--ty, 50%), var(--accent), transparent 70%);
+#onboarding#onboarding #ob-start-tiles button.tile .tile-title { font-size: clamp(19px, 1.75vw, 34px); }
+#onboarding#onboarding button.tile .tile-sub { font-size: clamp(12.5px, .9vw, 16px); color: color-mix(in srgb, var(--text) 58%, transparent); line-height: 1.45; }
+
+/* icône en pastille, en haut à gauche */
+#onboarding .tile-ic {
+  position: absolute; top: clamp(18px, 1.5vw, 30px); left: clamp(18px, 1.5vw, 30px);
+  display: grid; place-items: center; width: clamp(40px, 3vw, 58px); aspect-ratio: 1; border-radius: 30%;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  transition: transform .6s cubic-bezier(.16, 1, .3, 1), background .3s, color .3s;
+}
+#onboarding .tile-ic .ic { width: 46%; height: 46%; }
+/* flèche en rond, en bas à droite */
+#onboarding .tile-go {
+  position: absolute; right: clamp(16px, 1.4vw, 28px); bottom: clamp(16px, 1.4vw, 28px);
+  display: grid; place-items: center; width: clamp(36px, 2.7vw, 50px); aspect-ratio: 1; border-radius: 50%;
+  color: var(--text-2); border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  transition: transform .6s cubic-bezier(.16, 1, .3, 1), background .3s, color .3s, border-color .3s;
+}
+#onboarding .tile-go .ic { width: 42%; height: 42%; }
+/* reflet sous le curseur */
+#onboarding#onboarding button.tile::before {
+  content: ""; position: absolute; inset: 0; width: auto; height: auto; z-index: -1; border-radius: inherit;
+  background: radial-gradient(clamp(180px, 16vw, 340px) circle at var(--tx, 50%) var(--ty, 50%),
+    color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%);
+  opacity: 0; transition: opacity .4s;
+}
+/* liseré dégradé qui tourne au survol */
+#onboarding#onboarding button.tile::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none;
+  background: conic-gradient(from var(--ob-ang), transparent 0 55%, var(--accent) 70%, var(--accent-3) 85%, transparent 100%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .3s;
+  -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .4s;
 }
-#onboarding button.tile:hover,
-#ob-start-tiles button.tile:hover,
-#ob-start-tiles button.tile.primary:hover {
-  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-4px);
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  box-shadow: 0 24px 60px -20px color-mix(in srgb, var(--accent) 45%, rgba(0, 0, 0, .8));
-  background: color-mix(in srgb, var(--bg-card) 62%, transparent);
+/* balayage de lumière */
+#onboarding .tile-shine {
+  position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, #fff 13%, transparent) 50%, transparent 65%);
+  transform: translateX(-110%); transition: transform 0s;
 }
-#onboarding button.tile:hover::before, #onboarding button.tile:hover::after { opacity: 1; }
-#onboarding button.tile:active,
-#ob-start-tiles button.tile:active,
-#ob-start-tiles button.tile.primary:active { transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(.98); box-shadow: 0 8px 24px -14px rgba(0, 0, 0, .8); }
-#ob-start-tiles button.tile.primary { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
-#ob-start-tiles button.tile.primary .tile-title { color: var(--text); }
-#ob-start-tiles button.tile.primary .tile-title::after {
-  content: "→"; display: inline-block; margin-left: 10px; color: var(--accent);
-  transition: transform .3s cubic-bezier(.2, .8, .2, 1);
+
+#onboarding#onboarding button.tile:hover {
+  transform: perspective(1200px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-6px);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--text) 10%, transparent), color-mix(in srgb, var(--text) 3%, transparent) 60%),
+    color-mix(in srgb, var(--bg-card) 56%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent),
+    0 40px 80px -30px color-mix(in srgb, var(--accent) 40%, rgba(0, 0, 0, .9));
 }
-#ob-start-tiles button.tile.primary:hover .tile-title::after { transform: translateX(6px); }
-#onboarding button.tile .tile-title, #onboarding button.tile .tile-sub { transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
-#onboarding button.tile:hover .tile-title { transform: translateZ(0) translateX(2px); }
-#onboarding button.tile.selected { border-color: var(--accent); }
-#onboarding input[type="text"] {
-  background: color-mix(in srgb, var(--bg-card) 55%, transparent); backdrop-filter: blur(14px);
-  border-radius: 12px;
+#onboarding#onboarding button.tile:hover::before { opacity: 1; }
+#onboarding#onboarding button.tile:hover::after { opacity: 1; animation: ob-spin 3.2s linear infinite; }
+@keyframes ob-spin { to { --ob-ang: 360deg; } }
+#onboarding button.tile:hover .tile-shine { transform: translateX(110%); transition: transform 1.1s cubic-bezier(.16, 1, .3, 1); }
+#onboarding button.tile:hover .tile-ic { transform: translateY(-2px) rotate(-8deg) scale(1.08); background: color-mix(in srgb, var(--accent) 24%, transparent); }
+#onboarding button.tile:hover .tile-go { transform: rotate(-45deg); background: var(--accent); color: var(--on-ink, #fff); border-color: var(--accent); }
+#onboarding#onboarding button.tile:active { transform: perspective(1200px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(.975); transition-duration: .15s; }
+#onboarding#onboarding button.tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* tuile principale : pleine, dégradé des deux encres du thème */
+#onboarding#onboarding button.tile.primary {
+  border-color: transparent;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, #fff 18%, transparent), transparent 55%),
+    linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, var(--accent-3)));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 25%, transparent), 0 30px 70px -30px var(--accent);
 }
+#onboarding#onboarding button.tile.primary:hover {
+  background:
+    radial-gradient(120% 140% at var(--tx, 0%) var(--ty, 0%), color-mix(in srgb, #fff 24%, transparent), transparent 55%),
+    linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 40%, var(--accent-3)));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 30%, transparent), 0 44px 90px -28px var(--accent);
+}
+#onboarding#onboarding button.tile.primary .tile-title { color: var(--on-ink, #fff); }
+#onboarding#onboarding button.tile.primary .tile-title::after { content: none; }
+#onboarding#onboarding button.tile.primary .tile-sub { color: color-mix(in srgb, var(--on-ink, #fff) 78%, transparent); }
+#onboarding button.tile.primary .tile-ic { color: var(--on-ink, #fff); background: color-mix(in srgb, #fff 18%, transparent); border-color: color-mix(in srgb, #fff 30%, transparent); }
+#onboarding button.tile.primary .tile-go { color: var(--on-ink, #fff); border-color: color-mix(in srgb, #fff 40%, transparent); }
+#onboarding button.tile.primary:hover .tile-go { background: var(--on-ink, #fff); color: var(--accent); border-color: transparent; }
+#onboarding#onboarding button.tile.primary::before { background: none; }
+#onboarding#onboarding button.tile.primary::after { background: conic-gradient(from var(--ob-ang), transparent 0 55%, #fff 75%, transparent 100%); }
+#onboarding#onboarding button.tile.selected { border-color: var(--accent); }
+#onboarding#onboarding button.tile .ob-chip { vertical-align: 3px; }
+#onboarding#onboarding button.tile.tile-add { justify-content: center; }
+
+/* champs et listes des écrans suivants */
+#onboarding#onboarding input[type="text"] {
+  font-size: clamp(15px, 1.1vw, 20px); padding: 14px 18px; border-radius: 14px;
+  background: color-mix(in srgb, var(--bg-card) 55%, transparent); backdrop-filter: blur(16px);
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+}
+#onboarding#onboarding input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
 #onboarding .downloads-picker, #onboarding .upload-alt, #onboarding pre.output {
-  background: color-mix(in srgb, var(--bg-card) 55%, transparent); backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--bg-card) 55%, transparent); backdrop-filter: blur(16px); border-radius: 16px;
 }
 
-/* entrée en cascade à chaque écran */
-#onboarding .ob-screen.active .ob-hero > *,
-#onboarding .ob-screen.active .ob-title,
-#onboarding .ob-screen.active .tile-grid > * {
-  animation: ob-rise .7s cubic-bezier(.2, .8, .2, 1) backwards;
+/* « Entrer sans challenge » */
+#onboarding#onboarding .ob-free {
+  display: flex; align-items: center; gap: 12px; margin: clamp(20px, 3vh, 40px) auto 0; padding: 12px 14px 12px 22px;
+  border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
+  background: color-mix(in srgb, var(--bg-card) 42%, transparent); backdrop-filter: blur(18px);
+  color: var(--text-2); font-size: clamp(13px, .95vw, 17px); font-weight: 500;
+  transition: border-color .3s, color .3s, transform .5s cubic-bezier(.16, 1, .3, 1), background .3s;
 }
-#onboarding .ob-screen.active .ob-hero > :nth-child(2) { animation-delay: .06s; }
-#onboarding .ob-screen.active .ob-hero > :nth-child(3) { animation-delay: .12s; }
-#onboarding .ob-screen.active .tile-grid > :nth-child(1) { animation-delay: .16s; }
-#onboarding .ob-screen.active .tile-grid > :nth-child(2) { animation-delay: .22s; }
-#onboarding .ob-screen.active .tile-grid > :nth-child(3) { animation-delay: .28s; }
-#onboarding .ob-screen.active .tile-grid > :nth-child(4) { animation-delay: .34s; }
-#onboarding .ob-screen.active .tile-grid > :nth-child(n+5) { animation-delay: .4s; }
-@keyframes ob-rise { from { opacity: 0; transform: translateY(18px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
-#onboarding .ob-screen.active .ob-title { animation: ob-rise .7s cubic-bezier(.2, .8, .2, 1) backwards, ob-shine 9s ease-in-out infinite; }
+#onboarding#onboarding .ob-free:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent) 50%, transparent); transform: translateY(-3px); background: color-mix(in srgb, var(--bg-card) 60%, transparent); }
+#onboarding .ob-free-arrow {
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent);
+  transition: transform .5s cubic-bezier(.16, 1, .3, 1), background .3s, color .3s;
+}
+#onboarding .ob-free:hover .ob-free-arrow { transform: translateX(4px); background: var(--accent); color: var(--on-ink, #fff); }
+#onboarding .ob-free kbd { font-size: 11px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); }
 
+/* ── entrée en cascade à chaque écran ──────────────────────────────── */
+#onboarding .ob-screen.active :is(.ob-hero > *, .ob-title, .ob-breadcrumb, .tile-grid > *, .ob-free, input, .downloads-picker, p.muted) {
+  animation: ob-rise .9s cubic-bezier(.16, 1, .3, 1) backwards;
+}
+#onboarding .ob-screen.active .ob-hero > :nth-child(2) { animation-delay: .08s; }
+#onboarding .ob-screen.active .ob-hero > :nth-child(3) { animation-delay: .16s; }
+#onboarding .ob-screen.active .tile-grid > :nth-child(1) { animation-delay: .2s; }
+#onboarding .ob-screen.active .tile-grid > :nth-child(2) { animation-delay: .27s; }
+#onboarding .ob-screen.active .tile-grid > :nth-child(3) { animation-delay: .34s; }
+#onboarding .ob-screen.active .tile-grid > :nth-child(4) { animation-delay: .41s; }
+#onboarding .ob-screen.active .tile-grid > :nth-child(n+5) { animation-delay: .48s; }
+#onboarding .ob-screen.active .ob-free { animation-delay: .55s; }
+@keyframes ob-rise { from { opacity: 0; transform: translateY(28px) scale(.97); filter: blur(8px); } }
+#onboarding#onboarding .ob-screen.active .ob-title { animation: ob-rise .9s cubic-bezier(.16, 1, .3, 1) backwards, ob-shine 7s 1s ease-in-out infinite; }
+@keyframes ob-shine { 0% { background-position: 100% 0; } 60%, 100% { background-position: 0% 0; } }
+
+@media (max-width: 640px) {
+  #onboarding#onboarding #ob-start-tiles { grid-template-columns: 1fr; }
+}
 @media (prefers-reduced-motion: reduce) {
-  #onboarding button.tile { transform: none !important; }
+  #onboarding#onboarding button.tile, #onboarding#onboarding button.tile:hover { transform: none; }
 }
-
-/* « Entrer sans challenge » : pilule sous les tuiles */
-.ob-free {
-  display: flex; align-items: center; gap: 10px; margin: 22px auto 0; padding: 11px 20px;
-  border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
-  background: color-mix(in srgb, var(--bg-card) 45%, transparent); backdrop-filter: blur(16px);
-  color: var(--text-2); font-size: 13.5px; transition: border-color .25s, color .25s, transform .3s cubic-bezier(.2, .8, .2, 1);
-  animation: ob-rise .7s .45s cubic-bezier(.2, .8, .2, 1) backwards;
-}
-.ob-free:hover { color: var(--text); border-color: var(--accent); transform: translateY(-2px); }
-.ob-free .ob-free-arrow { color: var(--accent); transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
-.ob-free:hover .ob-free-arrow { transform: translateX(5px); }
-.ob-free kbd { font-size: 11px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); }
