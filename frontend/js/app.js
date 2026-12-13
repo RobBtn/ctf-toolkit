@@ -2686,6 +2686,33 @@ function collectFamilyValues(idPrefix, fields) {
 }
 
 const ID_RANGE_HELP = "deux nombres séparés par une virgule, ex: 1,50 -- essaie chaque ID de cette plage";
+
+// Point d'injection libre : {PAYLOAD} ne se limite plus à l'URL/au corps POST.
+// Mets {PAYLOAD} dans le cookie ou dans un en-tête ci-dessous et le payload y
+// est injecté à chaque requête (SQLi/commande/LFI dans un cookie, un
+// X-Forwarded-For, etc.) -- plus besoin de remplir une valeur à la main.
+function parseHeaderLines(s) {
+  const h = {};
+  for (const line of s.split("\n")) {
+    const i = line.indexOf(":");
+    if (i < 0) continue;
+    const k = line.slice(0, i).trim();
+    if (k) h[k] = line.slice(i + 1).trim();
+  }
+  return h;
+}
+const INJECT_COOKIE_FIELD = {
+  key: "cookie", label: "Cookie (optionnel -- {PAYLOAD} injecte DANS le cookie)",
+  placeholder: "session=abc; id={PAYLOAD}",
+  help: "cookie envoyé à chaque requête. Mets {PAYLOAD} ici pour injecter dans le cookie au lieu de l'URL/du corps.",
+};
+const INJECT_HEADERS_FIELD = {
+  key: "headers", type: "textarea",
+  label: "En-têtes en plus (optionnel -- {PAYLOAD} possible)",
+  placeholder: "X-Forwarded-For: {PAYLOAD}\nAuthorization: Bearer ...",
+  help: "un en-tête par ligne : Nom: valeur. {PAYLOAD} dans une valeur l'injecte dans cet en-tête.",
+  transform: parseHeaderLines,
+};
 const ATTACK_FAMILIES = {
   bypass: {
     label: "Contournement d'en-tête (IP/LAN, user-agent admin...)",
@@ -2712,7 +2739,7 @@ const ATTACK_FAMILIES = {
       { key: "base_value", label: "Valeur de base", default: "1", help: "une valeur légitime à faire varier (un id existant, un login...)" },
       { key: "engine", label: "Moteur SQL", type: "select", options: ["mysql", "postgres", "mssql", "sqlite"], help: "pour choisir les bonnes fonctions au moment d'extraire une donnée" },
       { key: "query", label: "Donnée à extraire", default: "database()", help: "sous-requête SQL lue caractère par caractère une fois l'injection confirmée" },
-      { key: "cookie", label: "Cookie (optionnel)" },
+      INJECT_COOKIE_FIELD, INJECT_HEADERS_FIELD,
     ],
   },
   cmdi: {
@@ -2723,7 +2750,7 @@ const ATTACK_FAMILIES = {
       { key: "method", label: "Méthode", type: "select", options: ["GET", "POST"], default: () => webSelected?.method || "GET" },
       { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
       { key: "base_value", label: "Valeur de base", default: "127.0.0.1", help: "ex: une IP légitime si le champ sert à un ping" },
-      { key: "cookie", label: "Cookie (optionnel)" },
+      INJECT_COOKIE_FIELD, INJECT_HEADERS_FIELD,
     ],
   },
   idor: {
@@ -2753,7 +2780,7 @@ const ATTACK_FAMILIES = {
       { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
       { key: "source_page", label: "Page où se trouve ce champ (optionnel)", default: () => $("#web-url").value.trim(), help: "pour suivre ses liens (panel admin, export...)" },
       { key: "echo_urls", label: "Pages à revérifier en plus (une par ligne)", type: "textarea", transform: v => v.split("\n").map(s => s.trim()).filter(Boolean) },
-      { key: "cookie", label: "Cookie (optionnel)" },
+      INJECT_COOKIE_FIELD, INJECT_HEADERS_FIELD,
     ],
   },
   ssti_stored: {
@@ -2765,7 +2792,7 @@ const ATTACK_FAMILIES = {
       { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
       { key: "source_page", label: "Page où se trouve ce champ (optionnel)", default: () => $("#web-url").value.trim() },
       { key: "echo_urls", label: "Pages à revérifier en plus (une par ligne)", type: "textarea", transform: v => v.split("\n").map(s => s.trim()).filter(Boolean) },
-      { key: "cookie", label: "Cookie (optionnel)" },
+      INJECT_COOKIE_FIELD, INJECT_HEADERS_FIELD,
     ],
   },
   lfi: {
@@ -2775,7 +2802,7 @@ const ATTACK_FAMILIES = {
       { key: "url_template", label: "URL avec {PAYLOAD}", default: () => webSelected?.url_template || $("#web-url").value.trim(), help: "{PAYLOAD} marque où va le chemin, ex: page.php?file={PAYLOAD}" },
       { key: "method", label: "Méthode", type: "select", options: ["GET", "POST"], default: () => webSelected?.method || "GET" },
       { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
-      { key: "cookie", label: "Cookie (optionnel)" },
+      INJECT_COOKIE_FIELD, INJECT_HEADERS_FIELD,
     ],
   },
   readfile: {
@@ -2786,7 +2813,7 @@ const ATTACK_FAMILIES = {
       { key: "target_file", label: "Fichier à lire", default: "/etc/passwd", help: "ex: /etc/passwd, /flag.txt, config.php, index.php" },
       { key: "method", label: "Méthode", type: "select", options: ["GET", "POST"], default: () => webSelected?.method || "GET" },
       { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
-      { key: "cookie", label: "Cookie (optionnel)" },
+      INJECT_COOKIE_FIELD, INJECT_HEADERS_FIELD,
     ],
   },
   open_redirect: {

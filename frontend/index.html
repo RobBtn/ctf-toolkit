@@ -1297,7 +1297,7 @@
 
     <div class="web-tool-panel" id="web-panel-injections" data-panel="injections" style="display:none">
     <p class="muted">
-      <code>{PAYLOAD}</code> dans l'URL (et éventuellement les données POST) marque le point d'injection.
+      <code>{PAYLOAD}</code> marque le point d'injection : dans l'URL, dans les données POST, <b>ou dans le cookie</b> ci-dessous (le point d'injection n'est plus forcément un paramètre d'URL).
       "Configurer l'extraction SQL avancée" à l'étape 3 ci-dessus pré-remplit ces champs depuis le point choisi.
       1) Calibre avec un payload vrai/faux pour obtenir l'oracle, 2) lance l'extraction.
     </p>
@@ -1307,7 +1307,7 @@
     </div>
     <div class="button-row">
       <input type="text" id="sqli-data" placeholder="corps POST (optionnel), ex: id={PAYLOAD}&submit=1">
-      <input type="text" id="sqli-cookie" placeholder="cookie (optionnel)">
+      <input type="text" id="sqli-cookie" placeholder="cookie (optionnel) -- {PAYLOAD} ici injecte DANS le cookie">
       <button id="btn-copy-curl-sqli" type="button" title="Copier en commande curl">Copier en curl</button>
     </div>
 
