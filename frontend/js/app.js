@@ -2627,6 +2627,23 @@ $("#btn-jwt-crack").addEventListener("click", async () => {
   catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
+// ── Session Flask ────────────────────────────────────────────────────
+$("#btn-flask-decode").addEventListener("click", async () => {
+  const out = $("#flask-output"); out.textContent = "…";
+  try { out.textContent = formatResult(await API.post("/api/web/flask/decode", { cookie: $("#flask-cookie").value })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-flask-crack").addEventListener("click", async () => {
+  const out = $("#flask-output"); out.textContent = "Cassage en cours (clés courantes puis rockyou)…";
+  try { out.textContent = formatResult(await API.post("/api/web/flask/crack", { cookie: $("#flask-cookie").value })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-flask-forge").addEventListener("click", async () => {
+  const out = $("#flask-output"); out.textContent = "…";
+  try { out.textContent = formatResult(await API.post("/api/web/flask/forge", { payload: $("#flask-forge-payload").value, secret: $("#flask-forge-secret").value })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
 $("#btn-xss-chain-auto").addEventListener("click", async () => {
   const out = $("#xss-chain-output");
   const url = $("#xss-chain-auto-url").value.trim();

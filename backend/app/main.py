@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import challenges_core
-from .routers import challenges, cracking, crypto, crypto_extra, forensics, network, osint, pwn, rev, ssh_term, stego, tools, web_attack, webprog
+from .routers import challenges, cracking, crypto, crypto_extra, forensics, network, osint, pwn, rev, ssh_term, stego, tools, web_attack, web_extra, webprog
 
 app = FastAPI(title="CTF Toolkit", description=(
     "Outil local tout-en-un pour les CTF : stego, forensics, crypto, web, "
@@ -93,7 +93,7 @@ app.add_middleware(LocalOnlyGuard)
 for r in (challenges.router, stego.router, forensics.router, crypto.router,
           web_attack.router, pwn.router, tools.router, rev.router, osint.router,
           network.router, cracking.router, ssh_term.router, webprog.router,
-          crypto_extra.router):
+          crypto_extra.router, web_extra.router):
     app.include_router(r)
 
 

@@ -1204,6 +1204,9 @@
       <button type="button" class="web-tool-btn" data-tool="jwt">
         <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-id-card"></use></svg></span><span class="wt-label"><b>JWT</b><span class="wt-desc">Décode et refabrique un jeton JWT (alg none, clé faible).</span></span>
       </button>
+      <button type="button" class="web-tool-btn" data-tool="flask">
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-id-card"></use></svg></span><span class="wt-label"><b>Session Flask</b><span class="wt-desc">Décode, casse la clé secrète et forge un cookie de session Flask (passer admin…).</span></span>
+      </button>
       <button type="button" class="web-tool-btn" data-tool="catcher">
         <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg></span><span class="wt-label"><b>Bot admin / catcher</b><span class="wt-desc">Reçoit la requête d'un bot admin sur un lien à toi (XSS, SSRF).</span></span>
       </button>
@@ -1544,6 +1547,24 @@ POST|http://cible/generate.php|text=hello"></textarea>
         <button id="btn-jwt-crack">Cracker le secret HS256 (rockyou)</button>
       </div>
       <pre id="jwt-output" class="output"></pre>
+    </div>
+
+    <div class="web-tool-panel" id="web-panel-flask" data-panel="flask" style="display:none">
+      <p class="muted" style="margin:0 0 10px">Le cookie de session Flask (`session=...`) est signé, pas chiffré : son contenu est lisible, et si la clé secrète est faible tu peux te forger n'importe quelle session (devenir admin, changer d'utilisateur…).</p>
+      <textarea id="flask-cookie" rows="3" placeholder="colle la valeur du cookie session=... ici"></textarea>
+      <div class="button-row">
+        <button id="btn-flask-decode">Décoder le contenu</button>
+        <button id="btn-flask-crack" class="btn-primary">Casser la clé secrète (clés courantes + rockyou)</button>
+      </div>
+      <div class="step-block" style="margin-top:12px">
+        <h3 class="sec-head">Forger un cookie (une fois la clé connue)</h3>
+        <div class="button-row">
+          <input type="text" id="flask-forge-secret" placeholder="clé secrète">
+          <input type="text" id="flask-forge-payload" placeholder='{"user":"admin","admin":true}' style="flex:1">
+          <button id="btn-flask-forge">Forger</button>
+        </div>
+      </div>
+      <pre id="flask-output" class="output"></pre>
     </div>
 
     <div class="web-tool-panel" id="web-panel-catcher" data-panel="catcher" style="display:none">
