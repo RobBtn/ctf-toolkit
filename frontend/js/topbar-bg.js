@@ -64,10 +64,11 @@ void main(){
   // soie : les creux gardent le fond, les crêtes prennent l'encre du thème
   float crest = smoothstep(-.12, .3, h);
   vec3 ink = mix(uA, uB, .5 + .5*sin(p.x*.55 + p.y*.35 + uT*.05));
-  vec3 col = uBg*.85;
-  col += ink*pow(dif, 2.2)*(.3 + .5*crest);
-  col += uB*sheen*.22;
-  col += mix(vec3(1.), ink, .45)*spec*.55;
+  // discret : base proche du fond de barre, encre et reflets atténués
+  vec3 col = uBg*.9;
+  col += ink*pow(dif, 2.2)*(.12 + .22*crest);
+  col += uB*sheen*.1;
+  col += mix(vec3(1.), ink, .45)*spec*.28;
   // barre très large et basse : pas de vignette horizontale (sinon les côtés
   // noircissent et l'effet paraît centré). Léger assombrissement vertical seul.
   col *= 1. - .25*uv.y*uv.y;
