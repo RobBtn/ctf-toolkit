@@ -4721,6 +4721,11 @@ function wpMarks() {
   try { $("#wp-frame").contentWindow.postMessage({ wpMarks: marks }, "*"); } catch { /* cadre pas prêt */ }
 }
 
+// 404/405 sur /api/webprog : le serveur lancé est antérieur à cet onglet
+function wpErr(e) {
+  return /^40[45]\b/.test(e.message) ? "le serveur de l'outil n'est pas à jour : redémarre-le (ctf-toolkit), puis recharge cette page"
+    : "échec : " + e.message;
+}
 async function wpLoadPage() {
   const btn = $("#btn-wp-load");
   const url = $("#wp-url").value.trim();
@@ -4735,7 +4740,7 @@ async function wpLoadPage() {
     // valeurs à jour pour ce qui est déjà désigné (QR de cette page-ci)
     if (wp.vars.length) wpRun(false, true);
   } catch (e) {
-    $("#wp-status").textContent = "échec : " + e.message;
+    $("#wp-status").textContent = wpErr(e);
     setBtnPhase(btn, "err");
   }
 }
@@ -4810,7 +4815,7 @@ async function wpQrPreview(v, src) {
   try {
     const d = await API.post("/api/webprog/qr", { sid: wp.sid, src });
     wp.vals[v.name] = d.ok ? { raw: d.text, repaired: d.repaired, qr: d } : { error: d.error || "QR non décodé" };
-  } catch (e) { wp.vals[v.name] = { error: e.message }; }
+  } catch (e) { wp.vals[v.name] = { error: wpErr(e) }; }
   wpRenderVars();
 }
 
@@ -4933,7 +4938,7 @@ async function wpRun(submit, quiet = false) {
     wpShowResult(d, submit);
     setBtnPhase(btn, d.flag ? "ok" : (last.ok ? "ok" : "err"));
   } catch (e) {
-    if (!quiet) { wpNotice("Erreur : " + e.message); setBtnPhase(btn, "err"); }
+    if (!quiet) { wpNotice(wpErr(e)); setBtnPhase(btn, "err"); }
   }
 }
 function wpShowResult(d, submit) {

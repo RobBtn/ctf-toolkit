@@ -1521,7 +1521,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
 <section id="view-pwn" class="view">
   <div class="prog-subtabs" role="tablist" aria-label="Type de challenge de programmation">
     <button type="button" class="prog-subtab on" data-pane="sock" role="tab" aria-selected="true">Socket (nc host port)</button>
-    <button type="button" class="prog-subtab" data-pane="web" role="tab" aria-selected="false">Page web (QR, formulaire…)</button>
+    <button type="button" class="prog-subtab" data-pane="web" role="tab" aria-selected="false">Page web</button>
   </div>
   <div id="prog-sock" class="prog-pane">
   <div class="pwn-layout">
@@ -1601,9 +1601,9 @@ POST|http://cible/generate.php|text=hello"></textarea>
   <div id="prog-web" class="prog-pane" hidden>
     <div class="pwn-layout">
       <div class="card pwn-main">
-        <h2>Page web : lire et renvoyer</h2>
+        <h2>Challenge sur une page web</h2>
         <div class="button-row wp-url-row">
-          <input type="text" id="wp-url" placeholder="http://challenge01.root-me.org/programmation/ch7/" spellcheck="false">
+          <input type="text" id="wp-url" placeholder="URL de la page du challenge (http://…)" spellcheck="false">
           <button type="button" id="btn-wp-load" class="primary">Charger la page</button>
           <span id="wp-status" class="status">pas de page</span>
         </div>
@@ -1616,7 +1616,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
         </div>
         <div class="wp-frame-wrap">
           <iframe id="wp-frame" class="wp-frame" sandbox="allow-scripts" title="Aperçu de la page du challenge"></iframe>
-          <div id="wp-frame-empty" class="wp-frame-empty muted">Colle l'URL du challenge puis « Charger la page ». La page s'affiche ici : clique sur le QR code, puis sur le champ du formulaire.</div>
+          <div id="wp-frame-empty" class="wp-frame-empty muted">Colle l'URL du challenge puis « Charger la page ». La page s'affiche ici : clique sur ce qu'il faut lire (image, QR, texte), puis sur le champ où écrire la réponse.</div>
         </div>
         <p class="muted wp-hint">L'aperçu est une copie inerte (scripts de la page coupés). Les cookies de session restent côté outil : « Résoudre » recharge la page, lit, calcule et envoie dans la même session, en quelques centaines de ms.</p>
       </div>
