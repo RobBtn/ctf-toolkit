@@ -636,3 +636,101 @@ def _png_end_offset(data: bytes) -> int | None:
         if ctype == b"IEND":
             return pos
     return None
+
+
+# ── Extraction des données collées après la fin logique d'un conteneur, et
+#    construction d'un polyglotte (carrier + charge concaténés). Pur Python.
+_MAGIC_EXT = [
+    (b"PK\x03\x04", ".zip"), (b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"),
+    (b"GIF87a", ".gif"), (b"GIF89a", ".gif"), (b"%PDF", ".pdf"), (b"\x1f\x8b", ".gz"),
+    (b"7z\xbc\xaf\x27\x1c", ".7z"), (b"Rar!\x1a\x07", ".rar"), (b"BZh", ".bz2"),
+    (b"ID3", ".mp3"), (b"OggS", ".ogg"), (b"RIFF", ".wav"), (b"\x7fELF", ".elf"),
+    (b"MZ", ".exe"), (b"fLaC", ".flac"), (b"\x25\x21", ".ps"),
+]
+
+
+def _guess_ext(blob: bytes) -> str:
+    for magic, ext in _MAGIC_EXT:
+        if blob[:len(magic)] == magic:
+            return ext
+    sample = blob[:32]
+    if sample and b"\x00" not in sample and all(9 <= b <= 126 or b in (10, 13) for b in sample):
+        return ".txt"
+    return ".bin"
+
+
+def _container_end(data: bytes) -> int | None:
+    """Offset juste après la fin logique du conteneur, ou None si inconnu."""
+    if data[:8] == _PNG_SIG:
+        return _png_end_offset(data)
+    if data[:2] == b"\xff\xd8":
+        return jpeg_find_eoi_offset(data)
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        i = data.rfind(b"\x3b")
+        return i + 1 if i >= 0 else None
+    if data[:4] == b"%PDF":
+        i = data.rfind(b"%%EOF")
+        return i + 5 if i >= 0 else None
+    return None
+
+
+def extract_appended(src: Path, dest_dir: Path) -> dict:
+    """Trouve la fin logique (IEND / EOI / trailer GIF / %%EOF), et enregistre
+    tout ce qui suit dans loot/, avec détection du type et recherche de flag."""
+    data = src.read_bytes()
+    end = _container_end(data)
+    if end is None:
+        return {"ok": False, "verdict": "Format non géré ou fin introuvable (PNG, JPEG, GIF, PDF seulement)."}
+    trailing = data[end:].lstrip(b"\r\n")
+    if not trailing:
+        return {"ok": True, "trailing_bytes": 0, "real_end_offset": end,
+                "verdict": f"Rien après la fin (offset {end}) -- pas de données collées."}
+    ext = _guess_ext(trailing)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / f"{src.stem}_appended{ext}"
+    dest.write_bytes(trailing)
+    flags = [m.decode("latin1") for m in FLAG_RE.findall(trailing)]
+    verdict = (f"Flag dans les données collées : {flags[0]}" if flags
+               else f"{len(trailing)} octet(s) après la fin (type {ext}), enregistrés -- ouvre-les avec Forensics/Reverse.")
+    return {"ok": True, "real_end_offset": end, "trailing_bytes": len(trailing),
+            "detected_ext": ext, "saved": dest.name, "flags": flags, "verdict": verdict}
+
+
+def build_polyglot(carrier: Path, payload: Path, dest: Path) -> dict:
+    """Colle la charge juste après le porteur : la plupart des lecteurs
+    d'images ignorent les octets en trop, tandis qu'un lecteur ZIP lit depuis
+    la fin -- d'où le polyglotte PNG+ZIP classique. Pendant « fabriquer »
+    d'AngeCryption, mais par simple concaténation (pas de chiffrement)."""
+    cb = carrier.read_bytes()
+    pb = payload.read_bytes()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(cb + pb)
+    end = _container_end(cb)
+    return {"saved": dest.name, "carrier_bytes": len(cb), "payload_bytes": len(pb),
+            "total": len(cb) + len(pb),
+            "note": ("Le porteur garde une fin logique nette ; la charge est lisible depuis la fin "
+                     "(ex: ouvrir en .zip)." if end is not None
+                     else "Porteur sans fin logique reconnue -- le polyglotte peut ne pas s'ouvrir des deux côtés.")}
+
+
+def gif_frames(src: Path, dest_dir: Path, max_frames: int = 400) -> dict:
+    """Décompose un GIF animé en images PNG dans loot/ -- le cas classique
+    d'un message réparti image par image, trop rapide à l'œil. Signale aussi
+    les durées par frame (une frame très longue cache souvent l'indice)."""
+    img = Image.open(src)
+    n = getattr(img, "n_frames", 1)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    saved = []
+    durations = []
+    for i in range(min(n, max_frames)):
+        img.seek(i)
+        durations.append(img.info.get("duration", 0))
+        out = dest_dir / f"{src.stem}_frame{i:03d}.png"
+        img.convert("RGBA").save(out)
+        saved.append(out.name)
+    slow = max(range(len(durations)), key=lambda i: durations[i]) if durations else None
+    verdict = f"{len(saved)} frame(s) extraite(s) dans loot/."
+    if slow is not None and durations[slow] and durations[slow] >= 2 * (sum(durations) / len(durations) + 1):
+        verdict += f" La frame {slow} dure bien plus longtemps ({durations[slow]} ms) -- regarde-la en premier."
+    return {"frames": len(saved), "total_in_gif": n, "saved_dir": "loot/", "fichiers": saved[:30],
+            "durees_ms": durations, "verdict": verdict}

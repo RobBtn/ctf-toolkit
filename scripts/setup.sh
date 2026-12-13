@@ -302,7 +302,11 @@ if [ ${#PY_MISSING[@]} -gt 0 ]; then
     || FAILED+=("python3 système : ${PY_MISSING[*]}")
 fi
 
-# ── 6. venv Python + dépendances du backend ─────────────────────────────
+# ── 6. CyberChef (build local, non versionné) ────────────────────────
+say "CyberChef (frontend/vendor/cyberchef)…"
+bash "$ROOT_DIR/scripts/fetch-cyberchef.sh" || FAILED+=("CyberChef")
+
+# ── 7. venv Python + dépendances du backend ─────────────────────────────
 say "venv Python (backend/.venv)…"
 [ -x "$ROOT_DIR/backend/.venv/bin/python" ] || python3 -m venv "$ROOT_DIR/backend/.venv" || FAILED+=("venv backend")
 if [ -x "$ROOT_DIR/backend/.venv/bin/pip" ]; then
@@ -312,7 +316,7 @@ if [ -x "$ROOT_DIR/backend/.venv/bin/pip" ]; then
   "$ROOT_DIR/backend/.venv/bin/pip" install -q pwntools pycryptodome gmpy2 sympy requests || FAILED+=("pwntools & co (venv)")
 fi
 
-# ── 7. Bilan : exactement ce que le dashboard affichera ─────────────────
+# ── 8. Bilan : exactement ce que le dashboard affichera ─────────────────
 refresh_path
 echo
 REPORT="$(catalog report)"

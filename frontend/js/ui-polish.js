@@ -34,7 +34,7 @@
       const txt = el.textContent;
       const prev = seen.get(el);
       seen.set(el, txt);
-      if (isPlaceholder(txt) || txt === prev) continue;
+      if (isPlaceholder(txt) || txt === prev || el.querySelector(".ic-spin")) continue;
       if (el.matches(".gallery") && !el.children.length) continue;
       if (el.closest("#stego-auto-grid, .lab-thumbs, #pwn-terminal")) continue;  // gérés à part
       if (el.matches(".pwn-preview")) continue;                                  // mis à jour en continu
@@ -65,5 +65,16 @@
     if (!t || e.target.closest("button, a, code")) return;
     t.classList.add("toast-out");
     setTimeout(() => t.remove(), 220);
+  });
+})();
+
+// Thème : appliqué tôt par un script en tête d'index.html, changé ici.
+(() => {
+  const sel = document.getElementById("theme-picker");
+  if (!sel) return;
+  sel.value = document.documentElement.dataset.theme || "graphite";
+  sel.addEventListener("change", () => {
+    document.documentElement.dataset.theme = sel.value;
+    try { localStorage.setItem("ctftk-theme", sel.value); } catch (e) { /* navigation privée */ }
   });
 })();

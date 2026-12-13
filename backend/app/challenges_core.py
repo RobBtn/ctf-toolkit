@@ -146,7 +146,7 @@ def get_current_workspace() -> dict | None:
     if not CURRENT_WORKSPACE_FILE.exists():
         return None
     try:
-        data = json.loads(CURRENT_WORKSPACE_FILE.read_text())
+        data = json.loads(CURRENT_WORKSPACE_FILE.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return None
     ctf, cat, chall = data.get("ctf"), data.get("cat"), data.get("chall")
@@ -166,7 +166,7 @@ def set_current_workspace(ctf: str, cat: str, chall: str) -> dict:
     d = challenge_dir(ctf, cat, chall)  # valide + lève si invalide
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     data = {"ctf": ctf, "cat": cat, "chall": chall, "dir": str(d)}
-    CURRENT_WORKSPACE_FILE.write_text(json.dumps(data))
+    CURRENT_WORKSPACE_FILE.write_text(json.dumps(data), encoding="utf-8")
     return data
 
 
@@ -226,7 +226,7 @@ def _run_recon(files_dir: Path, scans_dir: Path) -> tuple[str, Path | None]:
                 lines.append(cs.stdout.strip())
         lines.append("")
     text = "\n".join(lines)
-    (scans_dir / "recon.txt").write_text(text)
+    (scans_dir / "recon.txt").write_text(text, encoding="utf-8")
     # Le binaire PRINCIPAL est l'exécutable, pas une libc fournie pour
     # matcher l'offline (`libc.so.6`, `ld-linux...`) -- sinon, sur un
     # challenge ret2libc classique (binaire + sa libc), le premier fichier
@@ -470,7 +470,7 @@ def create_challenge(ctf: str, cat: str, chall: str, saved_files: list[Path]) ->
     if not notes_path.exists():
         notes = _notes_header(ctf, cat, chall, all_files, files_dir)
         notes += "\n" + _CATEGORY_NOTES.get(cat, "## Pistes\n\n- file / binwalk / strings / exiftool → voir scans/recon.txt\n")
-        notes_path.write_text(notes)
+        notes_path.write_text(notes, encoding="utf-8")
 
     # scans spécifiques forensics/stegano (comme la fonction fish)
     if cat in ("forensics", "stegano"):
@@ -478,17 +478,17 @@ def create_challenge(ctf: str, cat: str, chall: str, saved_files: list[Path]) ->
             base = f.name
             if tool_available("exiftool"):
                 r = run_cmd(["exiftool", str(f)], timeout=20)
-                (scans_dir / f"{base}.exif.txt").write_text(r.stdout)
+                (scans_dir / f"{base}.exif.txt").write_text(r.stdout, encoding="utf-8")
             r = run_cmd(["strings", "-n", "8", str(f)], timeout=20)
             if r.ok:
-                (scans_dir / f"{base}.strings.txt").write_text(r.stdout)
+                (scans_dir / f"{base}.strings.txt").write_text(r.stdout, encoding="utf-8")
             if tool_available("binwalk"):
                 r = run_cmd(["binwalk", str(f)], timeout=30)
-                (scans_dir / f"{base}.binwalk.txt").write_text(r.stdout)
+                (scans_dir / f"{base}.binwalk.txt").write_text(r.stdout, encoding="utf-8")
             mime = run_cmd(["file", "-b", "--mime-type", str(f)], timeout=10).stdout.strip()
             if mime.startswith("image/") and tool_available("zbarimg"):
                 r = run_cmd(["zbarimg", "-q", str(f)], timeout=15)
-                (scans_dir / f"{base}.qr.txt").write_text(r.stdout)
+                (scans_dir / f"{base}.qr.txt").write_text(r.stdout, encoding="utf-8")
             elif mime.startswith("audio/") and tool_available("ffmpeg"):
                 run_cmd(["ffmpeg", "-nostdin", "-y", "-i", str(f), "-lavfi",
                          "showspectrumpic=s=1200x600", str(scans_dir / f"{base}.spectro.png")], timeout=30)
@@ -513,7 +513,7 @@ echo "[*] fuzzing -> scans/ffuf.json"
 ffuf -u "$URL/FUZZ" -w "$WL" -mc 200,204,301,302,307,401,403 -o scans/ffuf.json 2>/dev/null || true
 '''
         p = d / "recon.sh"
-        p.write_text(recon_sh)
+        p.write_text(recon_sh, encoding="utf-8")
         p.chmod(p.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
 
     return {
@@ -542,8 +542,8 @@ def get_challenge_detail(ctf: str, cat: str, chall: str) -> dict:
                 })
         return out
 
-    notes = (d / "notes.md").read_text() if (d / "notes.md").exists() else ""
-    journal = (d / "journal.md").read_text() if (d / "journal.md").exists() else ""
+    notes = (d / "notes.md").read_text(encoding="utf-8", errors="replace") if (d / "notes.md").exists() else ""
+    journal = (d / "journal.md").read_text(encoding="utf-8", errors="replace") if (d / "journal.md").exists() else ""
     solve_exists = (d / "solve.py").exists()
     return {
         "ctf": ctf, "category": cat, "challenge": chall, "dir": str(d),
@@ -558,7 +558,7 @@ def get_challenge_detail(ctf: str, cat: str, chall: str) -> dict:
 
 def update_notes(ctf: str, cat: str, chall: str, content: str) -> None:
     d = challenge_dir(ctf, cat, chall)
-    (d / "notes.md").write_text(content)
+    (d / "notes.md").write_text(content, encoding="utf-8")
 
 
 def resolve_in_challenge(ctf: str, cat: str, chall: str, subdir: str, relpath: str) -> Path:
@@ -589,7 +589,7 @@ def log_action(ctf: str, cat: str, chall: str, module: str, action: str, detail:
     line = f"- `{ts}` **{module}** {action}"
     if detail:
         line += f" — {detail}"
-    with journal.open("a") as f:
+    with journal.open("a", encoding="utf-8") as f:
         if journal.stat().st_size == 0:
             f.write(f"# Journal — {ctf} / {cat} / {chall}\n\n")
         f.write(line + "\n")
@@ -598,9 +598,9 @@ def log_action(ctf: str, cat: str, chall: str, module: str, action: str, detail:
 def set_flag(ctf: str, cat: str, chall: str, flag: str) -> None:
     d = challenge_dir(ctf, cat, chall)
     notes_path = d / "notes.md"
-    text = notes_path.read_text() if notes_path.exists() else ""
+    text = notes_path.read_text(encoding="utf-8", errors="replace") if notes_path.exists() else ""
     if re.search(r"^- Flag\s*:.*$", text, flags=re.M):
         text = re.sub(r"^- Flag\s*:.*$", f"- Flag : {flag}", text, flags=re.M)
     else:
         text += f"\n- Flag : {flag}\n"
-    notes_path.write_text(text)
+    notes_path.write_text(text, encoding="utf-8")

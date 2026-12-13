@@ -128,3 +128,76 @@ def volatility(ctf: str, cat: str, chall: str, relpath: str, plugin: str = "wind
     r = run_cmd(["vol", "-f", str(src), plugin], timeout=180)
     return {"ok": r.ok, "stdout": r.stdout, "stderr": r.stderr,
             "error": r.error, "tool_missing": r.tool_missing}
+
+
+# ── outils Python purs (aucun binaire externe) ─────────────────────────────
+_FLAG_RE = re.compile(rb"[A-Za-z0-9_]{2,15}\{[^{}\r\n]{2,120}\}")
+
+
+@router.post("/{ctf}/{cat}/{chall}/strings")
+def strings_extract(ctf: str, cat: str, chall: str, relpath: str, min_len: int = 4):
+    """Chaînes imprimables (ASCII et UTF-16LE/wide), avec les flags en tête.
+    Remplace `strings` : marche partout, voit aussi le texte Windows wide."""
+    src = _resolve(ctf, cat, chall, relpath)
+    data = src.read_bytes()
+    n = max(1, min(min_len, 50))
+    ascii_s = [m.decode("latin1") for m in re.findall(rb"[\x20-\x7e]{%d,}" % n, data)]
+    wide_s = [m.decode("utf-16le", "ignore") for m in re.findall(rb"(?:[\x20-\x7e]\x00){%d,}" % n, data)]
+    flags = sorted({m.decode("latin1") for m in _FLAG_RE.findall(data)})
+    return {
+        "taille": len(data),
+        "flags": flags,
+        "nb_ascii": len(ascii_s),
+        "ascii": ascii_s[:1500],
+        "utf16le_wide": wide_s[:400],
+        "note": "Pas de flag ? essaie un autre encodage (base64 dans les chaînes), ou hexdump/entropie pour une zone cachée.",
+    }
+
+
+@router.post("/{ctf}/{cat}/{chall}/hexdump")
+def hexdump(ctf: str, cat: str, chall: str, relpath: str, offset: int = 0, length: int = 512):
+    """Vue hexadécimale + ASCII d'une tranche d'octets (offset, longueur)."""
+    src = _resolve(ctf, cat, chall, relpath)
+    total = src.stat().st_size
+    length = max(1, min(length, 8192))
+    with src.open("rb") as f:
+        f.seek(max(0, offset))
+        data = f.read(length)
+    lines = []
+    for i in range(0, len(data), 16):
+        chunk = data[i:i + 16]
+        hexpart = " ".join(f"{b:02x}" for b in chunk)
+        asc = "".join(chr(b) if 32 <= b <= 126 else "." for b in chunk)
+        lines.append(f"{offset + i:08x}  {hexpart:<47}  |{asc}|")
+    return {"taille_totale": total, "offset": offset, "lus": len(data), "dump": "\n".join(lines)}
+
+
+@router.post("/{ctf}/{cat}/{chall}/entropy")
+def entropy(ctf: str, cat: str, chall: str, relpath: str, block: int = 256):
+    """Entropie de Shannon globale et par bloc : repère une zone chiffrée ou
+    compressée (donc cachée) dans un fichier par ailleurs peu dense."""
+    import math
+    from collections import Counter
+    src = _resolve(ctf, cat, chall, relpath)
+    data = src.read_bytes()
+    block = max(16, min(block, 65536))
+
+    def h(b: bytes) -> float:
+        if not b:
+            return 0.0
+        c = Counter(b)
+        ln = len(b)
+        return -sum((v / ln) * math.log2(v / ln) for v in c.values())
+
+    blocks = [round(h(data[i:i + block]), 2) for i in range(0, len(data), block)]
+    high = [i * block for i, e in enumerate(blocks) if e > 7.5]
+    return {
+        "entropie_globale": round(h(data), 3),
+        "taille": len(data),
+        "taille_bloc": block,
+        "nb_blocs": len(blocks),
+        "blocs_haute_entropie_offsets": high[:60],
+        "interpretation": ("~8.0 = chiffré ou compressé ; texte ~4-5 ; une zone soudain "
+                           "à ~8 dans un fichier sinon bas = données cachées (chiffrées/zippées) : "
+                           "regarde cet offset avec hexdump, puis binwalk/carve."),
+    }

@@ -128,7 +128,7 @@ def detect_distro() -> str:
     if sys.platform == "darwin":
         return "macos"
     try:
-        txt = Path("/etc/os-release").read_text(errors="replace").lower()
+        txt = Path("/etc/os-release").read_text(encoding="utf-8", errors="replace").lower()
     except OSError:
         return "other"
     fields = {}

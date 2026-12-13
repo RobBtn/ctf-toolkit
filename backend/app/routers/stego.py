@@ -41,12 +41,12 @@ def identify(ctf: str, cat: str, chall: str, relpath: str):
     if tool_available("exiftool"):
         r = run_cmd(["exiftool", str(src)], timeout=20)
         report["exif"] = r.stdout
-        (scans / f"{src.name}.exif.txt").write_text(r.stdout)
+        (scans / f"{src.name}.exif.txt").write_text(r.stdout, encoding="utf-8")
 
     if tool_available("binwalk"):
         r = run_cmd(["binwalk", str(src)], timeout=30)
         report["binwalk"] = r.stdout
-        (scans / f"{src.name}.binwalk.txt").write_text(r.stdout)
+        (scans / f"{src.name}.binwalk.txt").write_text(r.stdout, encoding="utf-8")
         # signatures repérées, structurées -- pour proposer la découpe en un
         # clic quand plusieurs fichiers sont concaténés dans le même blob.
         import re
@@ -671,7 +671,7 @@ def whitespace_decode(ctf: str, cat: str, chall: str, relpath: str):
     if not src.exists():
         raise HTTPException(404, "fichier introuvable")
     try:
-        text = src.read_text(errors="replace")
+        text = src.read_text(encoding="utf-8", errors="replace")
     except Exception as e:
         raise HTTPException(400, f"fichier illisible : {e}")
     result = stego_tools.whitespace_decode(text)
@@ -759,3 +759,127 @@ def extract_bits(ctf: str, cat: str, chall: str, relpath: str, body: BitsBody):
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
     return {**info, "saved": f"loot/{name}", "bits": bits}
+
+
+# ── AngeCryption : fichier chiffré AES qui est aussi un autre format ───────
+class AngeDecryptBody(BaseModel):
+    relpath: str
+    key: str
+    iv: str | None = None
+    mode: str = "cbc"
+    save_as: str | None = None
+
+
+@router.post("/{ctf}/{cat}/{chall}/angecryption-decrypt")
+def angecryption_decrypt(ctf: str, cat: str, chall: str, body: AngeDecryptBody):
+    """Déchiffre un fichier en AES-CBC/ECB et dit quel vrai format en sort
+    (PNG, PDF, ZIP...). Pour résoudre un challenge AngeCryption."""
+    try:
+        from .. import angecryption as ange
+    except ImportError:
+        raise HTTPException(409, "pycryptodome non installé (scripts/setup.sh ou pip install pycryptodome).")
+    src = _resolve(ctf, cat, chall, body.relpath)
+    try:
+        key = ange.parse_key(body.key)
+        iv = ange.parse_iv(body.iv)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    res = ange.solve(src.read_bytes(), key, iv, body.mode)
+    plain = res.pop("plaintext", None)
+    if plain is not None and (res.get("type_detecte", "").startswith(("png", "jpg", "gif", "pdf", "zip", "bmp", "elf", "wav", "ogg", "class")) or res.get("flags") or body.save_as):
+        loot = core.challenge_dir(ctf, cat, chall) / "loot"
+        loot.mkdir(parents=True, exist_ok=True)
+        out = loot / (body.save_as or f"{src.stem}_dechiffre")
+        out.write_bytes(plain)
+        res["fichier_sauve"] = f"loot/{out.name}"
+    return res
+
+
+class AngeCraftBody(BaseModel):
+    relpath: str
+    key: str
+    target: str  # png/pdf/zip/jpg/gif/bmp/elf/... ou en-tête hex brut
+    save_as: str | None = None
+
+
+@router.post("/{ctf}/{cat}/{chall}/angecryption-craft")
+def angecryption_craft(ctf: str, cat: str, chall: str, body: AngeCraftBody):
+    """Calcule l'IV pour que le chiffré AES-CBC du fichier commence par
+    l'en-tête du format cible, et sauve le fichier chiffré."""
+    try:
+        from .. import angecryption as ange
+    except ImportError:
+        raise HTTPException(409, "pycryptodome non installé (scripts/setup.sh ou pip install pycryptodome).")
+    src = _resolve(ctf, cat, chall, body.relpath)
+    try:
+        key = ange.parse_key(body.key)
+        res = ange.craft(src.read_bytes(), key, body.target)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    cipher = res.pop("ciphertext")
+    loot = core.challenge_dir(ctf, cat, chall) / "loot"
+    loot.mkdir(parents=True, exist_ok=True)
+    ext = body.target if body.target in ange.MAGICS else "bin"
+    out = loot / (body.save_as or f"{src.stem}_ange.{ext}")
+    out.write_bytes(cipher)
+    res["fichier_sauve"] = f"loot/{out.name}"
+    return res
+
+
+# ── Données collées après la fin + construction de polyglotte ─────────────
+@router.post("/{ctf}/{cat}/{chall}/extract-appended")
+def extract_appended_route(ctf: str, cat: str, chall: str, relpath: str, subdir: str = "files"):
+    """Extrait et enregistre dans loot/ tout ce qui est collé APRÈS la fin
+    logique du conteneur (après IEND d'un PNG, EOI d'un JPEG, trailer d'un
+    GIF, %%EOF d'un PDF) -- le cas classique du ZIP/flag planqué en fin de
+    fichier. Détecte le type et cherche un flag."""
+    try:
+        src = core.resolve_in_challenge(ctf, cat, chall, subdir, relpath)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not src.exists():
+        raise HTTPException(404, "fichier introuvable")
+    loot = core.challenge_dir(ctf, cat, chall) / "loot"
+    res = stego_tools.extract_appended(src, loot)
+    if res.get("saved"):
+        res["saved"] = f"loot/{res['saved']}"
+    return res
+
+
+class PolyglotBody(BaseModel):
+    carrier_relpath: str
+    carrier_subdir: str = "files"
+    payload_relpath: str
+    payload_subdir: str = "files"
+    save_as: str | None = None
+
+
+@router.post("/{ctf}/{cat}/{chall}/polyglot-build")
+def polyglot_build_route(ctf: str, cat: str, chall: str, body: PolyglotBody):
+    """Fabrique un polyglotte en collant une charge juste après un porteur
+    (ex: PNG + ZIP). Enregistre le résultat dans loot/."""
+    try:
+        carrier = core.resolve_in_challenge(ctf, cat, chall, body.carrier_subdir, body.carrier_relpath)
+        payload = core.resolve_in_challenge(ctf, cat, chall, body.payload_subdir, body.payload_relpath)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not carrier.exists() or not payload.exists():
+        raise HTTPException(404, "fichier introuvable")
+    name = body.save_as or f"{carrier.stem}_polyglot{carrier.suffix}"
+    dest = core.challenge_dir(ctf, cat, chall) / "loot" / Path(name).name
+    res = stego_tools.build_polyglot(carrier, payload, dest)
+    res["saved"] = f"loot/{res['saved']}"
+    return res
+
+
+@router.post("/{ctf}/{cat}/{chall}/gif-frames")
+def gif_frames_route(ctf: str, cat: str, chall: str, relpath: str):
+    """Décompose un GIF animé en frames PNG dans loot/."""
+    src = _resolve(ctf, cat, chall, relpath)
+    if not src.exists():
+        raise HTTPException(404, "fichier introuvable")
+    loot = core.challenge_dir(ctf, cat, chall) / "loot"
+    try:
+        return stego_tools.gif_frames(src, loot)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"GIF illisible : {e}") from None

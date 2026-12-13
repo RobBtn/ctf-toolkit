@@ -315,7 +315,7 @@ io.interactive()
     loot = core.challenge_dir(ctf, cat, chall) / "loot"
     loot.mkdir(exist_ok=True)
     out_path = loot / f"ropchain_ret2win_{body.win_symbol}.py"
-    out_path.write_text(snippet)
+    out_path.write_text(snippet, encoding="utf-8")
     return {"win_address": hex(addr), "snippet": snippet, "saved_to": f"loot/{out_path.name}"}
 
 
@@ -475,7 +475,7 @@ io.interactive()
     loot = core.challenge_dir(ctf, cat, chall) / "loot"
     loot.mkdir(exist_ok=True)
     out_path = loot / "ropchain_ret2libc.py"
-    out_path.write_text(snippet)
+    out_path.write_text(snippet, encoding="utf-8")
     return {
         "pop_rdi": hex(pop_rdi_abs), "system": hex(system_abs), "binsh": hex(binsh_abs),
         "ret_align": hex(ret_abs) if ret_abs else None,
@@ -502,3 +502,45 @@ def cyclic_find(body: CyclicFindBody):
             pass
     offset = binary_tools.cyclic_find(candidate)
     return {"offset": offset, "interpreted_as": candidate}
+
+
+class NumBody(BaseModel):
+    value: str
+
+
+@router.post("/int-convert")
+def int_convert(body: NumBody):
+    """int <-> hex <-> octets (petit et gros boutiste) <-> binaire. Accepte
+    0x.., 0b.., décimal ou des octets hex. Pour fabriquer un payload ou lire
+    une adresse en un coup."""
+    v = body.value.strip()
+    n = None
+    try:
+        if v.lower().startswith("0x"):
+            n = int(v, 16)
+        elif v.lower().startswith("0b"):
+            n = int(v, 2)
+        elif v.lstrip("-").isdigit():
+            n = int(v, 10)
+        else:
+            n = int(v, 16)  # suite hex nue
+    except ValueError:
+        return {"erreur": f"« {v} » n'est pas un nombre reconnu (déc, 0x.., 0b.. ou hex)."}
+    nbytes = max(1, (n.bit_length() + 7) // 8)
+    be = n.to_bytes(nbytes, "big")
+    le = n.to_bytes(nbytes, "little")
+
+    def _printable(b: bytes) -> str:
+        return "".join(chr(x) if 32 <= x <= 126 else "." for x in b)
+
+    return {
+        "decimal": n,
+        "hex": hex(n),
+        "binaire": bin(n),
+        "octal": oct(n),
+        "octets_big_endian": be.hex(" "),
+        "octets_little_endian": le.hex(" "),
+        "ascii_big_endian": _printable(be),
+        "ascii_little_endian": _printable(le),
+        "pack_python": f"p64({hex(n)})  # ou struct.pack('<Q', {n})",
+    }

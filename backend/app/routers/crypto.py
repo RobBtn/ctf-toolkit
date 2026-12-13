@@ -319,3 +319,74 @@ def rsactftool(n: str, e: str = "65537", c: str | None = None):
         cmd += ["--uncipher", c]
     r = run_cmd(cmd, timeout=120)
     return {"stdout": r.stdout, "stderr": r.stderr}
+
+
+# ── chiffres & encodages classiques (Python pur, aucun binaire requis) ─────
+from .. import classic_ciphers as cc  # noqa: E402
+
+
+def _wrap(result, text: str):
+    """Emballe une simple chaîne avec sa détection de flag ; laisse passer un
+    dict déjà structuré."""
+    if isinstance(result, dict):
+        return result
+    return {"result": result, "flags": cc._flags(result)}
+
+
+@router.post("/classic-sweep")
+def classic_sweep(body: TextBody):
+    """Teste d'un coup Atbash, ROT47, A1Z26, Bacon, Morse et rail fence, et
+    classe par lisibilité. Complète /decode-attempts."""
+    return cc.classic_sweep(body.text)
+
+
+@router.post("/atbash")
+def atbash(body: TextBody):
+    return _wrap(cc.atbash(body.text), body.text)
+
+
+@router.post("/rot47")
+def rot47(body: TextBody):
+    return _wrap(cc.rot47(body.text), body.text)
+
+
+@router.post("/a1z26")
+def a1z26(body: TextBody):
+    return _wrap(cc.a1z26_decode(body.text), body.text)
+
+
+@router.post("/railfence")
+def railfence(body: TextBody):
+    return {"candidats": cc.rail_fence_all(body.text)}
+
+
+@router.post("/morse")
+def morse(body: TextBody):
+    return _wrap(cc.morse(body.text, "auto"), body.text)
+
+
+@router.post("/basex")
+def basex(body: TextBody):
+    return cc.base_exotic(body.text)
+
+
+@router.post("/web-encodings")
+def web_encodings(body: TextBody):
+    return cc.web_encodings(body.text)
+
+
+@router.post("/vigenere-break")
+def vigenere_break(body: TextBody):
+    return cc.vigenere_break(body.text)
+
+
+class VigenereBody(BaseModel):
+    text: str
+    key: str
+    decode: bool = True
+
+
+@router.post("/vigenere")
+def vigenere(body: VigenereBody):
+    out = cc.vigenere(body.text, body.key, body.decode)
+    return {"result": out, "flags": cc._flags(out)}

