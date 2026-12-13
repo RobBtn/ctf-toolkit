@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="css/theme.css">
 <script>try { document.documentElement.dataset.theme = localStorage.getItem("ctftk-theme") || "graphite"; } catch (e) {}</script>
 </head>
-<body class="onboarding-active">
+<body>
 <!-- Icônes : Lucide (https://lucide.dev), licence ISC -->
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
 <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol><symbol id="i-corner-down-left" viewBox="0 0 24 24"><path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
@@ -184,7 +184,21 @@
       <span class="ac-name" id="ac-name">aucun</span>
     </div>
     <span class="ac-path" id="ac-path"></span>
+    <button type="button" id="btn-save-chall" class="ac-change primary" style="display:none">Enregistrer le challenge</button>
     <button type="button" id="btn-change-chall" class="ac-change">Changer</button>
+    <!-- Enregistrer : crée le challenge dans la catégorie de l'onglet ouvert
+         et y range ce qui a déjà été fait sans challenge (Prog, Page web). -->
+    <form id="save-chall-pop" class="save-chall-pop" hidden>
+      <div class="scp-title">Enregistrer le challenge</div>
+      <label>CTF<input id="scp-ctf" list="scp-ctf-list" autocomplete="off" placeholder="ex : root-me"></label>
+      <datalist id="scp-ctf-list"></datalist>
+      <label>Catégorie<select id="scp-cat"></select></label>
+      <label>Nom du challenge<input id="scp-name" autocomplete="off"></label>
+      <div class="scp-actions">
+        <button type="button" id="scp-cancel">Annuler</button>
+        <button type="submit" class="primary">Enregistrer</button>
+      </div>
+    </form>
   </div>
 </header>
 
@@ -209,13 +223,13 @@
 <section id="view-dashboard" class="view active">
 
   <div class="card">
-    <p class="muted" style="margin:0">Pour démarrer un autre challenge ou en reprendre un, utilise <button type="button" id="btn-reopen-onboarding" class="btn-link">l'écran de démarrage</button>.</p>
+    <p class="muted" style="margin:0">Pour reprendre un challenge déjà enregistré, utilise <button type="button" id="btn-reopen-onboarding" class="btn-link">l'écran de démarrage</button>.</p>
   </div>
 
   <div class="grid-2">
     <div class="card">
       <h2>Challenge sélectionné</h2>
-      <div id="challenge-summary" class="muted">Aucun challenge actif : clique « Changer » en haut à droite.</div>
+      <div id="challenge-summary" class="muted">Aucun challenge : tous les onglets sont utilisables. « Enregistrer le challenge » (en haut, dans une catégorie) en crée un pour garder fichiers, notes et flag.</div>
       <div class="handoff-row" id="dash-handoff" style="display:none">
         <button type="button" class="btn-open-terminal"><svg class="ic" aria-hidden="true"><use href="#i-terminal"></use></svg>Terminal dans ce dossier</button>
         <button type="button" class="btn-open-editor"><svg class="ic" aria-hidden="true"><use href="#i-file-code"></use></svg>Ouvrir solve.py</button>

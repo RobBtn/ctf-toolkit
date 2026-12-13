@@ -144,8 +144,84 @@ function renderActiveBadge() {
   // repère l'onglet qui correspond à la catégorie du challenge actif
   const home = TAB_BY_CATEGORY[(state.cat || "").toLowerCase()];
   $$(".tab").forEach(t => t.classList.toggle("is-home", !!home && t.dataset.tab === home));
+  $("#btn-change-chall").textContent = has ? "Changer" : "Ouvrir un challenge";
+  updateSaveChallBtn();
 }
 $("#btn-change-chall").addEventListener("click", startOnboarding);
+
+// ── Enregistrer le challenge depuis l'onglet ouvert ───────────────────
+// Sans challenge, tous les onglets restent utilisables. Le bouton propose
+// d'en créer un dans la catégorie de l'onglet affiché ; ce qui a été fait
+// avant (Prog, Page web : gardés sous une clé « brouillon ») le suit.
+const CAT_BY_TAB = { appscript: "appscript", appsysteme: "appsysteme", cracking: "cracking", crypto: "crypto",
+  forensics: "forensics", pwn: "pwn", network: "reseau", stego: "stego", web: "web", rev: "rev", osint: "osint" };
+function currentTabCategory() {
+  return CAT_BY_TAB[$(".tab.active")?.dataset.tab] || "";
+}
+function updateSaveChallBtn() {
+  const btn = $("#btn-save-chall");
+  if (!btn) return;
+  const cat = currentTabCategory();
+  const has = state.ctf && state.cat && state.chall;
+  const sameCat = has && TAB_BY_CATEGORY[(state.cat || "").toLowerCase()] === $(".tab.active")?.dataset.tab;
+  // visible dans une catégorie, sauf si le challenge actif est déjà de celle-ci
+  btn.style.display = cat && !sameCat ? "" : "none";
+  btn.textContent = has ? "Enregistrer un nouveau challenge ici" : "Enregistrer le challenge";
+}
+$(".tabs").addEventListener("click", (e) => { if (e.target.closest(".tab")) updateSaveChallBtn(); });
+
+async function openSaveChall() {
+  const pop = $("#save-chall-pop");
+  const cat = currentTabCategory() || lastCategory() || "misc";
+  $("#scp-cat").innerHTML = OB_CATEGORIES.map(c =>
+    `<option value="${c.key}"${c.key === cat ? " selected" : ""}>${escapeHtml(c.label)}</option>`).join("");
+  $("#scp-name").value = autoChallName(cat);
+  pop.hidden = false;
+  let ctfs = [], last = "";
+  try { ctfs = await API.get("/api/ctfs"); } catch (e) { /* liste vide */ }
+  try { last = (await API.get("/api/ctfs/suggestions")).last_ctf || ""; } catch (e) { /* rien */ }
+  $("#scp-ctf-list").innerHTML = ctfs.map(c => `<option value="${escapeHtml(c)}">`).join("");
+  if (!$("#scp-ctf").value) $("#scp-ctf").value = last || ctfs[0] || "";
+  ($("#scp-ctf").value ? $("#scp-name") : $("#scp-ctf")).focus();
+  $("#scp-name").select();
+}
+function closeSaveChall() { $("#save-chall-pop").hidden = true; }
+$("#btn-save-chall").addEventListener("click", () => $("#save-chall-pop").hidden ? openSaveChall() : closeSaveChall());
+$("#scp-cancel").addEventListener("click", closeSaveChall);
+$("#scp-cat").addEventListener("change", () => { $("#scp-name").value = autoChallName($("#scp-cat").value); });
+$("#save-chall-pop").addEventListener("keydown", (e) => { if (e.key === "Escape") closeSaveChall(); });
+document.addEventListener("pointerdown", (e) => {
+  const pop = $("#save-chall-pop");
+  if (!pop.hidden && !e.target.closest("#save-chall-pop, #btn-save-chall")) closeSaveChall();
+});
+$("#save-chall-pop").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const ctf = $("#scp-ctf").value.trim();
+  const cat = $("#scp-cat").value;
+  const chall = $("#scp-name").value.trim() || autoChallName(cat);
+  if (!ctf) { $("#scp-ctf").focus(); showToast("Donne un nom de CTF.", 3000, "fail"); return; }
+  // range le travail en cours sous la clé courante avant de changer de challenge
+  const wasDraft = !(state.ctf && state.cat && state.chall);
+  if (typeof pwnSave === "function") pwnSave();
+  if (typeof wpSave === "function") wpSave();
+  try {
+    await API.postForm(`/api/ctfs/${enc(ctf)}/${enc(cat)}/${enc(chall)}`, new FormData());
+  } catch (err) { showToast("Enregistrement impossible : " + escapeHtml(err.message), 6000, "fail"); return; }
+  if (wasDraft) {
+    for (const base of ["ctftk-pwn", "ctftk-webprog"]) {
+      try {
+        const draft = localStorage.getItem(`${base}:_`);
+        const key = `${base}:${ctf}/${cat}/${chall}`;
+        if (draft && !localStorage.getItem(key)) localStorage.setItem(key, draft);
+        localStorage.removeItem(`${base}:_`);
+      } catch (e2) { /* stockage plein ou privé */ }
+    }
+  }
+  rememberCategory(cat);
+  closeSaveChall();
+  await setActiveChallenge(ctf, cat, chall);
+  toastChallenge("Challenge enregistré :");
+});
 
 async function refreshChallenge() {
   const detail = await API.get(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}`);
@@ -163,7 +239,7 @@ function renderChallenge(detail) {
   if (typeof wpLoad === "function") wpLoad();
   $("#dash-handoff").style.display = detail ? "" : "none";
   if (!detail) {
-    summary.textContent = "Aucun challenge actif : clique « Changer » en haut à droite.";
+    summary.textContent = "Aucun challenge : tous les onglets sont utilisables. « Enregistrer le challenge » (en haut, dans une catégorie) en crée un pour garder fichiers, notes et flag.";
     flagBox.style.display = "none";
     $("#notes-editor").value = "";
     $("#journal-output").textContent = "";
@@ -262,7 +338,7 @@ async function openInIde(path = "solve.py") {
 $$(".btn-open-editor").forEach(b => b.addEventListener("click", () => openInIde("solve.py")));
 function requireChallenge() {
   if (!state.ctf || !state.cat || !state.chall) {
-    showToast("Aucun challenge actif : clique <b>Changer</b> en haut à droite.", 4000, "fail");
+    showToast("Il faut un challenge pour ça : clique <b>Enregistrer le challenge</b> en haut à droite.", 4500, "fail");
     return false;
   }
   return true;
@@ -337,6 +413,7 @@ function switchTab(tabName) {
   $$(".view").forEach(v => v.classList.remove("active"));
   btn.classList.add("active");
   $(`#view-${tabName}`).classList.add("active");
+  updateSaveChallBtn();
 }
 
 // ── Pile d'écrans plein écran (start -> catégorie -> fichier, ou reprise) ──
@@ -4353,20 +4430,14 @@ $("#btn-grep-flags").addEventListener("click", async () => {
 
 // ── Init ─────────────────────────────────────────────────────────────
 (async function init() {
-  startOnboarding();
+  // Plus d'écran de démarrage imposé : on arrive directement dans l'outil,
+  // toutes les catégories ouvertes, sans challenge. On en enregistre un
+  // quand on veut (« Enregistrer le challenge »), ou on en rouvre un
+  // (« Ouvrir un challenge », qui mène à l'ancien écran de démarrage).
   renderActiveBadge();
   await loadToolsStatus();
   await loadWordlists();
   await refreshCaidoStatus();
-  // recharge le dernier challenge actif (ex: après avoir relancé ctfweb),
-  // sans sortir de l'écran de démarrage -- c'est la tuile "Continuer" qui
-  // fait entrer
-  try {
-    const cur = await API.get("/api/ctfs/current");
-    if (cur && cur.ctf && cur.cat && cur.chall) {
-      await setActiveChallenge(cur.ctf, cur.cat, cur.chall);
-    }
-  } catch (e) { /* pas de challenge actif, pas grave */ }
 })();
 
 // ════════════════════════════════════════════════════════════════════

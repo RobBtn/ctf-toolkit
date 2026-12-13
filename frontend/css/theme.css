@@ -1549,3 +1549,17 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .wp-node-edit { margin-top: 12px; }
 .wp-node-edit:empty { display: none; }
 .wp-edit-hint { margin: 4px 0; }
+
+/* Enregistrer le challenge : petit panneau sous le badge du bandeau. */
+.active-chall { position: relative; }
+.save-chall-pop {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 40; width: min(340px, 90vw);
+  display: flex; flex-direction: column; gap: 10px; padding: 14px;
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+}
+.save-chall-pop[hidden] { display: none; }
+.save-chall-pop .scp-title { font-weight: 700; }
+.save-chall-pop label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.save-chall-pop input, .save-chall-pop select { width: 100%; }
+.save-chall-pop .scp-actions { display: flex; justify-content: flex-end; gap: 8px; }
