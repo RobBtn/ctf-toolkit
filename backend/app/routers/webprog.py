@@ -375,6 +375,26 @@ async def _flow_round(s, req: FlowReq, stop_re, do_submit: bool) -> dict:
                     env[(nodes[i].get("name") or i)] = vals[i]
                 vals[nid] = evaluate(formula, env)
                 out[nid] = {"ok": True, "value": _shown(vals[nid])}
+            elif t == "link":
+                # Suivre un lien : trouver un <a> (par sélecteur désigné dans la
+                # page, par un texte fixe à chercher, ou par la valeur reçue en
+                # entrée — ex. le texte du lien tiré de la question) puis
+                # naviguer la session vers son href. Les blocs placés APRÈS
+                # (reliés par une flèche depuis ce bloc) liront la nouvelle page.
+                needle = (n.get("match") or "").strip()
+                if not needle and ins:
+                    needle = _shown(vals[ins[0]]).strip()
+                a = dom.find_link(contains=needle or None, sel=n.get("sel") or None)
+                if a is None or not a.attrs.get("href"):
+                    raise CalcError("lien introuvable : désigne-le dans la page, donne un texte à chercher, "
+                                    "ou relie un bloc qui fournit le texte du lien")
+                href = urljoin(page_url, a.attrs["href"])
+                r = await _fetch_page(s, href)
+                dom = Dom(s["html"])          # la suite du flux lit la page d'arrivée
+                page_url = s["url"]
+                vals[nid] = href
+                out[nid] = {"ok": True, "value": href, "status": r.status_code,
+                            "link_text": a.text()[:120]}
             elif t == "write":
                 if not ins:
                     raise CalcError("relie une flèche vers ce bloc : quelle valeur écrire ?")

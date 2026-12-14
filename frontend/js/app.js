@@ -5561,6 +5561,7 @@ if ($("#btn-poly-build")) {
 const WP_TYPES = {
   read:   { label: "Lire dans la page", color: "#e8590c", ins: 0, col: 0 },
   const:  { label: "Valeur fixe", color: "#868e96", ins: 0, col: 0 },
+  link:   { label: "Suivre un lien", color: "#0ca678", ins: "many", col: 1 },
   calc:   { label: "Calcul", color: "#7048e8", ins: "many", col: 1 },
   write:  { label: "Écrire dans un champ", color: "#2f9e44", ins: 1, col: 2 },
   submit: { label: "Envoyer le formulaire", color: "#c2255c", ins: "many", col: 3 },
@@ -5753,7 +5754,7 @@ const wpIsButton = (p) => p.tag === "button" || (p.tag === "input" && ["submit",
 
 function wpPicked(p) {
   const target = wp.pick.node ? wpNode(wp.pick.node) : null;
-  const mode = target ? ({ read: target.kind === "qr" ? "qr" : "text", write: "field", submit: "submit" }[target.type] || wp.pick.mode) : wp.pick.mode;
+  const mode = target ? ({ read: target.kind === "qr" ? "qr" : "text", write: "field", submit: "submit", link: "link" }[target.type] || wp.pick.mode) : wp.pick.mode;
   if (mode === "qr" && p.tag !== "img") { wpNotice("Pour un QR, clique sur l'image elle-même (balise <img>)."); return; }
   if (mode === "field" && !wpIsField(p)) { wpNotice("Clique sur le champ de saisie du formulaire (<input>, <textarea>)."); return; }
   if (mode === "field" && !p.name) { wpNotice("Ce champ n'a pas d'attribut name : le formulaire ne l'enverrait pas."); return; }
@@ -5774,6 +5775,10 @@ function wpPicked(p) {
   } else if (mode === "submit") {
     n = n || wp.graph.nodes.find(x => x.type === "submit") || wpAddNode("submit");
     Object.assign(n, { sel: wpSelOf(p), desc: wpDescribe(p) + (p.value ? ` (« ${p.value} »)` : "") });
+  } else if (mode === "link") {
+    if (p.tag !== "a") { wpNotice("Clique sur un lien (balise <a>) dans la page."); return; }
+    n = n || wpAddNode("link");
+    Object.assign(n, { sel: wpSelOf(p), desc: `lien « ${(p.text || "").trim().slice(0, 40) || p.nth + 1} »` });
   }
   if (target) wpSetMode(wp.pick.mode);
   $("#wp-result").innerHTML = "";
@@ -5817,6 +5822,7 @@ function wpAddNode(type, extra = {}) {
   const n = { id: wpId(), type, x: WP_COL_X[col], y, ...extra };
   if (type === "read") Object.assign(n, { kind: n.kind || "text", filter: "", format: "", name: n.name || wpUniq("texte") });
   if (type === "const") Object.assign(n, { name: wpUniq("x"), value: "" });
+  if (type === "link") Object.assign(n, { match: n.match || "", sel: null, desc: "" });
   if (type === "calc") Object.assign(n, { name: wpUniq("calc"), rule: { blockTree: null, blockLoose: [], answerPos: { x: 16, y: 16 }, formula: "", script: "", useBlocks: true }, formula: "" });
   wp.graph.nodes.push(n);
   return n;
@@ -5859,6 +5865,9 @@ function wpValueHTML(n) {
     const flag = st.flag ? `<div class="wp-flag">flag : <code>${escapeHtml(st.flag)}</code> ${flagWrapBtn(st.flag)}</div>` : "";
     return `${flag}<pre class="wn-resp">${escapeHtml(String(st.value ?? "").slice(0, 1500) || "(page vide)")}</pre>`;
   }
+  if (n.type === "link") {
+    return `<span class="wp-arrow">→ est allé sur</span> <code class="wn-out">${escapeHtml(String(st.value ?? "").slice(0, 200))}</code>`;
+  }
   return `<code class="wn-out">${escapeHtml(String(st.value ?? "").slice(0, 300))}</code>`;
 }
 function wpNodeBody(n) {
@@ -5872,6 +5881,11 @@ function wpNodeBody(n) {
       ${n.kind === "attr" ? `<input class="wn-attr" value="${escapeHtml(n.attr || "")}" placeholder="attribut (value, href, data-…)" spellcheck="false">` : ""}
       <input class="wn-filter" value="${escapeHtml(n.filter || "")}" placeholder="ne garder que (regex), ex: is (.+)" spellcheck="false" title="regex appliquée à la valeur lue ; le 1er groupe ( ) est gardé">
       <select class="wn-format" title="transformer la valeur">${PWN_FORMATS.map(([v, l]) => `<option value="${v}"${(n.format || "") === v ? " selected" : ""}>${escapeHtml(l)}</option>`).join("")}</select>`;
+  }
+  if (n.type === "link") {
+    return `<div class="wn-link-hint muted">Va sur un lien, puis les blocs reliés après liront la page d'arrivée.</div>
+      <input class="wn-match" value="${escapeHtml(n.match || "")}" placeholder="texte du lien à suivre (ex: « suivant »)" spellcheck="false" title="le 1er lien dont le texte OU l'URL contient ça. Vide + une flèche entrante = suit le lien dont le texte vaut la valeur reçue. Vide sans rien = 1er lien.">
+      <div class="wn-row"><span class="wn-where">${n.sel ? escapeHtml(n.desc || "lien") : '<span class="muted">ou désigne un lien précis</span>'}</span>${pickBtn(n.sel ? "changer" : "désigner le lien")}${n.sel ? '<button type="button" class="btn-link wn-unsel">oublier</button>' : ""}</div>`;
   }
   if (n.type === "const") return `${nameIn}<input class="wn-value" value="${escapeHtml(n.value ?? "")}" placeholder="valeur" spellcheck="false">`;
   if (n.type === "calc") {
@@ -6069,8 +6083,9 @@ function wpWireNode(el, n) {
   q(".wn-filter")?.addEventListener("change", () => { const v = el.querySelector(".wp-node-v"); if (v) v.innerHTML = wpValueHTML(n); wpDrawLinks(); });
   q(".wn-format")?.addEventListener("change", (e) => { n.format = e.target.value; wpSave(); });
   q(".wn-value")?.addEventListener("input", (e) => { n.value = e.target.value; wpSave(); });
+  q(".wn-match")?.addEventListener("input", (e) => { n.match = e.target.value; wpSave(); });
   q(".wn-pick")?.addEventListener("click", () => {
-    const m = n.type === "read" ? (n.kind === "qr" ? "qr" : "text") : n.type === "write" ? "field" : "submit";
+    const m = n.type === "read" ? (n.kind === "qr" ? "qr" : "text") : n.type === "write" ? "field" : n.type === "link" ? "link" : "submit";
     wpSetMode(m, n.id);
     wpNotice("Clique maintenant dans l'aperçu de la page.", false);
     $("#wp-frame-wrap, .wp-frame-wrap")?.scrollIntoView({ block: "center", behavior: "smooth" });

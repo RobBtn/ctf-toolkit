@@ -123,6 +123,30 @@ class Dom:
     def text(self) -> str:
         return self.root.text()
 
+    def links(self) -> list[Node]:
+        """Tous les <a href=…> du document, dans l'ordre de lecture."""
+        return [n for n in self.all if n.tag == "a" and n.attrs.get("href")]
+
+    def find_link(self, contains: str | None = None, sel: dict | None = None) -> Node | None:
+        """Un lien <a> : par sélecteur (comme find), sinon le premier dont le
+        texte OU le href contient `contains` (insensible à la casse). Sans
+        critère, renvoie le premier lien de la page. Sert à « suivre un lien »
+        quand la question nomme le texte du lien à cliquer."""
+        if sel:
+            n = self.find({**sel, "tag": sel.get("tag") or "a"})
+            if n is not None and n.tag == "a":
+                return n
+        links = self.links()
+        if not links:
+            return None
+        needle = (contains or "").strip().lower()
+        if not needle:
+            return links[0]
+        for n in links:
+            if needle in n.text().lower() or needle in n.attrs.get("href", "").lower():
+                return n
+        return None
+
 
 def form_fields(form: Node | None) -> list[list[str]]:
     """Champs envoyés par défaut par un formulaire (comme un navigateur, sans
