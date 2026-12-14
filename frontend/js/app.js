@@ -3940,13 +3940,33 @@ function highlightVars(text, vars) {
   return { html, count: chosen.length };
 }
 // Vue de la réponse : « blocks », « text » (formule) ou « python » (script).
-function pwnView(r) { return r.mode === "script" ? "python" : r.useBlocks === false ? "text" : "blocks"; }
+function pwnView(r) { return r.mode === "scraper" ? "scraper" : r.mode === "script" ? "python" : r.useBlocks === false ? "text" : "blocks"; }
+const SCRAPER_DEFAULT_DETECT = '\\{"url".*\\}\\s*$';
+const SCRAPER_DEFAULT_FORMAT = '{"solution": "%s"}';
+function scraperFieldsHtml(r) {
+  return `
+    <div class="pr-scraper">
+      <p class="muted prs-hint">Pour les challenges « question JSON → requête HTTP → réponse ». Le <b>déclencheur</b> ci-dessus est la regex qui repère la question (par défaut <code>{"url"…}</code>). L'app fait le GET, analyse le HTML et renvoie la réponse au format ci-dessous.</p>
+      <div class="prs-row">
+        <label>N° de salle <input class="prs-room" value="${escapeHtml(r.room || "")}" placeholder="auto (déduit de l'hôte ctfNN)" spellcheck="false"></label>
+        <label>Timeout HTTP (s) <input type="number" class="prs-timeout" value="${r.http_timeout || 5}" min="1" max="60"></label>
+      </div>
+      <label class="prs-fmt">Format de réponse <input class="prs-format" value="${escapeHtml(r.solution_format || SCRAPER_DEFAULT_FORMAT)}" spellcheck="false" title="%s est remplacé par la solution ; le format par défaut produit un vrai JSON échappé"></label>
+      <div class="prs-tester">
+        <div class="pr-sec-t">Tester <span class="muted">— colle une question JSON ; l'app fait la requête et montre la réponse sans l'envoyer</span></div>
+        <textarea class="prs-qjson" rows="3" spellcheck="false" placeholder='{"url": "http://ctfXX.root-me.org:8000/web-serveur/...", "question": "What&apos;s the page title?", "cookie": {"random": "123"}}'></textarea>
+        <button type="button" class="prs-test-btn">${ic("crosshair")}Tester cette question</button>
+        <div class="prs-test-out output" style="display:none"></div>
+      </div>
+    </div>`;
+}
 function renderPwnRules() {
   activeRule();
   pwn.rules.forEach(blkInitSync);
   const box = $("#pwn-rules");
   box.innerHTML = pwn.rules.map((r, i) => {
     const view = pwnView(r);
+    const scraper = view === "scraper";
     const custom = r.scriptCustom;
     return `
     <div class="pwn-rule${i === pwn.active ? " active" : ""}${r.enabled === false ? " disabled" : ""}" data-i="${i}">
@@ -3957,7 +3977,7 @@ function renderPwnRules() {
         <label class="inline-check" title="décocher pour ignorer cette règle"><input type="checkbox" class="pr-enabled" ${r.enabled === false ? "" : "checked"}></label>
         ${pwn.rules.length > 1 ? `<button type="button" class="pr-up btn-link" title="monter (priorité)" aria-label="monter">${ic("arrow-up")}</button><button type="button" class="pr-del btn-link" title="supprimer la règle" aria-label="supprimer la règle">${ic("x")}</button>` : ""}
       </div>
-      <div class="pr-sec-t">Variables <span class="muted">— sélectionne un nombre ou un mot dans le terminal pour en ajouter une</span></div>
+      ${scraper ? "" : `<div class="pr-sec-t">Variables <span class="muted">— sélectionne un nombre ou un mot dans le terminal pour en ajouter une</span></div>
       <div class="pwn-vars">${r.vars.length ? r.vars.map((v, j) => {
         const showRx = v.showRx || !v.regex;
         return `
@@ -3978,19 +3998,21 @@ function renderPwnRules() {
       <div class="pr-var-actions">
         <button type="button" class="pr-regtest" title="Ouvre une nouvelle connexion, récupère ce que le serveur envoie et surligne dans le terminal ce que capturent les variables de cette règle">${ic("crosshair")}Tester les variables</button>
         <button type="button" class="pr-addvar btn-link">+ variable écrite à la main</button>
-      </div>
-      <div class="pr-sec-t">Réponse</div>
+      </div>`}
+      <div class="pr-sec-t">${scraper ? "Réponse — Scraper HTML" : "Réponse"}</div>
       <div class="pr-mode">
         <div class="pr-build" role="tablist">
           <button type="button" class="pr-view-btn${view === "blocks" ? " on" : ""}" data-view="blocks">Blocs</button>
           <button type="button" class="pr-view-btn${view === "text" ? " on" : ""}" data-view="text">Formule</button>
           <button type="button" class="pr-view-btn${view === "python" ? " on" : ""}" data-view="python">Python</button>
+          <button type="button" class="pr-view-btn${view === "scraper" ? " on" : ""}" data-view="scraper" title="résoudre un challenge « question JSON → scraping HTML » (Root-Me Apprentice Scrapper)">Scraper HTML</button>
         </div>
-        <span class="pr-sync muted" title="les trois vues montrent la même réponse">${custom ? "" : "blocs, formule et Python synchronisés"}</span>
+        <span class="pr-sync muted" title="les trois vues montrent la même réponse">${custom || scraper ? "" : "blocs, formule et Python synchronisés"}</span>
         <label class="inline-check" style="margin-left:auto" title="ajouter un retour à la ligne après la réponse"><input type="checkbox" class="pr-newline" ${r.newline === false ? "" : "checked"}> + \\n</label>
       </div>
-      ${custom && view !== "python" ? `<div class="pr-custom">Ton script Python contient du code que les blocs ne savent pas afficher : il n'est pas utilisé dans cette vue. <button type="button" class="btn-link pr-overwrite">remplacer le script par cette réponse</button></div>` : ""}
-      ${view === "python"
+      ${custom && view !== "python" && !scraper ? `<div class="pr-custom">Ton script Python contient du code que les blocs ne savent pas afficher : il n'est pas utilisé dans cette vue. <button type="button" class="btn-link pr-overwrite">remplacer le script par cette réponse</button></div>` : ""}
+      ${scraper ? scraperFieldsHtml(r)
+        : view === "python"
         ? `<textarea class="pr-script" rows="${Math.max(5, (r.script || "").split("\n").length + 1)}" spellcheck="false">${escapeHtml(r.script || "")}</textarea>
            <div class="pr-script-state${custom ? " custom" : ""}">${custom ? "Code Python libre : les blocs ne peuvent pas l'afficher. Ils reprendront dès que le script reviendra à la forme « return … »." : "Les blocs et la formule suivent ce script en direct."}</div>`
         : view === "blocks"
@@ -4012,10 +4034,15 @@ function renderPwnRules() {
     on(".pr-regtest", "click", (e) => { setActiveRule(i); pwnRegTest(e.currentTarget, i); });
     on(".pr-view-btn", "click", (e) => {
       const v = e.currentTarget.dataset.view;
-      r.mode = v === "python" ? "script" : "formula";
-      if (v !== "python") r.useBlocks = v === "blocks";
+      r.mode = v === "python" ? "script" : v === "scraper" ? "scraper" : "formula";
+      if (v !== "python" && v !== "scraper") r.useBlocks = v === "blocks";
+      if (v === "scraper" && !(r.trigger || "").trim()) r.trigger = SCRAPER_DEFAULT_DETECT;
       renderPwnRules(); pwnSave(); schedulePwnPreview();
     });
+    on(".prs-room", "input", (e) => { r.room = e.target.value; pwnSave(); });
+    on(".prs-timeout", "input", (e) => { r.http_timeout = parseFloat(e.target.value) || 5; pwnSave(); });
+    on(".prs-format", "input", (e) => { r.solution_format = e.target.value; pwnSave(); });
+    on(".prs-test-btn", "click", (e) => pwnScraperTest(card, r, e.currentTarget));
     on(".pr-overwrite", "click", () => { r.scriptCustom = false; blkSyncFromTree(r); renderPwnRules(); pwnSave(); schedulePwnPreview(); });
     on(".pr-newline", "change", (e) => { r.newline = e.target.checked; pwnSave(); schedulePwnPreview(); });
     // Formule tapée : les blocs (et le script) suivent quand elle est lisible.
@@ -4788,8 +4815,8 @@ PWN_OPT_IDS.forEach(id => $("#" + id).addEventListener("input", pwnSave));
 $("#btn-pwn-auto").addEventListener("click", async () => {
   if (pwn.auto) { pwnSendWs({ action: "auto_stop" }); return; }
   const rules = pwnRulesPayload();
-  if (!rules.some(r => r.mode === "script" ? (r.script || "").trim() : (r.formula || "").trim())) {
-    showToast("Il faut au moins une règle avec une formule ou un script.", 5000, "fail"); return;
+  if (!rules.some(r => r.mode === "scraper" ? true : r.mode === "script" ? (r.script || "").trim() : (r.formula || "").trim())) {
+    showToast("Il faut au moins une règle avec une formule, un script ou un scraper.", 5000, "fail"); return;
   }
   // Toujours une connexion neuve : le service attend souvent qu'on réponde dès
   // la première question, et une ancienne session est déjà « grillée ».
@@ -4807,6 +4834,42 @@ $("#btn-pwn-auto").addEventListener("click", async () => {
     initial: $("#pwn-initial").value, debounce: (parseInt($("#pwn-debounce").value, 10) || 0) / 1000,
   });
 });
+// Mode « Tester » du scraper : envoie la question JSON collée au backend, qui
+// fait réellement la requête HTTP et renvoie la réponse, sans l'envoyer au
+// challenge. Aucune connexion au service n'est nécessaire.
+async function pwnScraperTest(card, r, btn) {
+  const qel = card.querySelector(".prs-qjson");
+  const out = card.querySelector(".prs-test-out");
+  const text = (qel && qel.value || "").trim();
+  if (!out) return;
+  if (!text) { showToast("Colle d'abord une question JSON à tester.", 3500, "fail"); return; }
+  setBtnPhase(btn, "busy");
+  out.style.display = ""; out.className = "prs-test-out output"; out.textContent = "…";
+  try {
+    const res = await API.post("/api/pwn/scraper-test", {
+      text, trigger: r.trigger || "", room: r.room || "",
+      host: $("#pwn-host").value.trim(),
+      http_timeout: parseFloat(r.http_timeout) || 5,
+      solution_format: r.solution_format || SCRAPER_DEFAULT_FORMAT,
+      newline: r.newline !== false,
+    });
+    if (res.ok) {
+      setBtnPhase(btn, "ok");
+      out.className = "prs-test-out output ok";
+      out.innerHTML = `<div class="prs-ans"><b>Réponse envoyée :</b> <code>${escapeHtml(res.result)}</code></div>`
+        + `<div class="muted">GET ${escapeHtml(res.url)} — salle ${escapeHtml(res.room || "?")}</div>`;
+    } else {
+      setBtnPhase(btn, "fail");
+      out.className = "prs-test-out output ko";
+      out.textContent = res.error || "échec du test";
+    }
+  } catch (err) {
+    setBtnPhase(btn, "fail");
+    out.className = "prs-test-out output ko";
+    out.textContent = "Erreur : " + err.message;
+  }
+}
+
 // Tester les regex : relance une connexion fraîche, récupère ce que le serveur
 // envoie, et surligne dans le terminal ce que capture chaque variable.
 // Le bouton est dans chaque règle (à côté de ses variables).

@@ -989,3 +989,26 @@ textarea.flash, .flash {
   background: color-mix(in srgb, var(--ok, #2e7d32) 18%, transparent);
   border: 1px solid color-mix(in srgb, var(--ok, #2e7d32) 40%, transparent); }
 .proto-hot .ic { width: 16px; height: 16px; flex: 0 0 auto; }
+
+/* ── Prog : règle « Scraper HTML » ────────────────────────────────────── */
+.pr-scraper { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+.pr-scraper .prs-hint { margin: 0; font-size: 12.5px; line-height: 1.5; }
+.pr-scraper .prs-hint code { font-family: var(--font-mono); background: var(--bg-input); padding: 1px 5px; border-radius: 5px; }
+.prs-row { display: flex; gap: 12px; flex-wrap: wrap; }
+.prs-row label, .prs-fmt { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.prs-row label { flex: 1 1 180px; }
+.prs-fmt { flex: 1; }
+.prs-row input, .prs-format { font-family: var(--font-mono); }
+.prs-timeout { max-width: 120px; }
+.prs-tester { margin-top: 4px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.prs-qjson { width: 100%; font-family: var(--font-mono); font-size: 12px; resize: vertical; }
+.prs-test-btn {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; cursor: pointer;
+  font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 9px;
+  border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent, var(--on-ink, #fff)); }
+.prs-test-btn:hover { filter: brightness(1.08); }
+.prs-test-btn .ic { width: 15px; height: 15px; }
+.prs-test-out { margin-top: 10px; }
+.prs-test-out.ok { border-color: color-mix(in srgb, var(--ok, #2e7d32) 55%, var(--border)); }
+.prs-test-out.ko { border-color: color-mix(in srgb, var(--fail, #c0392b) 55%, var(--border)); }
+.prs-ans code { font-family: var(--font-mono); font-size: 13px; }
