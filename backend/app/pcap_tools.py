@@ -24,6 +24,13 @@ LINKTYPE_LINUX_SLL = 113
 # ── lecture du conteneur (pcap classique / pcapng) ────────────────────────
 def parse_container(data: bytes) -> tuple[int, list[tuple[float, bytes]]]:
     """(linktype, [(timestamp, octets du paquet)...])."""
+    # Capture compressée (.pcap.gz / .pcapng.gz) : on décompresse à la volée.
+    if data[:2] == b"\x1f\x8b":
+        import gzip
+        try:
+            data = gzip.decompress(data)
+        except OSError as e:
+            raise ValueError(f"capture gzip illisible : {e}") from e
     magic = data[:4]
     if magic in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4"):
         return _parse_classic(data, little=(magic == b"\xd4\xc3\xb2\xa1"))
@@ -31,7 +38,11 @@ def parse_container(data: bytes) -> tuple[int, list[tuple[float, bytes]]]:
         return _parse_classic(data, little=(magic == b"\x4d\x3c\xb2\xa1"), nano=True)
     if magic == b"\x0a\x0d\x0d\x0a":
         return _parse_pcapng(data)
-    raise ValueError("format non reconnu : ni pcap classique ni pcapng.")
+    seen = data[:4].hex() if data else "(vide)"
+    raise ValueError(
+        f"format non reconnu (4 premiers octets : {seen}) : ni pcap classique, ni "
+        "pcapng, ni gzip. Rouvre la capture dans Wireshark et « Enregistrer sous » "
+        "au format pcap/pcapng si elle vient d'un autre outil.")
 
 
 def _parse_classic(data: bytes, little: bool, nano: bool = False) -> tuple[int, list]:
