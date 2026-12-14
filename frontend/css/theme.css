@@ -1913,3 +1913,24 @@ button.flag-wrap-btn.is-ok { box-shadow: 0 0 0 2px var(--ok), 0 0 14px -2px var(
 #flag-box > label { margin-bottom: 0; }
 #flag-box > button { margin: 0; }
 #onboarding .ob-flagfmt-hint { color: var(--text-2, var(--text)); text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
+
+/* ── Envoyer en cracking (John) + bloc John de l'onglet Cracking ────── */
+.send-john-btn {
+  display: inline-flex; align-items: center; gap: 5px; vertical-align: middle;
+  margin: 0 2px; padding: 2px 9px; min-height: 0; height: auto;
+  font: 600 11.5px/1.5 var(--font-ui); text-transform: none; letter-spacing: .01em;
+  color: var(--on-ink); background: var(--accent-3, var(--accent));
+  border: none; border-radius: 999px; cursor: pointer;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-3, var(--accent)) 50%, transparent),
+              0 0 12px -3px var(--accent-3, var(--accent));
+  transition: transform var(--dur-micro, .12s), filter var(--dur-micro, .12s);
+}
+.send-john-btn .ic { width: 12px; height: 12px; }
+.send-john-btn:hover { filter: brightness(1.12); transform: translateY(-1px); }
+.hc-john { margin-top: 6px; padding-top: 10px; border-top: 1px dashed color-mix(in srgb, var(--border) 80%, transparent); }
+.hc-john.flash { animation: john-flash 1.4s var(--ease, ease) 1; border-radius: 10px; }
+@keyframes john-flash {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  25% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-3, var(--accent)) 55%, transparent); }
+}
+.hc-result.found { border: 1px solid var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); padding: 10px 12px; border-radius: 8px; }

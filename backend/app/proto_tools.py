@@ -394,6 +394,13 @@ def ospf_info(linktype, pkts):
             digest = p[plen:plen + alen].hex() if 0 < alen and plen + alen <= len(p) else ""
             rec["auth"] = f"MD5 (key id {keyid}, seq {seq})"
             rec["md5"] = digest
+            # Ligne prête à casser avec John (format « net-md5 ») : le digest
+            # est MD5(paquet OSPF || clé secrète) -- impossible à retrouver
+            # depuis le seul digest nu, il faut le paquet comme sel. John
+            # ajoute chaque mot de la wordlist à ce sel et compare.
+            #   $netmd5$<paquet hex, sans le digest>$<digest hex>
+            if digest and alen == 16:
+                rec["netmd5"] = f"$netmd5${p[:plen].hex()}${digest}"
         key = (rec["type"], rid, area, rec["auth"])
         if key not in seen:
             seen.add(key)

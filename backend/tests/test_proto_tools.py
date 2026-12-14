@@ -122,6 +122,14 @@ class TestOSPF(unittest.TestCase):
         rec = r["ospf"]["packets"][0]
         self.assertIn("MD5", rec["auth"])
         self.assertEqual(rec["md5"], digest.hex())
+        # ligne John « net-md5 » : $netmd5$<paquet sans digest>$<digest>
+        self.assertIn("netmd5", rec)
+        self.assertTrue(rec["netmd5"].startswith("$netmd5$"))
+        salt_hex, dig_hex = rec["netmd5"][len("$netmd5$"):].split("$")
+        self.assertEqual(dig_hex, digest.hex())
+        # le sel ne contient PAS le digest, et finit par les 8 octets d'auth
+        self.assertNotIn(digest.hex(), salt_hex)
+        self.assertEqual(len(bytes.fromhex(salt_hex)), 24)  # en-tête OSPF seul ici
 
     def test_which_filter(self):
         cap = _pcap([_ospf(1, 1, b"pw")])

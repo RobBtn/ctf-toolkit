@@ -1995,7 +1995,8 @@ function renderNetworkProtocols(r) {
         + r.ospf.passwords.map(code).join(" ") + `</p>`;
     inner += table(["Type", "Router ID", "Zone", "Authentification", "Où"],
       r.ospf.packets.map(p => [esc(p.type), code(p.router_id), code(p.area),
-        p.password !== undefined ? `<b>${esc(p.auth)}</b>` : (p.md5 ? `${esc(p.auth)} ${code(p.md5)}` : esc(p.auth)),
+        p.password !== undefined ? `<b>${esc(p.auth)}</b>`
+          : (p.md5 ? `${esc(p.auth)} ${code(p.md5)}${p.netmd5 ? " " + sendJohnBtn(p.netmd5) : ""}` : esc(p.auth)),
         esc(p["où"])]));
     sec(`OSPF — ${r.ospf.packets.length} paquet(s)`, inner);
   }
@@ -2594,6 +2595,67 @@ $("#btn-hc-cancel")?.addEventListener("click", async () => {
   if (!HC.jobId) return;
   try { await API.post(`/api/jobs/${HC.jobId}/cancel`); } catch (e) {}
 });
+
+// ── John the Ripper : formats que hashcat ne fait pas d'un simple « -m »
+// (préfixés $1$/$2y$…, et réseau net-md5 pour OSPF/BGP/RIP MD5). John
+// auto-détecte, donc pas de mode à choisir. Appel bloquant (wordlist).
+$("#btn-john-crack")?.addEventListener("click", async () => {
+  const raw = $("#crack-hash").value.trim();
+  if (!raw) { hcToast("Colle un hash (ou envoie-en un depuis un autre onglet)."); return; }
+  // John casse un hash à la fois : on prend la première ligne non vide.
+  const hash = raw.split("\n").map(s => s.trim()).find(Boolean);
+  const wl = $("#hc-wordlist")?.value || null;
+  const info = $("#hc-john-info");
+  const out = $("#hc-john-result");
+  info.textContent = "John tourne… (jusqu'à ~2 min sur la wordlist)";
+  out.style.display = "none";
+  try {
+    const r = await API.post("/api/crypto/crack", { hash_value: hash, wordlist: wl });
+    const txt = (r.stdout || "").trim();
+    const cracked = txt && !/0 password hash|No password hashes/i.test(txt);
+    out.className = "hc-result " + (cracked ? "found" : "");
+    out.style.display = "";
+    out.innerHTML = cracked
+      ? `${ic("key-round")}<b>Cassé par ${escapeHtml(r.tool || "john")}${r.format_used ? " (" + escapeHtml(r.format_used) + ")" : ""}</b><pre class="output">${escapeHtml(txt)}</pre>`
+      : `<span class="muted">Rien trouvé avec cette wordlist (${escapeHtml(r.tool || "john")}${r.format_used ? ", format " + escapeHtml(r.format_used) : ""}). Essaie une autre liste, ou des règles via hashcat si le format le permet.</span>`;
+    info.textContent = "";
+  } catch (e) {
+    info.textContent = "";
+    out.className = "hc-result"; out.style.display = "";
+    out.innerHTML = `<span class="muted">Erreur : ${escapeHtml(e.message)}</span>`;
+  }
+});
+
+// Petit bouton « envoyer en cracking (John) » à poser à côté d'un hash
+// réseau (net-md5 OSPF/BGP…). Délégation gérée plus bas.
+function sendJohnBtn(line) {
+  if (!line) return "";
+  return `<button type="button" class="send-john-btn" data-line="${escapeHtml(line)}"
+    title="Envoyer vers l'onglet Cracking pour le casser avec John (net-md5)">${ic("key-round")}Envoyer en cracking</button>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest(".send-john-btn");
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  sendHashToJohn(b.dataset.line);
+}, true);
+
+// Envoie une ligne vers l'onglet Cracking et met en avant le bouton John
+// (pour net-md5 & formats préfixés, non gérés par hashcat).
+function sendHashToJohn(line) {
+  if (typeof switchTab === "function") switchTab("cracking");
+  let tries = 0;
+  (function apply() {
+    const ta = $("#crack-hash");
+    if (!ta) { if (tries++ < 40) return void setTimeout(apply, 60); return; }
+    ta.value = line;
+    ta.scrollIntoView({ behavior: "smooth", block: "center" });
+    ta.classList.add("flash"); setTimeout(() => ta.classList.remove("flash"), 1200);
+    const john = $("#hc-john");
+    if (john) { john.classList.add("flash"); setTimeout(() => john.classList.remove("flash"), 1600); }
+    showToast(`${ic("key-round")}Hash prêt dans Cracking. Choisis une wordlist puis clique <b>Cracker avec John</b>.`, 5000, "ok");
+  })();
+}
 
 $("#btn-crack-zip")?.addEventListener("click", async () => {
   if (!requireChallenge()) return;

@@ -576,6 +576,19 @@
         <summary class="muted" style="cursor:pointer">Sortie brute de hashcat</summary>
         <pre id="hc-log" class="output"></pre>
       </details>
+
+      <!-- John : pour ce que hashcat ne gère pas d'un simple « -m » — formats
+           préfixés ($1$, $2y$, sha512crypt…) et formats réseau comme
+           net-md5 (OSPF/BGP/RIP MD5). John auto-détecte le format. -->
+      <div class="hc-john" id="hc-john">
+        <h4 class="sec-head" style="margin:14px 0 6px">Ou : cracker avec John</h4>
+        <p class="muted" style="margin:0 0 8px">Pour les hashs préfixés (<code>$1$</code>, <code>$2y$</code>…) et les hashs réseau <b>net-md5</b> (OSPF / BGP / RIP MD5) que hashcat ne prend pas d'un simple mode. Utilise le hash collé ci-dessus et la wordlist choisie. John reconnaît le format tout seul.</p>
+        <div class="button-row">
+          <button type="button" id="btn-john-crack" class="tile" style="flex:0 0 auto"><svg class="ic" aria-hidden="true"><use href="#i-key-round"></use></svg>Cracker avec John</button>
+          <span id="hc-john-info" class="muted" style="align-self:center"></span>
+        </div>
+        <div id="hc-john-result" class="hc-result" style="display:none"></div>
+      </div>
     </div>
 
     <div class="step-block">
