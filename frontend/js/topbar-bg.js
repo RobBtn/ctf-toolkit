@@ -60,11 +60,22 @@ void main(){
   // soie : les creux gardent le fond, les crêtes prennent l'encre du thème
   float crest = smoothstep(-.12, .3, h);
   vec3 ink = mix(uA, uB, .5 + .5*sin(p.x*.55 + p.y*.35 + uT*.05));
-  vec3 col = uBg*.9;
-  col += ink*pow(dif, 2.2)*(.12 + .22*crest);
-  col += uB*sheen*.1;
-  col += mix(vec3(1.), ink, .45)*spec*.28;
-  col *= 1. - .25*uv.y*uv.y;
+  vec3 col = uBg*.85;
+  col += ink*pow(dif, 2.)*(.24 + .5*crest)
+         *mix(1., .6, smoothstep(.45, .85, dot(ink, vec3(.299, .587, .114))));  // encre nettement plus présente
+  col += uB*sheen*.22;
+  col += mix(vec3(1.), ink, .45)*spec*.5;
+  // ruban d'aurore : une bande de lumière colorée qui ondule le long de la
+  // barre et dérive lentement d'une teinte d'accent à l'autre
+  float ry = uv.y - .16*sin(uv.x*1.7 + uT*.32) - .06*sin(uv.x*4.3 - uT*.55) - .05*h;
+  float rib = exp(-ry*ry*28.);
+  vec3 ribCol = mix(uA, uB, .5 + .5*sin(uv.x*1.3 - uT*.21));
+  // accents pâles (Monochrome, Nord…) : on tempère, sinon le ruban éblouit
+  float pale = smoothstep(.45, .85, dot(ribCol, vec3(.299, .587, .114)));
+  float ribK = mix(1., .45, pale);
+  col += ribCol*rib*(.30 + .18*sin(uv.x*3.1 + uT*.4))*ribK;
+  col += ribCol*exp(-ry*ry*220.)*.22*ribK;                // cœur fin et brillant du ruban
+  col *= 1. - .18*uv.y*uv.y;
   col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)))*43758.5453) - .5)/160.;
   gl_FragColor = vec4(col*uDim, 1.);
 }
@@ -175,5 +186,5 @@ void main(){
   }
 
   makeLiquid(document.querySelector(".topbar"), "topbar-bg", 1.0);
-  makeLiquid(document.querySelector("nav.tabs"), "tabs-bg", 0.5);  // onglets : même étoffe, assombrie
+  makeLiquid(document.querySelector("nav.tabs"), "tabs-bg", 0.72);  // onglets : même étoffe, un peu assombrie
 })();

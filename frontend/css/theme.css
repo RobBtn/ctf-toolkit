@@ -1809,3 +1809,75 @@ body.onboarding-active #onboarding { background: var(--bg); }
 .tabs > *:not(.tabs-bg) { position: relative; z-index: 1; }
 /* une seule ombre portée sous l'ensemble bandeau+onglets, pour le relief */
 .tabs { box-shadow: 0 10px 24px -14px rgba(0, 0, 0, .7); border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+
+/* ════════════════════════════════════════════════════════════════════
+   Bandeau « moins terne » — couche finale.
+   L'étoffe liquide devient vraiment visible (au lieu d'un voile à 40 %),
+   le titre prend les deux accents du thème, un filet lumineux coule sous
+   les onglets et l'onglet actif s'allume. Tout dérive des variables du
+   thème : chaque palette garde sa personnalité. Lisibilité : les libellés
+   restent sur un voile semi-opaque, seul le décor gagne en couleur.
+   ════════════════════════════════════════════════════════════════════ */
+.topbar {
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  border-bottom: none;
+}
+.topbar-bg { opacity: .95; }
+
+/* titre : dégradé accent → texte → accent-3 qui glisse lentement */
+.topbar .brand {
+  background: linear-gradient(100deg, var(--accent) 0%, var(--text) 35%, var(--accent-3) 65%, var(--accent) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .7)) drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 45%, transparent));
+  animation: brand-flow 9s ease-in-out infinite alternate;
+}
+@keyframes brand-flow { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+
+/* rangée d'onglets : l'onde passe à travers un voile bien plus léger */
+.tabs { background: color-mix(in srgb, var(--bg) 78%, transparent); }
+.tabs-bg { opacity: .85; }
+.tabs::after {
+  background:
+    linear-gradient(90deg, transparent, var(--accent) 20%, var(--accent-3) 50%, var(--accent) 80%, transparent) 0 100% / 200% 2px no-repeat,
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--bg) 10%, transparent),
+      color-mix(in srgb, var(--bg) 48%, transparent));
+  animation: tabs-line 7s linear infinite;
+}
+@keyframes tabs-line { from { background-position: 0% 100%, 0 0; } to { background-position: 200% 100%, 0 0; } }
+.tabs {
+  border-bottom: none;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--accent) 35%, transparent),
+              0 6px 22px -8px color-mix(in srgb, var(--accent) 45%, transparent),
+              0 14px 26px -16px rgba(0, 0, 0, .8);
+}
+
+/* libellés : plus clairs qu'avant (sub au lieu de muted) */
+.tabs .tab { color: var(--text-2, var(--text)); text-shadow: 0 1px 2px rgba(0, 0, 0, .65); }
+.tabs .tab:hover:not(.active) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.tabs .tab.active, .tabs .tab[data-tab="osint"].active, .tabs .tab[data-tab="forensics"].active {
+  color: var(--text);
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--accent) 34%, transparent),
+    color-mix(in srgb, var(--accent-3) 22%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
+              inset 0 -2px 0 var(--accent),
+              0 0 18px -4px color-mix(in srgb, var(--accent) 70%, transparent);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+/* zone « challenge actif » du bandeau : cadre teinté d'accent */
+.topbar #active-chall {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar .brand, .tabs::after { animation: none; }
+}
