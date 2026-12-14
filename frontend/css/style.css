@@ -559,8 +559,45 @@ code {
 .downloads-name { flex: 1; font-family: var(--font-mono); word-break: break-all; }
 .downloads-meta { white-space: nowrap; }
 
-.upload-alt { margin-top: 12px; font-size: 12px; }
-.upload-alt input[type=file] { margin-top: 6px; }
+/* Séparateur « ou » entre la liste des téléchargements et le dépôt libre */
+.ob-or { display: flex; align-items: center; gap: 12px; margin: 16px 0; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.ob-or::before, .ob-or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+/* Zone de glisser-déposer de l'écran de démarrage */
+.ob-dropzone {
+  display: flex; align-items: center; gap: 14px; cursor: pointer;
+  padding: 18px 20px; border-radius: var(--radius);
+  border: 2px dashed color-mix(in srgb, var(--accent, #4a7) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent, #4a7) 5%, var(--bg-input));
+  transition: border-color .15s ease, background .15s ease, transform .1s ease;
+}
+.ob-dropzone:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent, #4a7) 10%, var(--bg-input)); }
+.ob-dropzone.dragover {
+  border-color: var(--accent); border-style: solid;
+  background: color-mix(in srgb, var(--accent, #4a7) 18%, var(--bg-input));
+  transform: scale(1.01);
+}
+.ob-dz-icon {
+  flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px;
+  display: grid; place-items: center;
+  background: color-mix(in srgb, var(--accent, #4a7) 22%, transparent);
+  color: var(--accent-3-text, var(--accent));
+}
+.ob-dz-icon .ic { width: 22px; height: 22px; }
+.ob-dz-text { display: flex; flex-direction: column; gap: 2px; text-align: left; min-width: 0; }
+.ob-dz-text b { font-size: 15px; }
+.ob-dz-sub { font-size: 12px; color: var(--muted); }
+.ob-dropzone input[type=file] { display: none !important; }
+.ob-dz-files { display: none; }
+.ob-dropzone.has-files .ob-dz-files {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; justify-content: flex-end; max-width: 55%;
+}
+.ob-dz-chip {
+  font-size: 12px; font-family: var(--font-mono); padding: 3px 9px; border-radius: 999px;
+  background: color-mix(in srgb, var(--accent, #4a7) 20%, transparent);
+  color: var(--text); border: 1px solid color-mix(in srgb, var(--accent, #4a7) 40%, transparent);
+  word-break: break-all;
+}
 
 /* ── Écran de démarrage ───────────────────────────────────────────────── */
 body.onboarding-active #onboarding {

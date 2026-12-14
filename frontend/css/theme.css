@@ -1736,7 +1736,7 @@ body.onboarding-active #onboarding { background: var(--bg); }
   border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
 }
 #onboarding#onboarding input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
-#onboarding .downloads-picker, #onboarding .upload-alt, #onboarding pre.output {
+#onboarding .downloads-picker, #onboarding pre.output {
   background: color-mix(in srgb, var(--bg-card) 55%, transparent); backdrop-filter: blur(16px); border-radius: 16px;
 }
 
@@ -1758,7 +1758,7 @@ body.onboarding-active #onboarding { background: var(--bg); }
 #onboarding .ob-free kbd { font-size: 11px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); }
 
 /* ── entrée en cascade à chaque écran ──────────────────────────────── */
-#onboarding .ob-screen.active :is(.ob-hero > *, .ob-title, .ob-breadcrumb, .tile-grid > *, .ob-free, input, .downloads-picker, p.muted) {
+#onboarding .ob-screen.active :is(.ob-hero > *, .ob-title, .ob-breadcrumb, .tile-grid > *, .ob-free, input, .downloads-picker, .ob-or, .ob-dropzone, p.muted) {
   animation: ob-rise .9s cubic-bezier(.16, 1, .3, 1) backwards;
 }
 #onboarding .ob-screen.active .ob-hero > :nth-child(2) { animation-delay: .08s; }

@@ -625,10 +625,48 @@ function renderObDownloadsList(dir, files) {
 async function loadObDownloads() {
   wizard.selectedDownloads.clear();
   $("#ob-new-files").value = "";
+  if (typeof obRenderDropFiles === "function") obRenderDropFiles();
   const downloads = await API.get("/api/ctfs/downloads/recent?limit=30");
   renderObDownloadsList(downloads.dir, downloads.files);
 }
 $("#ob-btn-refresh-downloads").addEventListener("click", loadObDownloads);
+
+// Zone de glisser-déposer de l'écran de démarrage : montre les fichiers choisis
+// et accepte le drop (en les plaçant dans l'input réel).
+function obRenderDropFiles() {
+  const input = $("#ob-new-files");
+  const zone = $("#ob-dropzone");
+  const box = $("#ob-dz-files");
+  if (!input || !zone || !box) return;
+  const files = [...input.files];
+  if (!files.length) {
+    zone.classList.remove("has-files");
+    box.hidden = true; box.innerHTML = "";
+  } else {
+    box.innerHTML = files.map(f => `<span class="ob-dz-chip">${escapeHtml(f.name)}</span>`).join("");
+    box.hidden = false; zone.classList.add("has-files");
+  }
+  updateDefaultChallName();
+}
+(function wireObDropzone() {
+  const input = $("#ob-new-files");
+  const zone = $("#ob-dropzone");
+  if (!input || !zone) return;
+  input.addEventListener("change", obRenderDropFiles);
+  ["dragenter", "dragover"].forEach(ev => zone.addEventListener(ev, (e) => {
+    e.preventDefault(); e.stopPropagation(); zone.classList.add("dragover");
+  }));
+  ["dragleave", "dragend"].forEach(ev => zone.addEventListener(ev, (e) => {
+    if (ev === "dragleave" && zone.contains(e.relatedTarget)) return;
+    zone.classList.remove("dragover");
+  }));
+  zone.addEventListener("drop", (e) => {
+    e.preventDefault(); e.stopPropagation(); zone.classList.remove("dragover");
+    if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+    try { input.files = e.dataTransfer.files; } catch { /* vieux navigateur */ }
+    obRenderDropFiles();
+  });
+})();
 
 // Entrée sans rien avoir coché/déposé = pas de fichier associé, mais
 // l'étape avance quand même (ce n'est pas bloquant).

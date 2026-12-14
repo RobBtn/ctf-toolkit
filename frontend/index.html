@@ -138,8 +138,12 @@
         </div>
         <ul id="ob-downloads-list" class="downloads-list"></ul>
       </div>
-      <label class="upload-alt">ou dépose un/des fichier(s) qui ne sont pas dans tes téléchargements
-        <input type="file" id="ob-new-files" multiple>
+      <div class="ob-or"><span>ou</span></div>
+      <label class="ob-dropzone" id="ob-dropzone">
+        <input type="file" id="ob-new-files" multiple hidden>
+        <span class="ob-dz-icon"><svg class="ic" aria-hidden="true"><use href="#i-upload"></use></svg></span>
+        <span class="ob-dz-text"><b>Glisse tes fichiers ici</b><span class="ob-dz-sub">ou clique pour parcourir — pour les fichiers hors du dossier Téléchargements</span></span>
+        <span class="ob-dz-files" id="ob-dz-files" hidden></span>
       </label>
       <div class="tile-grid cols-2" style="margin-top:14px">
         <button type="button" id="ob-btn-file-next" class="tile primary big">
