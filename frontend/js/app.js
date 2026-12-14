@@ -120,7 +120,13 @@ $$(".tab").forEach(btn => btn.addEventListener("click", () => {
   $$(".view").forEach(v => v.classList.remove("active"));
   btn.classList.add("active");
   $(`#view-${btn.dataset.tab}`).classList.add("active");
+  onTabShown(btn.dataset.tab);
 }));
+
+// Initialisations paresseuses déclenchées à la première ouverture d'un onglet.
+function onTabShown(tab) {
+  if (tab === "cracking" && typeof hcInit === "function") hcInit();
+}
 
 // ── Challenge actif (badge du bandeau) ──────────────────────────────
 // Un seul challenge actif à la fois, choisi depuis l'écran de démarrage
@@ -414,6 +420,7 @@ function switchTab(tabName) {
   btn.classList.add("active");
   $(`#view-${tabName}`).classList.add("active");
   updateSaveChallBtn();
+  onTabShown(tabName);
 }
 
 // ── Pile d'écrans plein écran (start -> catégorie -> fichier, ou reprise) ──
@@ -1947,17 +1954,310 @@ $("#btn-sys-cyclic-find")?.addEventListener("click", () => {
     : `Offset = ${idx} octets avant d'atteindre la cible.\n(sous-chaîne ${JSON.stringify(sub)} trouvée à ${idx})`;
 });
 
-// ── CRACKING ───────────────────────────────────────────────────────────
-$("#btn-crack-hashid")?.addEventListener("click", async () => {
-  const out = $("#crack-hash-out"); out.textContent = "…";
-  try { out.textContent = formatResult(await API.post("/api/crypto/hashid", { text: $("#crack-hash").value })); }
-  catch (e) { out.textContent = "Erreur: " + e.message; }
+// ── CRACKING : hashcat « sans ligne de commande » ──────────────────────
+const HC = {
+  modes: [], attack: "0", pollTimer: null, offset: 0, jobId: null, running: false,
+};
+function hcToast(m) { showToast(escapeHtml(m), 3500, "fail"); }
+
+const MASK_PRESETS = [
+  { label: "4 chiffres", mask: "?d?d?d?d" },
+  { label: "6 chiffres", mask: "?d?d?d?d?d?d" },
+  { label: "8 chiffres", mask: "?d?d?d?d?d?d?d?d" },
+  { label: "6 minuscules", mask: "?l?l?l?l?l?l" },
+  { label: "6 alphanum.", mask: "?l?d?l?d?l?d" },
+  { label: "8 tout (lent)", mask: "?a?a?a?a?a?a?a?a" },
+  { label: "Maj + 5 min + 2 chiffres", mask: "?u?l?l?l?l?l?d?d" },
+];
+const MASK_LEGEND = {
+  "?l": "a-z", "?u": "A-Z", "?d": "0-9", "?s": "symboles", "?a": "tout (?l?u?d?s)", "?h": "0-9a-f",
+};
+
+async function hcInit() {
+  if (HC._inited) return;
+  HC._inited = true;
+  // disponibilité + devices
+  try {
+    const av = await API.get("/api/hashcat/available");
+    if (!av.available) {
+      const w = $("#hc-unavailable");
+      if (w) { w.style.display = ""; w.textContent = av.hint || "hashcat non installé."; }
+    } else {
+      const info = $("#hc-device-info");
+      if (info) {
+        const gpu = av.has_gpu ? "GPU détecté" : "CPU seulement (plus lent)";
+        info.textContent = `${(av.version || "hashcat").split("\n")[0]} — ${gpu}`;
+      }
+      if (av.needs_force) { const f = $("#hc-force"); if (f) f.checked = true; }
+    }
+  } catch (e) { /* le backend répond toujours 200 ici */ }
+  // modes
+  try {
+    const r = await API.get("/api/hashcat/modes");
+    HC.modes = r.modes || [];
+    hcFillModes(HC.modes);
+  } catch (e) {}
+  // wordlists
+  try {
+    const r = await API.get("/api/hashcat/wordlists");
+    const sel = $("#hc-wordlist");
+    if (sel) {
+      sel.innerHTML = "";
+      if (!r.wordlists.length) {
+        sel.innerHTML = '<option value="">aucune wordlist trouvée (installe rockyou.txt / SecLists)</option>';
+      } else {
+        for (const w of r.wordlists) {
+          const o = document.createElement("option");
+          o.value = w.path;
+          o.textContent = w.label + (w.size ? ` (${fmtSize(w.size)})` : "");
+          sel.appendChild(o);
+        }
+      }
+    }
+  } catch (e) {}
+  // règles
+  try {
+    const r = await API.get("/api/hashcat/rules");
+    const sel = $("#hc-rules");
+    if (sel) {
+      sel.innerHTML = "";
+      if (!r.rules.length) {
+        sel.innerHTML = '<option value="">aucun fichier de règles trouvé</option>';
+      } else {
+        for (const rule of r.rules) {
+          const o = document.createElement("option");
+          o.value = rule.path; o.textContent = rule.name;
+          sel.appendChild(o);
+        }
+      }
+    }
+  } catch (e) {}
+  // presets de masque
+  const pp = $("#hc-mask-presets");
+  if (pp) {
+    pp.innerHTML = "";
+    for (const p of MASK_PRESETS) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip"; b.textContent = p.label;
+      b.addEventListener("click", () => { $("#hc-mask").value = p.mask; hcUpdateMaskLegend(); });
+      pp.appendChild(b);
+    }
+  }
+  hcUpdateMaskLegend();
+  hcSelectAttack(HC.attack);
+  hcMaybeManual();
+}
+
+function hcFillModes(modes, highlightModes = []) {
+  const sel = $("#hc-mode");
+  if (!sel) return;
+  sel.innerHTML = "";
+  const hi = new Set(highlightModes);
+  const ordered = [...modes.filter(m => hi.has(m.mode)), ...modes.filter(m => !hi.has(m.mode))];
+  for (const m of ordered) {
+    const o = document.createElement("option");
+    o.value = m.mode;
+    o.textContent = (hi.has(m.mode) ? "★ " : "") + `-m ${m.mode} — ${m.name}`;
+    sel.appendChild(o);
+  }
+}
+
+function hcUpdateMaskLegend() {
+  const inp = $("#hc-mask"); const leg = $("#hc-mask-legend");
+  if (!inp || !leg) return;
+  const used = (inp.value.match(/\?[ludsahHb]/g) || []);
+  const uniq = [...new Set(used)];
+  leg.textContent = uniq.length ? uniq.map(t => `${t} = ${MASK_LEGEND[t] || "?"}`).join("   ")
+                                : "?l=a-z  ?u=A-Z  ?d=0-9  ?s=symboles  ?a=tout";
+}
+
+function hcSelectAttack(attack) {
+  HC.attack = attack;
+  $$("#hc-attacks .hc-attack").forEach(b => b.classList.toggle("active", b.dataset.attack === attack));
+  // quelles options afficher
+  const show = { wordlist: false, rules: false, mask: false };
+  if (attack === "0") show.wordlist = true;
+  else if (attack === "rules") { show.wordlist = true; show.rules = true; }
+  else if (attack === "3") show.mask = true;
+  else if (attack === "6") { show.wordlist = true; show.mask = true; }
+  $$(".hc-opt").forEach(el => { el.style.display = show[el.dataset.for] ? "" : "none"; });
+}
+
+$("#btn-crack-hashid")?.addEventListener("click", async (ev) => {
+  const btn = ev.currentTarget;
+  const h = $("#crack-hash").value.trim();
+  if (!h) { hcToast("Colle d'abord un hash."); return; }
+  btn.disabled = true; btn.textContent = "Identification…";
+  try {
+    const r = await API.post("/api/hashcat/identify", { hash_value: h });
+    const box = $("#hc-candidates");
+    box.innerHTML = "";
+    const cands = r.candidates || [];
+    if (!cands.length) {
+      box.style.display = "";
+      box.innerHTML = `<span class="muted">${escapeHtml(r.note || "Type non reconnu — choisis le mode à la main.")}</span>`;
+    } else {
+      box.style.display = "";
+      const lbl = document.createElement("span");
+      lbl.className = "muted"; lbl.textContent = "Probable :"; lbl.style.alignSelf = "center";
+      box.appendChild(lbl);
+      for (const c of cands) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "chip"; b.textContent = `${c.name} (-m ${c.mode})`;
+        b.addEventListener("click", () => { $("#hc-mode").value = c.mode; hcMaybeManual(); $$("#hc-candidates .chip").forEach(x => x.classList.remove("active")); b.classList.add("active"); });
+        box.appendChild(b);
+      }
+      // surligne + sélectionne le 1er candidat
+      hcFillModes(HC.modes, cands.map(c => c.mode));
+      $("#hc-mode").value = cands[0].mode; hcMaybeManual();
+      box.querySelectorAll(".chip")[0]?.classList.add("active");
+    }
+  } catch (e) { hcToast("Erreur : " + e.message); }
+  finally { btn.disabled = false; btn.textContent = "Identifier le type"; }
 });
-$("#btn-crack-hashcrack")?.addEventListener("click", async () => {
-  const out = $("#crack-hash-out"); out.textContent = "…";
-  try { out.textContent = formatResult(await API.post("/api/crypto/crack", { hash_value: $("#crack-hash").value })); }
-  catch (e) { out.textContent = "Erreur: " + e.message; }
+
+function hcMaybeManual() {
+  const sel = $("#hc-mode"); const man = $("#hc-mode-manual");
+  if (!sel || !man) return;
+  man.style.display = sel.value === "99999" ? "" : "none";
+}
+
+function hcSetStatusPill(status) {
+  const pill = $("#hc-live-status");
+  if (!pill) return;
+  const map = { running: ["en cours…", "run"], done: ["terminé", "done"],
+                canceled: ["arrêté", "cancel"], error: ["erreur", "err"] };
+  const [txt, cls] = map[status] || [status, ""];
+  pill.textContent = txt;
+  pill.className = "hc-status-pill " + cls;
+}
+
+function hcRenderProgress(snap) {
+  const p = snap.progress || {};
+  const fill = $("#hc-bar-fill");
+  if (fill) fill.style.width = (p.percent || 0) + "%";
+  const stats = $("#hc-stats");
+  if (stats) {
+    const parts = [];
+    parts.push(`<span><b>${(p.percent || 0).toFixed(1)}%</b></span>`);
+    if (p.speed) parts.push(`<span>${fmtSpeed(p.speed)}</span>`);
+    if (p.eta_seconds != null) parts.push(`<span>reste ~${fmtDuration(p.eta_seconds)}</span>`);
+    parts.push(`<span>écoulé ${fmtDuration(Math.round(snap.elapsed || 0))}</span>`);
+    if (p.done && p.total) parts.push(`<span class="muted">${p.done.toLocaleString()} / ${p.total.toLocaleString()}</span>`);
+    stats.innerHTML = parts.join("");
+  }
+}
+
+function fmtSpeed(hs) {
+  if (hs >= 1e9) return (hs / 1e9).toFixed(2) + " GH/s";
+  if (hs >= 1e6) return (hs / 1e6).toFixed(2) + " MH/s";
+  if (hs >= 1e3) return (hs / 1e3).toFixed(2) + " kH/s";
+  return hs + " H/s";
+}
+function fmtDuration(s) {
+  if (s == null) return "?";
+  if (s < 60) return s + "s";
+  if (s < 3600) return Math.floor(s / 60) + "m" + String(s % 60).padStart(2, "0");
+  if (s < 86400) return Math.floor(s / 3600) + "h" + String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+  const d = Math.floor(s / 86400); return d + "j" + Math.floor((s % 86400) / 3600) + "h";
+}
+
+function hcStopPolling() {
+  if (HC.pollTimer) { clearInterval(HC.pollTimer); HC.pollTimer = null; }
+}
+
+function hcFinish(snap) {
+  HC.running = false;
+  hcStopPolling();
+  hcSetStatusPill(snap.status);
+  $("#btn-hc-start").disabled = false;
+  $("#btn-hc-cancel").style.display = "none";
+  const res = $("#hc-result");
+  const r = snap.result || {};
+  res.style.display = "";
+  if (r.found) {
+    res.className = "hc-result ok";
+    const plains = (r.cracked || []).map(c => `<code>${escapeHtml(c.plain)}</code>`).join(", ");
+    res.innerHTML = `<div class="hc-result-title">✓ Trouvé</div><div>${plains || escapeHtml(r.verdict || "")}</div>`;
+  } else {
+    res.className = "hc-result ko";
+    res.innerHTML = `<div class="hc-result-title">${snap.status === "canceled" ? "Arrêté" : "Rien trouvé"}</div><div class="muted">${escapeHtml(r.verdict || "Terminé.")}</div>`;
+  }
+}
+
+async function hcPoll() {
+  if (!HC.jobId) return;
+  try {
+    const snap = await API.get(`/api/jobs/${HC.jobId}`, { offset: HC.offset });
+    HC.offset = snap.offset;
+    if (snap.lines && snap.lines.length) {
+      const log = $("#hc-log");
+      if (log) { log.textContent += snap.lines.join("\n") + "\n"; $("#hc-log-wrap").style.display = ""; }
+    }
+    hcRenderProgress(snap);
+    if (snap.status !== "running") hcFinish(snap);
+  } catch (e) {
+    hcStopPolling(); HC.running = false;
+    $("#btn-hc-start").disabled = false;
+    hcToast("Suivi interrompu : " + e.message);
+  }
+}
+
+$("#hc-mode")?.addEventListener("change", hcMaybeManual);
+$("#hc-mask")?.addEventListener("input", hcUpdateMaskLegend);
+$$("#hc-attacks .hc-attack").forEach(b => b.addEventListener("click", () => hcSelectAttack(b.dataset.attack)));
+
+$("#btn-hc-start")?.addEventListener("click", async () => {
+  const hashes = $("#crack-hash").value.trim();
+  if (!hashes) { hcToast("Colle un hash."); return; }
+  let mode = $("#hc-mode").value;
+  if (mode === "99999") mode = $("#hc-mode-manual").value.trim();
+  if (!mode) { hcToast("Choisis le type de hash (ou identifie-le)."); return; }
+
+  const attack = HC.attack === "rules" ? "0" : HC.attack;
+  const body = {
+    hashes, mode, attack,
+    optimized: $("#hc-optimized").checked,
+    force: $("#hc-force").checked,
+  };
+  if (HC.attack === "0" || HC.attack === "rules" || HC.attack === "6") body.wordlist = $("#hc-wordlist").value || null;
+  if (HC.attack === "rules") body.rules = $("#hc-rules").value || null;
+  if (HC.attack === "3" || HC.attack === "6") {
+    body.mask = $("#hc-mask").value.trim();
+    body.increment = $("#hc-increment").checked;
+  }
+
+  // reset UI
+  HC.offset = 0; HC.running = true;
+  $("#hc-log").textContent = ""; $("#hc-log-wrap").style.display = "none";
+  $("#hc-result").style.display = "none";
+  $("#hc-live").style.display = ""; $("#hc-bar-fill").style.width = "0%";
+  $("#hc-stats").innerHTML = "démarrage…";
+  hcSetStatusPill("running");
+  $("#btn-hc-start").disabled = true;
+  $("#btn-hc-cancel").style.display = "";
+
+  try {
+    const r = await API.post("/api/hashcat/start", body);
+    HC.jobId = r.job_id;
+    $("#hc-live-label").textContent = r.label || "";
+    hcStopPolling();
+    HC.pollTimer = setInterval(hcPoll, 1500);
+    hcPoll();
+  } catch (e) {
+    HC.running = false;
+    $("#btn-hc-start").disabled = false;
+    $("#btn-hc-cancel").style.display = "none";
+    $("#hc-live").style.display = "none";
+    hcToast("Erreur : " + e.message);
+  }
 });
+
+$("#btn-hc-cancel")?.addEventListener("click", async () => {
+  if (!HC.jobId) return;
+  try { await API.post(`/api/jobs/${HC.jobId}/cancel`); } catch (e) {}
+});
+
 $("#btn-crack-zip")?.addEventListener("click", async () => {
   if (!requireChallenge()) return;
   const relpath = $("#crack-zip-file").value;

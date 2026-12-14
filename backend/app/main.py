@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from . import challenges_core
-from .routers import challenges, cracking, crypto, forensics, network, osint, pwn, rev, ssh_term, stego, tools, web_attack, webprog
+from .routers import challenges, cracking, crypto, forensics, hashcat, jobs, network, osint, pwn, rev, ssh_term, stego, tools, web_attack, webprog
 
 app = FastAPI(title="CTF Toolkit", description=(
     "Outil local tout-en-un pour les CTF : stego, forensics, crypto, web, "
@@ -25,7 +25,8 @@ app.add_middleware(
 
 for r in (challenges.router, stego.router, forensics.router, crypto.router,
           web_attack.router, pwn.router, tools.router, rev.router, osint.router,
-          network.router, cracking.router, ssh_term.router, webprog.router):
+          network.router, cracking.router, ssh_term.router, webprog.router,
+          hashcat.router, jobs.router):
     app.include_router(r)
 
 

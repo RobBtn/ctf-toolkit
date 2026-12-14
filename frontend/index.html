@@ -450,14 +450,100 @@
     <h2>Cracking</h2>
     <p class="muted">Casser une protection par mot de passe : un hash, ou une archive ZIP chiffrée.</p>
 
-    <div class="step-block">
-      <h3 class="sec-head">Hash</h3>
+    <div class="step-block" id="hc-block">
+      <h3 class="sec-head">Casser un hash (hashcat)</h3>
+      <p class="muted" style="margin:0 0 10px">Colle le hash, clique <b>Identifier</b>, puis choisis une attaque. Tout se règle en cliquant — aucune ligne de commande à écrire.</p>
+
+      <div id="hc-unavailable" class="hc-warn" style="display:none"></div>
+
       <textarea id="crack-hash" rows="2" placeholder="colle un hash (ou plusieurs, un par ligne)" style="width:100%"></textarea>
-      <div class="button-row">
-        <button type="button" id="btn-crack-hashid">Identifier</button>
-        <button type="button" id="btn-crack-hashcrack" class="primary">Casser (dictionnaire)</button>
+      <div class="button-row" style="margin-top:8px">
+        <button type="button" id="btn-crack-hashid" class="tile" style="flex:0 0 auto">Identifier le type</button>
+        <span id="hc-device-info" class="muted" style="align-self:center"></span>
       </div>
-      <pre id="crack-hash-out" class="output"></pre>
+      <div id="hc-candidates" class="chip-row" style="margin:8px 0; display:none"></div>
+
+      <div class="hc-field">
+        <label class="field-label" for="hc-mode">Type de hash (mode hashcat)</label>
+        <div class="button-row" style="margin:0">
+          <select id="hc-mode" style="flex:1"></select>
+          <input type="text" id="hc-mode-manual" placeholder="n°" style="width:70px;display:none" title="numéro de mode -m">
+        </div>
+      </div>
+
+      <div class="hc-field">
+        <label class="field-label">Type d'attaque</label>
+        <div class="tile-grid cols-2" id="hc-attacks">
+          <button type="button" class="tile hc-attack active" data-attack="0">
+            <span class="tile-title">Dictionnaire</span>
+            <span class="tile-sub">essaie chaque mot d'une liste (le plus courant)</span>
+          </button>
+          <button type="button" class="tile hc-attack" data-attack="rules">
+            <span class="tile-title">Dictionnaire + règles</span>
+            <span class="tile-sub">applique des transformations (Pa$$w0rd, 123…) à chaque mot</span>
+          </button>
+          <button type="button" class="tile hc-attack" data-attack="3">
+            <span class="tile-title">Masque / force brute</span>
+            <span class="tile-sub">teste toutes les combinaisons d'un motif (ex: 4 chiffres)</span>
+          </button>
+          <button type="button" class="tile hc-attack" data-attack="6">
+            <span class="tile-title">Hybride (mot + masque)</span>
+            <span class="tile-sub">chaque mot suivi d'un motif, ex: motdepasse + 2 chiffres</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Options dictionnaire -->
+      <div class="hc-field hc-opt" data-for="wordlist">
+        <label class="field-label" for="hc-wordlist">Wordlist</label>
+        <select id="hc-wordlist" style="width:100%"></select>
+      </div>
+
+      <!-- Options règles -->
+      <div class="hc-field hc-opt" data-for="rules" style="display:none">
+        <label class="field-label" for="hc-rules">Règles à appliquer</label>
+        <select id="hc-rules" style="width:100%"></select>
+      </div>
+
+      <!-- Options masque -->
+      <div class="hc-field hc-opt" data-for="mask" style="display:none">
+        <label class="field-label">Masque</label>
+        <div class="chip-row" id="hc-mask-presets"></div>
+        <div class="button-row" style="margin-top:8px">
+          <input type="text" id="hc-mask" placeholder="?d?d?d?d" style="flex:1;font-family:monospace">
+          <label class="muted" style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" id="hc-increment"> incrémental</label>
+        </div>
+        <div class="hc-mask-legend muted" id="hc-mask-legend"></div>
+      </div>
+
+      <div class="hc-field">
+        <details>
+          <summary class="muted" style="cursor:pointer">Options avancées</summary>
+          <div class="button-row" style="margin-top:8px">
+            <label class="muted" style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" id="hc-optimized"> noyau optimisé (-O, + rapide mais limite la longueur)</label>
+            <label class="muted" style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" id="hc-force"> forcer (--force, utile en CPU/VM/WSL sans GPU)</label>
+          </div>
+        </details>
+      </div>
+
+      <div class="button-row" style="margin-top:12px">
+        <button type="button" id="btn-hc-start" class="btn-primary" style="flex:0 0 auto">Lancer l'attaque</button>
+        <button type="button" id="btn-hc-cancel" class="tile" style="flex:0 0 auto;display:none">Arrêter</button>
+      </div>
+
+      <div id="hc-live" class="hc-live" style="display:none">
+        <div class="hc-live-head">
+          <span id="hc-live-status" class="hc-status-pill">en cours…</span>
+          <span id="hc-live-label" class="muted mono"></span>
+        </div>
+        <div class="hc-bar"><div class="hc-bar-fill" id="hc-bar-fill"></div></div>
+        <div class="hc-stats" id="hc-stats"></div>
+      </div>
+      <div id="hc-result" class="hc-result" style="display:none"></div>
+      <details id="hc-log-wrap" style="margin-top:10px;display:none">
+        <summary class="muted" style="cursor:pointer">Sortie brute de hashcat</summary>
+        <pre id="hc-log" class="output"></pre>
+      </details>
     </div>
 
     <div class="step-block">
