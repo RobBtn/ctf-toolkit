@@ -1727,13 +1727,6 @@ $$("[data-network]").forEach(btn => btn.addEventListener("click", async () => {
       out.textContent = r.verdict || "";
       return;
     }
-    if (btn.dataset.network === "protocols") {
-      out.textContent = "…";
-      const r = await API.post(`${base}/protocols`, null, { relpath });
-      renderNetworkProtocols(r);
-      out.textContent = "";
-      return;
-    }
     out.textContent = "…";
     const action = btn.dataset.network; // summary | creds
     out.textContent = formatResult(await API.post(`${base}/${action}`, null, { relpath }));
@@ -1849,6 +1842,18 @@ function renderNetworkProtocols(r) {
       table(["SNI", "Où"], r.tls.map(t => [code(t.sni), esc(t["où"])])));
   }
 
+  if (r.ospf && r.ospf.packets && r.ospf.packets.length) {
+    let inner = "";
+    if (r.ospf.passwords && r.ospf.passwords.length)
+      inner += `<p class="proto-hot">${ic("key-round")}Mot(s) de passe OSPF en clair : `
+        + r.ospf.passwords.map(code).join(" ") + `</p>`;
+    inner += table(["Type", "Router ID", "Zone", "Authentification", "Où"],
+      r.ospf.packets.map(p => [esc(p.type), code(p.router_id), code(p.area),
+        p.password !== undefined ? `<b>${esc(p.auth)}</b>` : (p.md5 ? `${esc(p.auth)} ${code(p.md5)}` : esc(p.auth)),
+        esc(p["où"])]));
+    sec(`OSPF — ${r.ospf.packets.length} paquet(s)`, inner);
+  }
+
   if (r.kerberos && r.kerberos.detected) {
     sec("Kerberos", `<ul class="proto-list">${r.kerberos.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>`);
   }
@@ -1875,6 +1880,24 @@ function sendHashToCracking(line, mode) {
     showToast(`Hash prêt dans Cracking (mode -m ${mode}). Choisis une wordlist puis lance.`, 4500, "ok");
   })();
 }
+
+// Grille « un protocole par case » : chaque tuile ne lance que son décodeur.
+$$("[data-proto]").forEach(btn => btn.addEventListener("click", async () => {
+  if (!requireChallenge()) return;
+  const relpath = $("#network-file").value;
+  if (!relpath) { alert("Choisis une capture."); return; }
+  const out = $("#network-output");
+  const which = btn.dataset.proto;
+  out.textContent = "…";
+  try {
+    const params = { relpath };
+    if (which !== "all") params.which = which;
+    const r = await API.post(`${networkBase()}/protocols`, null, params);
+    renderNetworkProtocols(r);
+    out.textContent = "";
+    $("#network-protocols").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+}));
 
 // clic sur un flux listé -> réassemblage (index réel porté par le bouton)
 $("#network-stream-list").addEventListener("click", (ev) => {

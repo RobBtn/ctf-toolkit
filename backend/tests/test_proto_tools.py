@@ -96,6 +96,40 @@ class TestSNMP(unittest.TestCase):
         self.assertEqual(r["snmp"][0]["version"], "v2c")
 
 
+def _ospf(ptype, authtype, auth8, body=b"", trailer=b"", src=(10, 0, 0, 1), dst=(224, 0, 0, 5)):
+    # `body` fait partie du paquet (compté dans packet length) ; `trailer`
+    # (digest MD5) est ajouté APRÈS et n'est pas compté.
+    plen = 24 + len(body)
+    hdr = struct.pack(">BBH", 2, ptype, plen) + bytes([1, 1, 1, 1]) + bytes([0, 0, 0, 0])
+    hdr += struct.pack(">HH", 0, authtype) + auth8[:8].ljust(8, b"\x00")
+    return _eth(_ip(hdr + body + trailer, 89, src, dst))
+
+
+class TestOSPF(unittest.TestCase):
+    def test_plaintext_password(self):
+        cap = _pcap([_ospf(1, 1, b"rootbeer")])
+        r = PT.analyze_protocols(cap, which=["ospf"])
+        o = r["ospf"]
+        self.assertEqual(o["packets"][0]["type"], "Hello")
+        self.assertEqual(o["packets"][0]["password"], "rootbeer")
+        self.assertIn("rootbeer", o["passwords"])
+
+    def test_md5_digest(self):
+        auth = struct.pack(">HBBI", 0, 7, 16, 42)   # reserved, keyid=7, len=16, seq=42
+        digest = bytes(range(16))
+        cap = _pcap([_ospf(1, 2, auth, trailer=digest)])
+        r = PT.analyze_protocols(cap, which=["ospf"])
+        rec = r["ospf"]["packets"][0]
+        self.assertIn("MD5", rec["auth"])
+        self.assertEqual(rec["md5"], digest.hex())
+
+    def test_which_filter(self):
+        cap = _pcap([_ospf(1, 1, b"pw")])
+        r = PT.analyze_protocols(cap, which=["dns"])
+        self.assertNotIn("ospf", r)
+        self.assertIn("dns", r)
+
+
 class TestTLS(unittest.TestCase):
     def test_sni(self):
         host = b"ctf.example.com"

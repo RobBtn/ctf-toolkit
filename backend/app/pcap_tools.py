@@ -158,6 +158,8 @@ def _decode_l4(proto: int, src: str, dst: str, d: bytes):
                 "seq": 0, "payload": d[8:]}
     if proto == 1:
         return {"proto": "ICMP", "src": src, "sport": 0, "dst": dst, "dport": 0, "seq": 0, "payload": d}
+    if proto == 89:  # OSPF (routage, directement sur IP)
+        return {"proto": "OSPF", "src": src, "sport": 0, "dst": dst, "dport": 0, "seq": 0, "payload": d}
     return None
 
 

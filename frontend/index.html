@@ -1022,10 +1022,21 @@
           <span class="tile-title">Hashes NTLM (SMB/HTTP)</span>
           <span class="tile-sub">extrait les authentifications NTLMv1/v2 et prépare le crack hashcat — flag RM{user:password}</span>
         </button>
-        <button data-network="protocols" class="tile">
-          <span class="tile-title">Analyse protocoles</span>
-          <span class="tile-sub">DNS, HTTP, e-mail, IRC, SNMP, TLS (SNI), Kerberos : décode tout ce qui parle dans la capture</span>
-        </button>
+      </div>
+    </div>
+
+    <div class="step-block">
+      <h3 class="sec-head">Protocoles — choisis ce que tu lances</h3>
+      <div class="tile-grid proto-grid">
+        <button data-proto="all" class="tile primary"><span class="tile-title">Tout analyser</span><span class="tile-sub">lance tous les décodeurs d'un coup</span></button>
+        <button data-proto="dns" class="tile"><span class="tile-title">DNS</span><span class="tile-sub">requêtes, réponses, TXT, exfil / flag dans les noms</span></button>
+        <button data-proto="http" class="tile"><span class="tile-title">HTTP</span><span class="tile-sub">requêtes/réponses, hôtes, auth, cookies</span></button>
+        <button data-proto="mail" class="tile"><span class="tile-title">E-mail</span><span class="tile-sub">SMTP/POP3/IMAP, AUTH LOGIN décodé, sujets</span></button>
+        <button data-proto="irc" class="tile"><span class="tile-title">IRC</span><span class="tile-sub">NICK, canaux, messages PRIVMSG</span></button>
+        <button data-proto="snmp" class="tile"><span class="tile-title">SNMP</span><span class="tile-sub">version + community string</span></button>
+        <button data-proto="tls" class="tile"><span class="tile-title">TLS (SNI)</span><span class="tile-sub">noms de serveur des ClientHello</span></button>
+        <button data-proto="ospf" class="tile"><span class="tile-title">OSPF</span><span class="tile-sub">routeurs, zones, mot de passe en clair ou MD5</span></button>
+        <button data-proto="kerberos" class="tile"><span class="tile-title">Kerberos</span><span class="tile-sub">AS-REP / TGS-REP → pistes de crack</span></button>
       </div>
     </div>
 

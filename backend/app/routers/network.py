@@ -77,10 +77,12 @@ def hashes(ctf: str, cat: str, chall: str, relpath: str):
 
 
 @router.post("/{ctf}/{cat}/{chall}/protocols")
-def protocols(ctf: str, cat: str, chall: str, relpath: str):
-    """Décodage des protocoles CTF classiques (DNS, HTTP, mail, IRC, SNMP,
-    TLS/SNI, Kerberos) présents dans la capture."""
+def protocols(ctf: str, cat: str, chall: str, relpath: str, which: str | None = None):
+    """Décodage des protocoles CTF classiques. `which` (ex. « dns » ou
+    « dns,ospf ») limite l'analyse à un ou plusieurs protocoles ; absent, tout
+    est décodé. Protocoles : dns, http, mail, irc, snmp, tls, ospf, kerberos."""
+    sel = [w.strip().lower() for w in which.split(",") if w.strip()] if which else None
     try:
-        return proto_tools.analyze_protocols(_read(ctf, cat, chall, relpath))
+        return proto_tools.analyze_protocols(_read(ctf, cat, chall, relpath), which=sel)
     except ValueError as e:
         raise HTTPException(400, str(e))

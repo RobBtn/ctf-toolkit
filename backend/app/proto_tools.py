@@ -358,37 +358,106 @@ def kerberos_hint(linktype, pkts):
     return {"detected": True, "as_rep": as_rep, "tgs_rep": tgs, "notes": notes}
 
 
-# ── agrégat ──────────────────────────────────────────────────────────────
-def analyze_protocols(data: bytes) -> dict:
-    linktype, pkts = parse_container(data)
-    streams = _tcp_streams(linktype, pkts)
-    dns = dns_records(linktype, pkts)
-    http = http_exchanges(streams)
-    mail = mail_sessions(streams)
-    irc = irc_messages(streams)
-    snmp = snmp_info(linktype, pkts)
-    tls = tls_sni(streams)
-    krb = kerberos_hint(linktype, pkts)
+# ── OSPF (routage) : authentification en clair ou MD5 ──────────────────────
+_OSPF_TYPES = {1: "Hello", 2: "DB Description", 3: "LS Request",
+               4: "LS Update", 5: "LS Ack"}
 
-    found = []
-    if dns["questions"] or dns["answers"]:
+
+def ospf_info(linktype, pkts):
+    out, seen, flags, passwords = [], set(), set(), set()
+    for _ts, pkt in pkts:
+        dec = _decode(linktype, pkt)
+        if not dec or dec["proto"] != "OSPF":
+            continue
+        p = dec["payload"]
+        if len(p) < 24 or p[0] != 2:  # OSPFv2 seulement
+            continue
+        ptype = p[1]
+        plen = struct.unpack_from(">H", p, 2)[0]
+        rid = ".".join(str(b) for b in p[4:8])
+        area = ".".join(str(b) for b in p[8:12])
+        authtype = struct.unpack_from(">H", p, 14)[0]
+        auth = p[16:24]
+        rec = {"type": _OSPF_TYPES.get(ptype, str(ptype)), "router_id": rid,
+               "area": area, "auth": "aucune", "où": f"{dec['src']} → {dec['dst']}"}
+        if authtype == 1:  # mot de passe en clair (8 octets)
+            pw = auth.rstrip(b"\x00").decode("latin1", "replace")
+            rec["auth"] = f"mot de passe en clair : « {pw} »"
+            rec["password"] = pw
+            if pw:
+                passwords.add(pw)
+            for m in FLAG_RE.findall(auth):
+                flags.add(m.decode("latin1"))
+        elif authtype == 2:  # MD5 : digest ajouté après le paquet
+            keyid, alen = auth[2], auth[3]
+            seq = struct.unpack_from(">I", auth, 4)[0]
+            digest = p[plen:plen + alen].hex() if 0 < alen and plen + alen <= len(p) else ""
+            rec["auth"] = f"MD5 (key id {keyid}, seq {seq})"
+            rec["md5"] = digest
+        key = (rec["type"], rid, area, rec["auth"])
+        if key not in seen:
+            seen.add(key)
+            out.append(rec)
+    return {"packets": out[:200], "passwords": sorted(passwords), "flags": sorted(flags)}
+
+
+# ── agrégat ──────────────────────────────────────────────────────────────
+# Chaque protocole est décodé à la demande : la page peut n'en lancer qu'un.
+_ALL_PROTOS = ["dns", "http", "mail", "irc", "snmp", "tls", "ospf", "kerberos"]
+
+
+def analyze_protocols(data: bytes, which=None) -> dict:
+    linktype, pkts = parse_container(data)
+    want = set(which) if which else set(_ALL_PROTOS)
+    need_streams = bool(want & {"http", "mail", "irc", "tls"})
+    streams = _tcp_streams(linktype, pkts) if need_streams else {}
+
+    res: dict = {}
+    if "dns" in want:
+        res["dns"] = dns_records(linktype, pkts)
+    if "http" in want:
+        res["http"] = http_exchanges(streams)
+    if "mail" in want:
+        res["mail"] = mail_sessions(streams)
+    if "irc" in want:
+        res["irc"] = irc_messages(streams)
+    if "snmp" in want:
+        res["snmp"] = snmp_info(linktype, pkts)
+    if "tls" in want:
+        res["tls"] = tls_sni(streams)
+    if "ospf" in want:
+        res["ospf"] = ospf_info(linktype, pkts)
+    if "kerberos" in want:
+        res["kerberos"] = kerberos_hint(linktype, pkts)
+
+    found, flags = [], set()
+    dns = res.get("dns")
+    if dns and (dns["questions"] or dns["answers"]):
         found.append(f"DNS ({len(dns['questions'])} requête(s), {len(dns['answers'])} réponse(s))")
-    if http["requests"] or http["responses"]:
-        found.append(f"HTTP ({len(http['requests'])} requête(s))")
-    if mail:
-        found.append(f"e-mail ({len(mail)} session(s))")
-    if irc:
-        found.append(f"IRC ({sum(len(x['messages']) for x in irc)} ligne(s))")
-    if snmp:
-        found.append(f"SNMP ({len(snmp)} community)")
-    if tls:
-        found.append(f"TLS ({len(tls)} SNI)")
-    if krb:
+        flags |= set(dns["flags"])
+    if res.get("http") and (res["http"]["requests"] or res["http"]["responses"]):
+        found.append(f"HTTP ({len(res['http']['requests'])} requête(s))")
+    if res.get("mail"):
+        found.append(f"e-mail ({len(res['mail'])} session(s))")
+    if res.get("irc"):
+        found.append(f"IRC ({sum(len(x['messages']) for x in res['irc'])} ligne(s))")
+    if res.get("snmp"):
+        found.append(f"SNMP ({len(res['snmp'])} community)")
+    if res.get("tls"):
+        found.append(f"TLS ({len(res['tls'])} SNI)")
+    ospf = res.get("ospf")
+    if ospf and ospf["packets"]:
+        found.append(f"OSPF ({len(ospf['packets'])} paquet(s))")
+        flags |= set(ospf["flags"])
+    if res.get("kerberos"):
         found.append("Kerberos")
-    all_flags = sorted(set(dns["flags"]))
-    verdict = (("Flag repéré : " + all_flags[0] + ". ") if all_flags else "") + \
-              ("Protocoles décodés : " + ", ".join(found) + "."
-               if found else "Aucun des protocoles décodés (DNS/HTTP/mail/IRC/SNMP/TLS/Kerberos) "
-                             "n'a été trouvé. Essaie « Flux TCP » pour lire les échanges bruts.")
-    return {"verdict": verdict, "flags": all_flags, "dns": dns, "http": http,
-            "mail": mail, "irc": irc, "snmp": snmp, "tls": tls, "kerberos": krb}
+
+    single = len(want) == 1
+    label = next(iter(want)).upper() if single else "les protocoles"
+    verdict = (("Flag repéré : " + sorted(flags)[0] + ". ") if flags else "") + \
+              ("Décodé : " + ", ".join(found) + "." if found
+               else f"Rien trouvé pour {label} dans cette capture. "
+                    "Essaie « Flux TCP » pour lire les échanges bruts.")
+    res["verdict"] = verdict
+    res["flags"] = sorted(flags)
+    return res
