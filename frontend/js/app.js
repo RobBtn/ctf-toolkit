@@ -5559,13 +5559,15 @@ if ($("#btn-poly-build")) {
 // challenges chronométrés.
 // ═══════════════════════════════════════════════════════════════════════
 const WP_TYPES = {
-  read:   { label: "Lire dans la page", color: "#e8590c", ins: 0, col: 0 },
-  const:  { label: "Valeur fixe", color: "#868e96", ins: 0, col: 0 },
-  link:   { label: "Suivre un lien", color: "#0ca678", ins: "many", col: 1 },
-  calc:   { label: "Calcul", color: "#7048e8", ins: "many", col: 1 },
-  write:  { label: "Écrire dans un champ", color: "#2f9e44", ins: 1, col: 2 },
-  submit: { label: "Envoyer le formulaire", color: "#c2255c", ins: "many", col: 3 },
-  result: { label: "Résultat", color: "#1c7ed6", ins: 1, col: 3, noOut: true },
+  read:     { label: "Lire dans la page", color: "#e8590c", ins: 0, col: 0 },
+  question: { label: "Question du service", color: "#f08c00", ins: 0, col: 0 },
+  const:    { label: "Valeur fixe", color: "#868e96", ins: 0, col: 0 },
+  link:     { label: "Suivre un lien", color: "#0ca678", ins: "many", col: 1 },
+  calc:     { label: "Calcul", color: "#7048e8", ins: "many", col: 1 },
+  write:    { label: "Écrire dans un champ", color: "#2f9e44", ins: 1, col: 2 },
+  submit:   { label: "Envoyer le formulaire", color: "#c2255c", ins: "many", col: 3 },
+  send:     { label: "Envoyer au service", color: "#ae3ec9", ins: 1, col: 3, noOut: true },
+  result:   { label: "Résultat", color: "#1c7ed6", ins: 1, col: 3, noOut: true },
 };
 const WP_NODE_W = 224, WP_COL_X = [16, 272, 528, 784];
 const wp = { sid: "", url: "", html: "", images: {}, graph: null, sel: null, pick: { mode: "qr", node: null }, runs: {}, loaded: false };
@@ -5823,6 +5825,8 @@ function wpAddNode(type, extra = {}) {
   if (type === "read") Object.assign(n, { kind: n.kind || "text", filter: "", format: "", name: n.name || wpUniq("texte") });
   if (type === "const") Object.assign(n, { name: wpUniq("x"), value: "" });
   if (type === "link") Object.assign(n, { match: n.match || "", sel: null, desc: "" });
+  if (type === "question") Object.assign(n, { filter: "" });
+  if (type === "send") Object.assign(n, { encoding: "utf8", newline: true });
   if (type === "calc") Object.assign(n, { name: wpUniq("calc"), rule: { blockTree: null, blockLoose: [], answerPos: { x: 16, y: 16 }, formula: "", script: "", useBlocks: true }, formula: "" });
   wp.graph.nodes.push(n);
   return n;
@@ -5868,6 +5872,13 @@ function wpValueHTML(n) {
   if (n.type === "link") {
     return `<span class="wp-arrow">→ est allé sur</span> <code class="wn-out">${escapeHtml(String(st.value ?? "").slice(0, 200))}</code>`;
   }
+  if (n.type === "send") {
+    const flag = st.flag ? `<div class="wp-flag">flag : <code>${escapeHtml(st.flag)}</code> ${flagWrapBtn(st.flag)}</div>` : "";
+    const lab = st.sentOk ? '<span class="wp-arrow">↗ envoyé au service :</span>'
+      : st.sentOk === false ? '<span class="pv-miss">↗ non envoyé (pas connecté ?) :</span>'
+      : '<span class="wp-arrow">réponse prête :</span>';
+    return `${flag}${lab} <code class="wn-out">${escapeHtml(String(st.value ?? "").slice(0, 200))}</code>${st.sentOk ? ' <span class="wp-kept">✓</span>' : ""}`;
+  }
   return `<code class="wn-out">${escapeHtml(String(st.value ?? "").slice(0, 300))}</code>`;
 }
 function wpNodeBody(n) {
@@ -5886,6 +5897,16 @@ function wpNodeBody(n) {
     return `<div class="wn-link-hint muted">Va sur un lien, puis les blocs reliés après liront la page d'arrivée.</div>
       <input class="wn-match" value="${escapeHtml(n.match || "")}" placeholder="texte du lien à suivre (ex: « suivant »)" spellcheck="false" title="le 1er lien dont le texte OU l'URL contient ça. Vide + une flèche entrante = suit le lien dont le texte vaut la valeur reçue. Vide sans rien = 1er lien.">
       <div class="wn-row"><span class="wn-where">${n.sel ? escapeHtml(n.desc || "lien") : '<span class="muted">ou désigne un lien précis</span>'}</span>${pickBtn(n.sel ? "changer" : "désigner le lien")}${n.sel ? '<button type="button" class="btn-link wn-unsel">oublier</button>' : ""}</div>`;
+  }
+  if (n.type === "question") {
+    const q = wpCurrentQuestion();
+    return `<div class="wn-link-hint muted">Texte reçu du service socket (onglet Socket). Relie-le à « Suivre un lien » ou à « Envoyer au service ».</div>
+      <div class="wn-qtext">${q ? escapeHtml(q.slice(0, 220)) : '<span class="pv-miss">rien reçu — connecte-toi au service et attends une question</span>'}</div>
+      <input class="wn-qfilter" value="${escapeHtml(n.filter || "")}" placeholder="ne garder que (regex), ex: url\\s*:\\s*\\\"(.+?)\\\"" spellcheck="false" title="regex appliquée à la question ; le 1er groupe ( ) est gardé">`;
+  }
+  if (n.type === "send") {
+    return `<div class="wn-link-hint muted">Renvoie la réponse au service en ligne de commande (socket).</div>
+      <label class="wn-inline"><input type="checkbox" class="wn-nl"${n.newline !== false ? " checked" : ""}> ajouter un saut de ligne</label>`;
   }
   if (n.type === "const") return `${nameIn}<input class="wn-value" value="${escapeHtml(n.value ?? "")}" placeholder="valeur" spellcheck="false">`;
   if (n.type === "calc") {
@@ -6084,6 +6105,8 @@ function wpWireNode(el, n) {
   q(".wn-format")?.addEventListener("change", (e) => { n.format = e.target.value; wpSave(); });
   q(".wn-value")?.addEventListener("input", (e) => { n.value = e.target.value; wpSave(); });
   q(".wn-match")?.addEventListener("input", (e) => { n.match = e.target.value; wpSave(); });
+  q(".wn-qfilter")?.addEventListener("input", (e) => { n.filter = e.target.value; wpSave(); });
+  q(".wn-nl")?.addEventListener("change", (e) => { n.newline = e.target.checked; wpSave(); });
   q(".wn-pick")?.addEventListener("click", () => {
     const m = n.type === "read" ? (n.kind === "qr" ? "qr" : "text") : n.type === "write" ? "field" : n.type === "link" ? "link" : "submit";
     wpSetMode(m, n.id);
@@ -6113,28 +6136,60 @@ $$(".wp-addnode").forEach(b => b.addEventListener("click", () => {
 }));
 
 // ── exécuter ──
+// Texte de la question en cours, reçue du service socket (onglet Socket).
+function wpCurrentQuestion() {
+  return ((typeof pwn !== "undefined" && (pwn.sinceSend || pwn.lastBlock)) || state.pwnLastRecv || "").trim();
+}
+
 async function wpRun(submit, quiet = false) {
   if (!wp.loaded) wpLoad();
   const btn = submit ? $("#btn-wp-solve") : $("#btn-wp-test");
   const g = wp.graph;
   if (!g.nodes.length) { if (!quiet) wpNotice("Pas encore d'étape : clique sur un QR ou un texte dans l'aperçu de la page."); return; }
-  if (submit && !g.nodes.some(n => n.type === "submit")) { wpNotice("Ajoute un bloc « Envoyer le formulaire » (ou désigne le champ à remplir dans la page)."); return; }
-  const url = $("#wp-url").value.trim();
-  if (!url && !wp.url) { wpNotice("Charge d'abord la page."); return; }
+  // Deux débouchés possibles : un formulaire web (submit) ou le service socket
+  // (send). Le board « relie les deux » : on lit/navigue la page, puis on
+  // renvoie la réponse au service en ligne de commande.
+  const socketMode = g.nodes.some(n => n.type === "send");
+  if (submit && !socketMode && !g.nodes.some(n => n.type === "submit")) { wpNotice("Ajoute un bloc « Envoyer le formulaire » (ou « Envoyer au service » pour le socket)."); return; }
+  if (submit && socketMode && typeof pwnConnected === "function" && !pwnConnected()) {
+    wpNotice("Connecte-toi d'abord au service (onglet Socket) pour lui envoyer la réponse."); return;
+  }
+  // Question du service injectée dans les blocs « Question du service ».
+  const question = wpCurrentQuestion();
+  g.nodes.filter(n => n.type === "question").forEach(n => { n.value = question; });
+  // Si la question contient une URL (challenge type « va charger cette page »),
+  // on la charge au lieu de l'URL tapée.
+  const qUrl = socketMode ? (question.match(/https?:\/\/[^\s"'<>\\]+/) || [])[0] : null;
+  const url = qUrl || $("#wp-url").value.trim();
+  if (!url && !wp.url) { wpNotice(socketMode ? "Aucune URL : tape-en une, ou attends une question qui en contient une." : "Charge d'abord la page."); return; }
   g.nodes.filter(n => n.type === "calc").forEach(n => { const c = compileBlock(n.rule.blockTree); if (c.ok) n.formula = c.s; });
   if (!quiet) setBtnPhase(btn, "busy");
   try {
+    // En mode socket, le serveur ne fait pas de submit web : il lit/navigue
+    // seulement ; c'est le navigateur qui renvoie la réponse sur le socket.
+    const flowSubmit = submit && !socketMode;
     const d = await API.post("/api/webprog/flow", {
-      sid: wp.sid, url: url || wp.url, reload: !quiet, submit,
+      sid: wp.sid, url: url || wp.url, reload: !quiet, submit: flowSubmit,
       nodes: g.nodes.map(n => { const { rule, x, y, desc, ...rest } = n; return rest; }),
       links: g.links, stop: $("#wp-stop").value || undefined,
-      rounds: submit ? Math.max(1, parseInt($("#wp-rounds").value, 10) || 1) : 1,
+      rounds: flowSubmit ? Math.max(1, parseInt($("#wp-rounds").value, 10) || 1) : 1,
     });
     wp.sid = d.sid;
     wp.runs = {};
     for (const [id, r] of Object.entries(d.last.nodes || {})) wp.runs[id] = r;
     // lecture : la valeur affichée garde le texte brut (le filtre est montré à part)
     g.nodes.filter(n => n.type === "read").forEach(n => { const r = wp.runs[n.id]; if (r && r.ok && r.raw === undefined) r.raw = r.value; });
+    // Renvoi au service socket : on prend la valeur de chaque bloc « Envoyer au
+    // service » et on l'envoie sur la connexion (onglet Socket).
+    if (submit && socketMode) {
+      for (const sn of g.nodes.filter(n => n.type === "send")) {
+        const r = wp.runs[sn.id];
+        if (r && r.ok && r.to_socket) {
+          const okSent = pwnSendWs({ action: "send", data: String(r.value ?? ""), encoding: "utf8", newline: sn.newline !== false });
+          r.sentOk = !!okSent;
+        } else if (r) { r.sentOk = false; }
+      }
+    }
     wpRenderBoard();
     if (quiet) return;
     wp.html = d.html; wp.url = d.url; wp.images = d.images || {};
@@ -6152,7 +6207,11 @@ function wpShowResult(d, submit) {
   if (last.error) parts.push(`<div class="wp-note bad">${escapeHtml(last.error)}</div>`);
   const bad = Object.entries(last.nodes || {}).filter(([, r]) => !r.ok);
   if (bad.length) parts.push(`<div class="wp-note bad">${bad.length} bloc(s) en erreur : voir le message en rouge dans le tableau</div>`);
-  parts.push(`<div class="wp-line muted">${submit ? (last.sent ? `envoyé · ${d.rounds > 1 ? d.rounds + " tours · " : ""}${d.ms} ms au total` : "rien n'a été envoyé") : `test sans envoi · ${d.ms} ms`}</div>`);
+  const toSocket = Object.values(last.nodes || {}).filter(r => r.to_socket);
+  const socketLine = toSocket.length
+    ? (toSocket.every(r => r.sentOk) ? `réponse envoyée au service socket · ${d.ms} ms` : "réponse prête mais non envoyée (connecte-toi au service)")
+    : null;
+  parts.push(`<div class="wp-line muted">${submit ? (socketLine || (last.sent ? `envoyé · ${d.rounds > 1 ? d.rounds + " tours · " : ""}${d.ms} ms au total` : "rien n'a été envoyé")) : `test sans envoi · ${d.ms} ms`}</div>`);
   if (last.sent) parts.push(`<details class="wp-sent"><summary>Requête envoyée (${escapeHtml(last.sent.method)} ${escapeHtml(last.sent.url)} → HTTP ${last.sent.status})</summary><pre class="output">${escapeHtml(last.sent.fields.map(([k, v]) => `${k}=${v}`).join("\n"))}</pre></details>`);
   $("#wp-result").innerHTML = parts.join("");
   $("#wp-result .wp-copy")?.addEventListener("click", () => navigator.clipboard?.writeText(d.flag));

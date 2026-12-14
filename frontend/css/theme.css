@@ -1934,3 +1934,13 @@ button.flag-wrap-btn.is-ok { box-shadow: 0 0 0 2px var(--ok), 0 0 14px -2px var(
   25% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-3, var(--accent)) 55%, transparent); }
 }
 .hc-result.found { border: 1px solid var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); padding: 10px 12px; border-radius: 8px; }
+
+/* ── Board web : blocs « Question du service » / « Envoyer au service » ── */
+.wp-node .wn-qtext {
+  margin: 4px 0; padding: 6px 8px; border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-input) 80%, transparent);
+  font: 400 12px/1.4 var(--font-mono, monospace); color: var(--text-2, var(--text));
+  max-height: 72px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+}
+.wp-node .wn-inline, .wp-node .wn-qfilter { display: block; margin-top: 6px; }
+.wp-node.t-send .wp-arrow, .wp-node.t-send .wn-out { color: var(--accent-3, var(--accent)); }

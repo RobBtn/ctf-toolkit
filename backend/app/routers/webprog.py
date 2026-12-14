@@ -366,6 +366,30 @@ async def _flow_round(s, req: FlowReq, stop_re, do_submit: bool) -> dict:
                 v = n.get("value", "")
                 vals[nid] = int(v) if re.fullmatch(r"-?\d+", str(v).strip() or "x") else v
                 out[nid] = {"ok": True, "value": _shown(vals[nid])}
+            elif t == "question":
+                # Texte de la question posée par le service en ligne de commande,
+                # injecté par le navigateur (il tient la connexion socket).
+                # Un filtre regex facultatif permet d'en extraire une partie.
+                q = str(n.get("value", "") or "")
+                flt = (n.get("filter") or "").strip()
+                if flt:
+                    try:
+                        m = re.search(flt, q)
+                    except re.error as e:
+                        raise CalcError(f"filtre de la question invalide : {e}") from None
+                    if not m:
+                        raise CalcError("le filtre ne trouve rien dans la question")
+                    q = m.group(1) if m.groups() else m.group(0)
+                vals[nid] = q
+                out[nid] = {"ok": True, "value": _shown(q)}
+            elif t == "send":
+                # Marqueur : le navigateur enverra cette valeur sur le socket
+                # (le serveur web ne parle pas au service en ligne de commande).
+                if not ins:
+                    raise CalcError("relie une flèche vers « Envoyer au service » : quelle réponse envoyer ?")
+                v = _shown(vals[ins[0]])
+                vals[nid] = v
+                out[nid] = {"ok": True, "value": v, "to_socket": True}
             elif t == "calc":
                 formula = (n.get("formula") or "").strip()
                 if not formula:

@@ -1830,12 +1830,14 @@ POST|http://cible/generate.php|text=hello"></textarea>
         <h2>Étapes</h2>
         <div class="wp-add" role="group" aria-label="Ajouter un bloc">
           <span class="muted">ajouter :</span>
+          <button type="button" class="wp-addnode" data-type="question">Question du service</button>
           <button type="button" class="wp-addnode" data-type="read">Lire dans la page</button>
           <button type="button" class="wp-addnode" data-type="link">Suivre un lien</button>
           <button type="button" class="wp-addnode" data-type="const">Valeur fixe</button>
           <button type="button" class="wp-addnode" data-type="calc">Calcul</button>
           <button type="button" class="wp-addnode" data-type="write">Écrire dans un champ</button>
           <button type="button" class="wp-addnode" data-type="submit">Envoyer le formulaire</button>
+          <button type="button" class="wp-addnode" data-type="send">Envoyer au service (socket)</button>
           <button type="button" class="wp-addnode" data-type="result">Résultat</button>
         </div>
       </div>
