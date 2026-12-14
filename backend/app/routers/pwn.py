@@ -24,12 +24,17 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import httpx
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
 from .. import challenges_core as core
 from ..calc import CalcError, evaluate, format_result, to_wire
 from ..prog_rules import choose_rule, extract_vars, formula_answer
+from ..scraper_rules import (
+    DEFAULT_DETECT, DEFAULT_SOLUTION_FORMAT, UnhandledQuestion, apply_room,
+    cookie_header, format_solution, parse_question, room_from_host, solve,
+)
 
 router = APIRouter(prefix="/api/pwn", tags=["pwn"])
 
@@ -101,8 +106,46 @@ class ScriptRunner:
 _preview_runner = ScriptRunner()
 
 
-async def rule_answer(rule: dict, values: dict, text: str, runner: ScriptRunner):
+async def scraper_answer(rule: dict, text: str, host: str):
+    """Règle « Scraper HTML » : lit la dernière question JSON du tampon, fait
+    un GET, analyse le HTML et renvoie la solution formatée.
+    ("send", octets, affiché, logs) ou ("none", None, "", "") si la question
+    n'est pas encore complète. Lève UnhandledQuestion si le type de question
+    n'est pas géré (pour arrêter la réponse automatique en l'expliquant)."""
+    detect = (rule.get("trigger") or "").strip() or DEFAULT_DETECT
+    q = parse_question(text, detect)
+    if q is None:
+        return "none", None, "", ""
+    room = str(rule.get("room") or "").strip() or room_from_host(host or "")
+    url = apply_room(q.get("url", ""), room)
+    question = q.get("question", "")
+    headers = {}
+    ck = cookie_header(q.get("cookie"))
+    if ck:
+        headers["Cookie"] = ck
+    timeout = max(0.5, min(float(rule.get("http_timeout") or 5), 60.0))
+    try:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            resp = await client.get(url, headers=headers)
+            html = resp.text
+            status = resp.status_code
+    except httpx.HTTPError as e:
+        raise UnhandledQuestion(question, f"requête HTTP échouée sur {url} : {e}") from e
+    answer = solve(html, question)  # peut lever UnhandledQuestion
+    line = format_solution(rule.get("solution_format") or DEFAULT_SOLUTION_FORMAT, answer)
+    raw = line.encode("utf-8")
+    if rule.get("newline", True):
+        raw += b"\n"
+    shown = f"Q: {question}\nGET {url}  [HTTP {status}]\n→ {line}"
+    logs = f"salle={room or '?'}  url={url}  cookie={'oui' if ck else 'non'}  réponse={answer}"
+    return "send", raw, shown, logs
+
+
+async def rule_answer(rule: dict, values: dict, text: str, runner: ScriptRunner,
+                      host: str = ""):
     """("send", octets, affiché, logs) ou ("none", None, "", logs)."""
+    if rule.get("mode") == "scraper":
+        return await scraper_answer(rule, text, host)
     if rule.get("mode") == "script":
         r = await runner.call(rule.get("script") or "", text, values)
         if not r.get("ok"):
@@ -159,6 +202,10 @@ async def eval_rule(req: EvalRequest):
             if missing:
                 return {"ok": False, "values": values, "missing": missing, "trigger": trig_ok,
                         "error": "pas de correspondance pour : " + ", ".join(missing)}
+        if rule.get("mode") == "scraper":
+            return {"ok": False, "rule": idx, "values": values, "missing": [],
+                    "error": "règle « Scraper HTML » : utilisez le bouton « Tester » "
+                             "(il fait réellement la requête HTTP)."}
         if rule.get("mode") != "script" and not (rule.get("formula") or "").strip():
             return {"ok": False, "rule": idx, "values": values, "missing": [], "error": "formule vide"}
         kind, raw, shown, logs = await rule_answer(rule, values, req.text, _preview_runner)
@@ -170,6 +217,48 @@ async def eval_rule(req: EvalRequest):
         return {"ok": False, "rule": idx, "values": values, "missing": [], "logs": logs,
                 "error": "le script a renvoyé None (il attend la suite)"}
     return {"ok": True, "rule": idx, "values": values, "missing": [], "result": shown, "logs": logs,
+            "hex": raw.hex() if len(raw) <= 4096 else "", "bytes": len(raw)}
+
+
+# ── mode « Tester » du scraper HTML ─────────────────────────────────────
+class ScraperTestRequest(BaseModel):
+    text: str = ""                 # question JSON collée (ou tampon brut)
+    trigger: str = ""              # regex de détection (défaut : {"url"...})
+    room: str = ""                 # numéro de salle (sinon déduit de l'hôte)
+    host: str = ""                 # hôte de connexion (pour déduire la salle)
+    http_timeout: float = 5.0
+    solution_format: str = DEFAULT_SOLUTION_FORMAT
+    newline: bool = True
+
+
+@router.post("/scraper-test")
+async def scraper_test(req: ScraperTestRequest):
+    """Teste une règle Scraper HTML sur une question JSON collée : fait le GET,
+    analyse la page et renvoie la réponse SANS l'envoyer au challenge."""
+    rule = {"mode": "scraper", "trigger": req.trigger, "room": req.room,
+            "http_timeout": req.http_timeout, "solution_format": req.solution_format,
+            "newline": req.newline}
+    detect = (req.trigger or "").strip() or DEFAULT_DETECT
+    try:
+        q = parse_question(req.text, detect)
+    except re.error as e:
+        return {"ok": False, "error": f"regex de détection invalide : {e}"}
+    if q is None:
+        return {"ok": False, "error": "aucune question JSON {\"url\": ...} complète trouvée "
+                                      "dans le texte collé."}
+    room = str(req.room or "").strip() or room_from_host(req.host or "")
+    url = apply_room(q.get("url", ""), room)
+    try:
+        kind, raw, shown, logs = await scraper_answer(rule, req.text, req.host)
+    except UnhandledQuestion as e:
+        return {"ok": False, "question": e.question, "detail": e.detail, "url": url,
+                "room": room, "error": (f"question non gérée : {e.question}" if e.question
+                                        else "scraper") + (f" — {e.detail}" if e.detail else "")}
+    if kind == "none":
+        return {"ok": False, "error": "question incomplète (parse_question a renvoyé None)."}
+    line = raw.decode("utf-8", "replace").rstrip("\n")
+    return {"ok": True, "question": q.get("question", ""), "url": url, "room": room,
+            "result": line, "detail": shown, "logs": logs,
             "hex": raw.hex() if len(raw) <= 4096 else "", "bytes": len(raw)}
 
 
@@ -318,7 +407,7 @@ async def pwn_ws(ws: WebSocket):
     runner = ScriptRunner()
     # texte reçu depuis le dernier envoi -- les règles ne voient que ça
     s = {"buf": "", "auto": None, "iter": 0, "last_data": 0.0, "last_send": 0.0,
-         "check": None, "watch": None}
+         "check": None, "watch": None, "host": ""}
     check_lock = asyncio.Lock()
 
     async def send_raw(raw: bytes, shown: str, auto: bool = False, rule: int = -1):
@@ -372,7 +461,14 @@ async def pwn_ws(ws: WebSocket):
                 state, idx, values, _missing = choose_rule(text, cfg["rules"])
                 if state != "go":
                     return  # question pas encore complète : le chien de garde surveille
-                kind, raw, shown, logs = await rule_answer(cfg["rules"][idx], values, text, runner)
+                kind, raw, shown, logs = await rule_answer(
+                    cfg["rules"][idx], values, text, runner, s.get("host", ""))
+            except UnhandledQuestion as e:
+                why = f"question non gérée : {e.question}" if e.question else "scraper"
+                if e.detail:
+                    why += f" — {e.detail}"
+                await stop_auto(why, tail=text[-400:])
+                return
             except CalcError as e:
                 await stop_auto(f"erreur : {e}", tail=text[-400:])
                 return
@@ -450,6 +546,7 @@ async def pwn_ws(ws: WebSocket):
                     reader, writer = await asyncio.wait_for(
                         asyncio.open_connection(host, port), timeout=10)
                     s["buf"] = ""
+                    s["host"] = host or ""
                     reader_task = asyncio.create_task(pump_reader())
                     await ws.send_json({"type": "status", "connected": True, "host": host, "port": port})
                 except Exception as e:  # noqa: BLE001
@@ -475,10 +572,11 @@ async def pwn_ws(ws: WebSocket):
                     await ws.send_json({"type": "error", "message": "pas connecté"})
                     continue
                 rules = [r for r in _legacy_rules(msg) if r.get("enabled", True)]
-                usable = [r for r in rules if (r.get("mode") == "script" and (r.get("script") or "").strip())
-                          or (r.get("mode") != "script" and (r.get("formula") or "").strip())]
+                usable = [r for r in rules if r.get("mode") == "scraper"
+                          or (r.get("mode") == "script" and (r.get("script") or "").strip())
+                          or (r.get("mode") not in ("script", "scraper") and (r.get("formula") or "").strip())]
                 if not usable:
-                    await ws.send_json({"type": "error", "message": "il faut au moins une règle avec une formule ou un script"})
+                    await ws.send_json({"type": "error", "message": "il faut au moins une règle avec une formule, un script ou un scraper"})
                     continue
                 try:
                     for r in usable:

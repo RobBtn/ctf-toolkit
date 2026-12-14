@@ -7,3 +7,4 @@ pydantic>=2.7
 
 pycryptodome
 paramiko>=3.0
+beautifulsoup4>=4.12

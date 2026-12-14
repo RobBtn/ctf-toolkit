@@ -96,7 +96,7 @@ def choose_rule(text: str, rules: list[dict]) -> tuple[str, int, dict, list[str]
             if trig:
                 return "wait", i, values, missing
             continue
-        if not trig and not (r.get("vars") or []) and (r.get("mode") != "script"):
+        if not trig and not (r.get("vars") or []) and r.get("mode") not in ("script", "scraper"):
             continue  # règle vide : ne répond jamais à n'importe quoi
         return "go", i, values, []
     return "none", -1, {}, []
