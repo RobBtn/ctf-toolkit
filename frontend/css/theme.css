@@ -1784,3 +1784,28 @@ body.onboarding-active #onboarding { background: var(--bg); }
 #onboarding#onboarding #ob-start-tiles button.tile { padding-top: calc(clamp(12px, min(1.4vw, 2.2vh), 26px) + clamp(30px, min(2.8vw, 4.8vh), 52px) + 8px); }
 #onboarding#onboarding .tile-grid:not(#ob-start-tiles) { grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); }
 #onboarding .ob-screen#ob-new-file .downloads-list { max-height: 34vh; overflow: auto; }
+
+/* ════════════════════════════════════════════════════════════════════
+   Bandeau + onglets : une seule étoffe animée, plus de relief.
+   La rangée d'onglets porte la même onde liquide que le bandeau, mais
+   assombrie par un dégradé pour que les libellés restent bien lisibles,
+   et la couture entre les deux disparaît (moins « double bandeau »).
+   ════════════════════════════════════════════════════════════════════ */
+.topbar-bg { opacity: .42; }
+.topbar { border-bottom: none; }
+
+.tabs { position: sticky; overflow: hidden; background: color-mix(in srgb, var(--bg) 82%, #000 10%); }
+.tabs-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  z-index: 0; pointer-events: none; opacity: .5;
+}
+/* voile sombre en dégradé par-dessus l'onde : lisibilité des onglets */
+.tabs::after {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--bg) 30%, transparent),
+    color-mix(in srgb, var(--bg) 70%, #000 12%));
+}
+.tabs > *:not(.tabs-bg) { position: relative; z-index: 1; }
+/* une seule ombre portée sous l'ensemble bandeau+onglets, pour le relief */
+.tabs { box-shadow: 0 10px 24px -14px rgba(0, 0, 0, .7); border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
