@@ -23,7 +23,8 @@
   const VS = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
   const FS = `
 precision highp float;
-uniform vec2 uRes; uniform float uT; uniform vec2 uM; uniform vec3 uClick;
+#define NCLICK 4
+uniform vec2 uRes; uniform float uT; uniform vec2 uM; uniform vec3 uClicks[NCLICK];
 uniform vec3 uBg, uA, uB;
 
 // écran -> coordonnées sur le plan de l'étoffe (plan incliné : le haut part au loin)
@@ -31,7 +32,7 @@ vec2 plane(vec2 uv){
   float z = 1.25 - uv.y*.62 + uM.y*.05;
   return vec2(uv.x + uM.x*.08, uv.y + .35) / z * 1.7;
 }
-float H(vec2 p, vec2 mp, vec2 cp){
+float H(vec2 p, vec2 mp){
   float t = uT*.11;
   vec2 q = p;
   q += .38*vec2(sin(1.6*q.y + t*1.3), sin(1.25*q.x - t*1.1));
@@ -41,8 +42,12 @@ float H(vec2 p, vec2 mp, vec2 cp){
           + .12*sin(q.x*2.9 + q.y*2.3 + t*1.1);
   vec2 d = p - mp;
   h += .5*exp(-dot(d, d)*1.8);                              // la souris soulève l'étoffe
-  float rl = length(p - cp), age = uClick.z;
-  h += .16*sin(rl*9. - age*7.)*exp(-abs(rl - age*1.4)*2.5)*exp(-age*.9); // onde du clic
+  float asp = uRes.x / uRes.y;
+  for (int i = 0; i < NCLICK; i++){                         // chaque clic garde sa propre onde
+    vec2 cp = plane(uClicks[i].xy*vec2(.5*asp, .5));
+    float rl = length(p - cp), age = uT - uClicks[i].z;
+    h += .16*sin(rl*9. - age*7.)*exp(-abs(rl - age*1.4)*2.5)*exp(-age*.9);
+  }
   return h*.42;
 }
 void main(){
@@ -50,12 +55,11 @@ void main(){
   vec2 p = plane(uv);
   float asp = uRes.x / uRes.y;
   vec2 mp = plane(uM*vec2(.5*asp, .5));
-  vec2 cp = plane(uClick.xy*vec2(.5*asp, .5));
 
   float e = .012;
-  float h  = H(p, mp, cp);
-  float hx = H(p + vec2(e, 0.), mp, cp) - H(p - vec2(e, 0.), mp, cp);
-  float hy = H(p + vec2(0., e), mp, cp) - H(p - vec2(0., e), mp, cp);
+  float h  = H(p, mp);
+  float hx = H(p + vec2(e, 0.), mp) - H(p - vec2(e, 0.), mp);
+  float hy = H(p + vec2(0., e), mp) - H(p - vec2(0., e), mp);
   vec3 n = normalize(vec3(-hx/(2.*e), -hy/(2.*e), 1.));
 
   vec3 V = vec3(0., -.35, 1.);
@@ -99,7 +103,8 @@ void main(){
   gl.enableVertexAttribArray(loc);
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  for (const n of ["uRes", "uT", "uM", "uClick", "uBg", "uA", "uB"]) U[n] = gl.getUniformLocation(prog, n);
+  for (const n of ["uRes", "uT", "uM", "uBg", "uA", "uB"]) U[n] = gl.getUniformLocation(prog, n);
+  U.uClicks = gl.getUniformLocation(prog, "uClicks[0]");
 
   // couleurs du thème courant (relues quand le thème change)
   function rgb(v) {
@@ -133,7 +138,12 @@ void main(){
 
   // souris lissée (-1..1) ; clic = onde qui part de ce point
   const m = { x: 0, y: -.2, tx: 0, ty: -.2 };
-  const click = { x: 0, y: 0, at: -100 };
+  // Plusieurs ondes de clic en parallèle : recliquer n'annule plus l'onde
+  // en cours, chaque clic finit son animation (tourniquet de NCLICK slots).
+  const NCLICK = 4;
+  const clicks = new Float32Array(NCLICK * 3);
+  for (let i = 0; i < NCLICK; i++) clicks[i * 3 + 2] = -1000;
+  let clickSlot = 0;
   const norm = (e) => [(e.clientX / innerWidth) * 2 - 1, -((e.clientY / innerHeight) * 2 - 1)];
   addEventListener("pointermove", (e) => {
     [m.tx, m.ty] = norm(e);
@@ -142,7 +152,10 @@ void main(){
   }, { passive: true });
   addEventListener("pointerdown", (e) => {
     if (!document.body.classList.contains("onboarding-active")) return;
-    [click.x, click.y] = norm(e); click.at = clock;
+    const [x, y] = norm(e);
+    clicks[clickSlot * 3] = x; clicks[clickSlot * 3 + 1] = y; clicks[clickSlot * 3 + 2] = clock;
+    clickSlot = (clickSlot + 1) % NCLICK;
+    wake();
   }, { passive: true });
 
   const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -157,7 +170,7 @@ void main(){
     m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k;
     gl.uniform1f(U.uT, clock);
     gl.uniform2f(U.uM, m.x, m.y);
-    gl.uniform3f(U.uClick, click.x, click.y, clock - click.at);
+    gl.uniform3fv(U.uClicks, clicks);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     raf = requestAnimationFrame(frame);
   }
