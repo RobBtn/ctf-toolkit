@@ -878,3 +878,17 @@ button.tile.primary:hover { box-shadow: 7px 7px 0 0 var(--accent-2), 0 0 32px -4
 .hc-result-title { font-weight: 800; font-size: 16px; margin-bottom: 4px; font-family: var(--font-display, inherit); }
 .hc-result.ok .hc-result-title { color: var(--ok); }
 .hc-result code { font-size: 15px; background: var(--bg-card); padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-strong); color: var(--text); }
+
+/* ── Zone d'import de fichier (présente dans chaque onglet qui en a besoin) ── */
+.import-zone {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px; margin: 0 0 10px;
+  border: 1.5px dashed var(--border-strong); border-radius: var(--radius, 10px);
+  background: var(--bg-input); color: var(--muted);
+  cursor: pointer; font-size: 13.5px; transition: border-color .12s, background .12s, color .12s;
+}
+.import-zone:hover { border-color: var(--accent-3); color: var(--text); background: var(--bg-input-hover); }
+.import-zone.drag { border-color: var(--accent-2); background: var(--accent-2-soft); color: var(--text); border-style: solid; }
+.import-zone .ic { width: 18px; height: 18px; flex: 0 0 auto; }
+.import-zone .iz-text b { color: var(--accent-3-text); }
+.import-zone:hover .iz-text b { color: var(--accent-3-text); }

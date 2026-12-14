@@ -5686,3 +5686,79 @@ $("#btn-wp-solve").addEventListener("click", () => wpRun(true));
 $("#btn-wp-test").addEventListener("click", () => wpRun(false));
 ["wp-rounds", "wp-stop"].forEach(id => $("#" + id).addEventListener("change", () => wpSave()));
 window.addEventListener("resize", () => { if (!$("#prog-web").hidden && wp.graph) wpDrawLinks(); });
+
+// ── Import de fichiers depuis n'importe quel onglet ────────────────────
+// Beaucoup d'onglets (Réseau, Reverse, Forensic, OSINT…) ne servent à rien
+// sans fichier. Plutôt que d'obliger à passer par l'écran de démarrage,
+// chaque onglet reçoit une petite zone « glisse un fichier ici » : si aucun
+// challenge n'est actif, on en crée un « brouillon » à la volée, on y dépose
+// le fichier, et toutes les listes de fichiers se remplissent aussitôt.
+async function ensureChallengeForImport(category) {
+  if (state.ctf && state.cat && state.chall) return;      // déjà un challenge actif
+  const ctf = "brouillon";
+  const cat = category || currentTabCategory() || "misc";
+  const chall = (typeof autoChallName === "function" ? autoChallName(cat) : "import")
+                || "import";
+  await API.postForm(`/api/ctfs/${enc(ctf)}/${enc(cat)}/${enc(chall)}`, new FormData());
+  await setActiveChallenge(ctf, cat, chall);
+}
+
+async function importFiles(fileList, { category, targetSelect } = {}) {
+  if (!fileList || !fileList.length) return;
+  await ensureChallengeForImport(category);
+  const fd = new FormData();
+  for (const f of fileList) fd.append("files", f);
+  await API.postForm(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/upload/files`, fd);
+  await refreshChallenge();
+  // sélectionne le fichier fraîchement importé dans le menu de l'onglet
+  if (targetSelect) {
+    const sel = $(targetSelect);
+    const name = fileList[0] && fileList[0].name;
+    if (sel && name) {
+      const opt = [...sel.options].find(o => o.value === name || o.value.endsWith("/" + name));
+      if (opt) { sel.value = opt.value; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+    }
+  }
+  showToast(`${fileList.length} fichier(s) importé(s)`, 2500, "ok");
+}
+
+function makeImportZone({ category, targetSelect, accept }) {
+  const zone = document.createElement("div");
+  zone.className = "import-zone";
+  zone.innerHTML = `
+    <input type="file" multiple hidden ${accept ? `accept="${accept}"` : ""}>
+    <svg class="ic" aria-hidden="true"><use href="#i-upload"></use></svg>
+    <span class="iz-text">Glisse un fichier ici, ou <b>parcourir</b></span>`;
+  const input = zone.querySelector("input");
+  const run = (files) => importFiles(files, { category, targetSelect })
+    .catch(e => showToast("Import impossible : " + escapeHtml(e.message), 5000, "fail"));
+  zone.addEventListener("click", () => input.click());
+  // on copie la FileList dans un tableau AVANT de vider l'input : le vider
+  // efface la FileList en direct, or l'import est asynchrone et la lirait
+  // trop tard (sinon aucun fichier n'est réellement envoyé).
+  input.addEventListener("change", () => { const fs = [...input.files]; input.value = ""; run(fs); });
+  zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("drag"); });
+  zone.addEventListener("dragleave", () => zone.classList.remove("drag"));
+  zone.addEventListener("drop", (e) => {
+    e.preventDefault(); zone.classList.remove("drag");
+    if (e.dataTransfer?.files?.length) run(e.dataTransfer.files);
+  });
+  return zone;
+}
+
+// Où injecter une zone d'import : juste avant le menu de fichiers de l'onglet.
+(function injectImportZones() {
+  const SPOTS = [
+    { select: "#network-file", category: "reseau", accept: ".pcap,.pcapng,.cap" },
+    { select: "#rev-file", category: "rev" },
+    { select: "#forensics-file", category: "forensics" },
+    { select: "#osint-file", category: "osint" },
+    { select: "#crack-zip-file", category: "cracking", accept: ".zip" },
+  ];
+  for (const spot of SPOTS) {
+    const sel = $(spot.select);
+    if (!sel || sel.parentElement.querySelector(".import-zone")) continue;
+    const zone = makeImportZone({ category: spot.category, targetSelect: spot.select, accept: spot.accept });
+    sel.parentElement.insertBefore(zone, sel);
+  }
+})();
