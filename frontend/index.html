@@ -10,8 +10,32 @@
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/theme.css">
 <script>try { document.documentElement.dataset.theme = localStorage.getItem("ctftk-theme") || "graphite"; } catch (e) {}</script>
+<!-- Écran d'intro : s'affiche instantanément (CSS en ligne) et masque le court
+     flou du démarrage le temps que le fond animé et les polices chargent.
+     Il se retire tout seul dès que la page est prête. -->
+<style>
+#boot{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;
+  background:var(--bg,#111214);transition:opacity .5s ease,visibility .5s;overflow:hidden}
+#boot.hide{opacity:0;visibility:hidden}
+#boot::before{content:"";position:absolute;width:140vmax;height:140vmax;border-radius:50%;
+  background:radial-gradient(circle,color-mix(in srgb,var(--accent,#0a84ff) 26%,transparent),transparent 60%);
+  filter:blur(40px);animation:boot-breathe 2.6s ease-in-out infinite}
+.boot-inner{position:relative;display:flex;flex-direction:column;align-items:center;gap:22px}
+.boot-brand{font:800 clamp(30px,6vw,46px)/1 "Unbounded","Space Grotesk",system-ui,sans-serif;letter-spacing:-.03em;
+  background:linear-gradient(100deg,var(--accent,#0a84ff),var(--accent-3,#64d2ff),var(--accent,#0a84ff));
+  background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:boot-sweep 2s linear infinite}
+.boot-bar{width:190px;height:4px;border-radius:999px;background:color-mix(in srgb,var(--text,#fff) 12%,transparent);overflow:hidden}
+.boot-bar i{display:block;height:100%;width:42%;border-radius:999px;
+  background:linear-gradient(90deg,var(--accent,#0a84ff),var(--accent-3,#64d2ff));animation:boot-slide 1.15s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes boot-sweep{to{background-position:220% 0}}
+@keyframes boot-slide{0%{transform:translateX(-120%)}100%{transform:translateX(330%)}}
+@keyframes boot-breathe{0%,100%{transform:scale(.9);opacity:.6}50%{transform:scale(1.05);opacity:1}}
+@media (prefers-reduced-motion:reduce){#boot::before,.boot-brand,.boot-bar i{animation:none}}
+</style>
 </head>
 <body class="onboarding-active">
+<div id="boot" aria-hidden="true"><div class="boot-inner"><div class="boot-brand">CTF Toolkit</div><div class="boot-bar"><i></i></div></div></div>
 <!-- Icônes : Lucide (https://lucide.dev), licence ISC -->
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
 <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol><symbol id="i-corner-down-left" viewBox="0 0 24 24"><path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
@@ -2023,5 +2047,25 @@ POST|http://cible/generate.php|text=hello"></textarea>
 <script src="js/themes.js"></script>
 <script src="js/ob-bg.js"></script>
 <script src="js/topbar-bg.js"></script>
+<script>
+// Retrait de l'écran d'intro : dès que la page est prête, après une durée
+// minimale pour que la transition ne soit pas sèche, et avec un plafond dur
+// pour qu'il ne reste jamais bloqué.
+(function () {
+  var boot = document.getElementById("boot"); if (!boot) return;
+  var start = Date.now(), done = false;
+  function hide() {
+    if (done) return; done = true;
+    var wait = Math.max(0, 550 - (Date.now() - start));
+    setTimeout(function () {
+      boot.classList.add("hide");
+      setTimeout(function () { boot.remove(); }, 550);
+    }, wait);
+  }
+  if (document.readyState === "complete") requestAnimationFrame(hide);
+  else addEventListener("load", hide);
+  setTimeout(hide, 2600); // plafond de sécurité
+})();
+</script>
 </body>
 </html>
