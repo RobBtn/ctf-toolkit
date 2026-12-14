@@ -207,9 +207,16 @@ async function openSaveChall() {
   try { last = (await API.get("/api/ctfs/suggestions")).last_ctf || ""; } catch (e) { /* rien */ }
   $("#scp-ctf-list").innerHTML = ctfs.map(c => `<option value="${escapeHtml(c)}">`).join("");
   if (!$("#scp-ctf").value) $("#scp-ctf").value = last || ctfs[0] || "";
+  scpFillFlagFormat();
   ($("#scp-ctf").value ? $("#scp-name") : $("#scp-ctf")).focus();
   $("#scp-name").select();
 }
+// pré-remplit le format : celui du CTF tapé, sinon celui utilisé sans challenge
+async function scpFillFlagFormat() {
+  const ctf = $("#scp-ctf").value.trim();
+  $("#scp-flagfmt").value = (ctf && await getFlagFormat(ctf)) || await getFlagFormat("");
+}
+$("#scp-ctf").addEventListener("change", scpFillFlagFormat);
 function closeSaveChall() { $("#save-chall-pop").hidden = true; }
 $("#btn-save-chall").addEventListener("click", () => $("#save-chall-pop").hidden ? openSaveChall() : closeSaveChall());
 $("#scp-cancel").addEventListener("click", closeSaveChall);
@@ -241,6 +248,10 @@ $("#save-chall-pop").addEventListener("submit", async (e) => {
         localStorage.removeItem(`${base}:_`);
       } catch (e2) { /* stockage plein ou privé */ }
     }
+  }
+  const fmt = $("#scp-flagfmt").value.trim();
+  if (fmt && normalizeFlagFormat(fmt) !== await getFlagFormat(ctf)) {
+    try { await saveFlagFormat(ctf, fmt); } catch (e3) { showToast("Format de flag refusé : " + escapeHtml(e3.message), 5000, "fail"); }
   }
   rememberCategory(cat);
   closeSaveChall();
@@ -286,7 +297,8 @@ function renderChallenge(detail) {
   }
   summary.innerHTML = `<b>${detail.ctf}</b> / ${detail.category} / ${detail.challenge}<br>
     <span class="muted">${detail.dir}</span>`;
-  flagBox.style.display = "block";
+  flagBox.style.display = "";
+  renderFlagFormatInfo();
   $("#notes-editor").value = detail.notes || "";
   $("#journal-output").textContent = detail.journal || "(vide pour l'instant)";
   renderFileList("#list-files", detail.files, "files");
@@ -555,6 +567,7 @@ $("#ob-btn-new").addEventListener("click", async () => {
   wizard.category = "";
   wizard.challNameTouched = false;
   $("#ob-new-ctf").value = "";
+  $("#ob-new-ctf-flagfmt").value = "";
   $("#ob-new-chall").value = "";
   $("#ob-chall-name-hint").textContent = "";
   $("#ob-ctf-new-row").style.display = "none";
@@ -573,6 +586,7 @@ $("#ob-btn-new").addEventListener("click", async () => {
     ).join("") + `<button type="button" class="tile big tile-add" id="ob-btn-ctf-add"><span class="tile-title">+ Nouveau CTF</span></button>`;
   $$(".ob-pick-ctf").forEach(b => b.addEventListener("click", () => {
     $("#ob-new-ctf").value = b.dataset.v;
+    $("#ob-new-ctf-flagfmt").value = "";   // CTF existant : on garde son format
     obCtfNext();
   }));
   $("#ob-btn-ctf-add").addEventListener("click", () => showCtfNewRow(true));
@@ -587,10 +601,15 @@ $("#ob-btn-new").addEventListener("click", async () => {
 
 function obCtfNext() {
   if (!$("#ob-new-ctf").value.trim()) { alert("Donne un nom de CTF."); return; }
+  const fmtIn = $("#ob-new-ctf-flagfmt");
+  if (fmtIn.value.trim() && !/^[A-Za-z0-9_.\-]*(\{.*\}?)?$/.test(fmtIn.value.trim())) {
+    showToast("Format de flag invalide : attendu un préfixe puis {}, ex. RM{}", 4000, "fail"); fmtIn.focus(); return;
+  }
   obGo("ob-new-category");
 }
 $("#ob-btn-ctf-next").addEventListener("click", obCtfNext);
 $("#ob-new-ctf").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); obCtfNext(); } });
+$("#ob-new-ctf-flagfmt").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); obCtfNext(); } });
 
 // Dès qu'un nom est choisi, il est écrit en clair dans le champ -- sauf si
 // l'utilisateur a déjà tapé le sien à la main, pour ne pas lui écraser.
@@ -706,6 +725,8 @@ $("#ob-btn-create").addEventListener("click", async () => {
       r = await API.postForm(`/api/ctfs/${enc(ctf)}/${enc(cat)}/${enc(chall)}`, new FormData());
     }
     out.textContent = formatResult(r);
+    const fmt = $("#ob-new-ctf-flagfmt").value.trim();
+    if (fmt) { try { await saveFlagFormat(ctf, fmt); } catch (e) { showToast("Format de flag refusé : " + escapeHtml(e.message), 5000, "fail"); } }
     wizard.selectedDownloads.clear();
     $("#ob-new-files").value = "";
     await setActiveChallenge(ctf, cat, chall);
@@ -838,6 +859,93 @@ $("#btn-set-flag").addEventListener("click", async () => {
   await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/flag`, { flag: $("#flag-input").value });
   await refreshChallenge();
   alert("Flag enregistré dans notes.md ");
+});
+
+// ── Format de flag du CTF + bouton « Emballer » ──────────────────────
+// Chaque CTF a son format (« RM{} », « flag{} »…), rangé côté serveur dans
+// CTF_DIR/<ctf>/.ctf.json. Partout où l'appli trouve un flag, un petit
+// bouton « Emballer » ajoute préfixe + accolades si absents (wrapFlag, dans
+// flagfmt.js), copie le résultat et l'enregistre comme flag du challenge
+// actif. Sans challenge actif, le format est gardé dans le navigateur.
+const flagFormats = {};   // cache : ctf -> "RM{}" ("" = pas de format)
+const FREE_FMT_KEY = "ctftk-flagfmt-free";
+async function getFlagFormat(ctf) {
+  if (!ctf) { try { return localStorage.getItem(FREE_FMT_KEY) || ""; } catch (e) { return ""; } }
+  if (!(ctf in flagFormats)) {
+    try { flagFormats[ctf] = (await API.get(`/api/ctfs/${enc(ctf)}/flag-format`)).flag_format || ""; }
+    catch (e) { return ""; }
+  }
+  return flagFormats[ctf];
+}
+async function saveFlagFormat(ctf, fmt) {
+  fmt = normalizeFlagFormat(fmt);
+  if (!ctf) {
+    try { localStorage.setItem(FREE_FMT_KEY, fmt); } catch (e) { /* navigation privée */ }
+  } else {
+    const r = await API.post(`/api/ctfs/${enc(ctf)}/flag-format`, { flag_format: fmt });
+    flagFormats[ctf] = r.flag_format || "";
+    fmt = flagFormats[ctf];
+  }
+  renderFlagFormatInfo();
+  return fmt;
+}
+async function askFlagFormat(ctf) {
+  const cur = await getFlagFormat(ctf);
+  const v = prompt(`Format des flags ${ctf ? `du CTF « ${ctf} »` : "(aucun challenge actif)"} ?\nEx. : RM{}   flag{}   CTF{}`, cur || "");
+  if (v === null || !v.trim()) return null;
+  try { return await saveFlagFormat(ctf, v); }
+  catch (e) { showToast("Format refusé : " + escapeHtml(e.message), 5000, "fail"); return null; }
+}
+// Petit bouton à poser à côté de chaque flag affiché.
+function flagWrapBtn(text) {
+  if (!text) return "";
+  return `<button type="button" class="flag-wrap-btn" data-flag="${escapeHtml(text)}"
+    title="Emballer au format du CTF (préfixe + accolades), copier et enregistrer comme flag du challenge">${ic("flag")}Emballer</button>`;
+}
+async function useFlag(raw) {
+  let fmt = await getFlagFormat(state.ctf);
+  if (!fmt) { fmt = await askFlagFormat(state.ctf); if (!fmt) return; }
+  const flag = wrapFlag(raw, fmt);
+  if (!flag) return;
+  await copyToClipboard(flag);
+  let saved = false;
+  if (state.ctf && state.cat && state.chall) {
+    try {
+      await API.post(`/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/flag`, { flag });
+      saved = true;
+      await refreshChallenge();
+    } catch (e) { /* copié quand même */ }
+  }
+  showToast(`${ic("flag")}<b><code>${escapeHtml(flag)}</code></b><br><span class="muted">copié${saved
+    ? ` et enregistré comme flag de <b>${escapeHtml(state.chall)}</b>` : " -- aucun challenge actif, pas enregistré"}</span>`, 7000, "ok");
+}
+// Délégation en phase de capture : le bouton vit souvent dans une tuile
+// cliquable, dont le clic ne doit pas partir en même temps.
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest(".flag-wrap-btn");
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  useFlag(b.dataset.flag);
+}, true);
+
+// Encadré flag du dashboard : format visible et modifiable + « Emballer ».
+async function renderFlagFormatInfo() {
+  const info = $("#flagfmt-info");
+  if (!info) return;
+  const fmt = await getFlagFormat(state.ctf);
+  const p = flagPrefix(fmt);
+  $("#flag-input").placeholder = fmt ? `${p}{...}` : "CTF{...}";
+  info.innerHTML = fmt
+    ? `Format du CTF : <code>${escapeHtml(fmt)}</code> · <a href="#" id="flagfmt-edit">modifier</a>`
+    : `Pas encore de format de flag pour ce CTF · <a href="#" id="flagfmt-edit">le définir</a>`;
+  $("#flagfmt-edit").addEventListener("click", (e) => { e.preventDefault(); askFlagFormat(state.ctf); });
+}
+$("#btn-wrap-flag").addEventListener("click", async () => {
+  const inp = $("#flag-input");
+  if (!inp.value.trim()) { inp.focus(); return; }
+  let fmt = await getFlagFormat(state.ctf);
+  if (!fmt) { fmt = await askFlagFormat(state.ctf); if (!fmt) return; }
+  inp.value = wrapFlag(inp.value, fmt);
 });
 
 // ── Dashboard : outils installés ────────────────────────────────────
@@ -1561,7 +1669,7 @@ async function runBitsExtract(btn) {
   }, { relpath });
   box.className = "bits-result " + (r.flag ? "found" : r.type ? "typed" : "");
   box.innerHTML = `
-    <div class="bits-summary">${r.flag ? `${ic("flag", "ic-flag")}<b>Flag : <code>${escapeHtml(r.flag)}</code></b> · ` : ""}${r.type ? `${ic("package")}fichier <b>${escapeHtml(r.type)}</b> reconnu · ` : ""}
+    <div class="bits-summary">${r.flag ? `${ic("flag", "ic-flag")}<b>Flag : <code>${escapeHtml(r.flag)}</code></b> ${flagWrapBtn(r.flag)} · ` : ""}${r.type ? `${ic("package")}fichier <b>${escapeHtml(r.type)}</b> reconnu · ` : ""}
       ${r.length} octets · ${Math.round(r.printable_ratio * 100)} % imprimables ·
       <a href="${relToUrl(r.saved)}" target="_blank">${escapeHtml(r.saved)}</a></div>
     <div class="muted">Début en texte :</div><pre class="output">${escapeHtml(r.text_head || "(rien de lisible au début)")}</pre>
@@ -1634,7 +1742,7 @@ async function runAutoOne(a, path, key) {
     const missing = r && (r.tool_missing || (/outil absent/.test(r.error || "")));
     const flag = (r && r.flag_candidates && r.flag_candidates[0]) || (out.match(FLAG_JS_RE) || [])[0];
     if (missing) st = { state: "missing", html: `outil <b>${escapeHtml(r.tool_missing || a.tool || "?")}</b> non installé`, out };
-    else if (flag) st = { state: "flag", html: `${ic("flag", "ic-flag")}<b><code>${escapeHtml(flag)}</code></b> -- ${escapeHtml(a.summary(r) || "")}`, out, images };
+    else if (flag) st = { state: "flag", html: `${ic("flag", "ic-flag")}<b><code>${escapeHtml(flag)}</code></b> ${flagWrapBtn(flag)} -- ${escapeHtml(a.summary(r) || "")}`, out, images };
     else {
       const sum = a.summary(r) || "";
       const empty = /rien d'évident|rien sans|pas de flag|que des chunks|rien d'anormal/i.test(sum) && !images.length;
@@ -1820,7 +1928,7 @@ function renderNetworkProtocols(r) {
   if (!box || !body) return;
   box.hidden = false;
   verdict.innerHTML = (r.flags && r.flags.length
-    ? `${ic("flag", "ic-flag")}<b>Flag : <code>${escapeHtml(r.flags[0])}</code></b> · ` : "")
+    ? `${ic("flag", "ic-flag")}<b>Flag : <code>${escapeHtml(r.flags[0])}</code></b> ${flagWrapBtn(r.flags[0])} · ` : "")
     + escapeHtml(r.verdict || "");
 
   const esc = escapeHtml;
@@ -2713,7 +2821,7 @@ $("#btn-web-scan").addEventListener("click", async () => {
     bits.push(`${r.forms_count} formulaire(s)`, `${r.query_params_count} paramètre(s) d'URL`);
     let html = bits.join(" · ");
     if ((r.flag_candidates || []).length) {
-      html = `<div class="step-flag"><span class="num" style="background:var(--ok);border-color:var(--ok)">${ic("check")}</span><span class="txt">Flag trouvé dans la page : ${escapeHtml(r.flag_candidates[0])}</span></div>` + html;
+      html = `<div class="step-flag"><span class="num" style="background:var(--ok);border-color:var(--ok)">${ic("check")}</span><span class="txt">Flag trouvé dans la page : ${escapeHtml(r.flag_candidates[0])} ${flagWrapBtn(r.flag_candidates[0])}</span></div>` + html;
     } else if ((r.hints || []).length) {
       html = `<div class="step-flag"><span class="num" style="background:var(--ok);border-color:var(--ok)">${ic("check")}</span><span class="txt">Indice trouvé dans la page : ${escapeHtml(r.hints.join(" / "))}</span></div>` + html;
     }
@@ -4925,7 +5033,7 @@ function onPwnAuto(msg) {
     const found = msg.reason === "flag trouvé" && msg.match;
     st.className = "pwn-auto-status " + (found ? "found" : "stopped");
     st.innerHTML = found
-      ? `<b>${ic("flag", "ic-flag")}Flag trouvé après ${msg.iter} tour(s)</b><div class="pwn-flag">${escapeHtml(msg.match)}</div>
+      ? `<b>${ic("flag", "ic-flag")}Flag trouvé après ${msg.iter} tour(s)</b><div class="pwn-flag">${escapeHtml(msg.match)} ${flagWrapBtn(msg.match)}</div>
          <button type="button" id="btn-pwn-save-flag">Enregistrer comme flag du challenge</button>`
       : `<b>Arrêté</b> après ${msg.iter ?? 0} tour(s) : ${escapeHtml(msg.reason || "")}` +
         (msg.tail ? `<div class="muted" style="margin-top:6px">Dernier texte reçu :</div><pre class="output">${escapeHtml(msg.tail)}</pre>` : "");
@@ -5686,7 +5794,7 @@ function wpValueHTML(n) {
       (n.filter ? (f.err ? ` <span class="pv-miss">→ ${escapeHtml(f.err)}</span>` : ` <span class="wp-arrow">→</span> <b class="wp-kept">${escapeHtml(String(f.val))}</b>`) : "") + `</span>`;
   }
   if (n.type === "result" || n.type === "submit") {
-    const flag = st.flag ? `<div class="wp-flag">flag : <code>${escapeHtml(st.flag)}</code></div>` : "";
+    const flag = st.flag ? `<div class="wp-flag">flag : <code>${escapeHtml(st.flag)}</code> ${flagWrapBtn(st.flag)}</div>` : "";
     return `${flag}<pre class="wn-resp">${escapeHtml(String(st.value ?? "").slice(0, 1500) || "(page vide)")}</pre>`;
   }
   return `<code class="wn-out">${escapeHtml(String(st.value ?? "").slice(0, 300))}</code>`;
@@ -5963,7 +6071,7 @@ async function wpRun(submit, quiet = false) {
 function wpShowResult(d, submit) {
   const last = d.last || {};
   const parts = [];
-  if (d.flag) parts.push(`<div class="wp-flag">Flag : <code>${escapeHtml(d.flag)}</code> <button type="button" class="btn-link wp-copy">copier</button></div>`);
+  if (d.flag) parts.push(`<div class="wp-flag">Flag : <code>${escapeHtml(d.flag)}</code> <button type="button" class="btn-link wp-copy">copier</button> ${flagWrapBtn(d.flag)}</div>`);
   if (last.error) parts.push(`<div class="wp-note bad">${escapeHtml(last.error)}</div>`);
   const bad = Object.entries(last.nodes || {}).filter(([, r]) => !r.ok);
   if (bad.length) parts.push(`<div class="wp-note bad">${bad.length} bloc(s) en erreur : voir le message en rouge dans le tableau</div>`);

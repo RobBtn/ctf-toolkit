@@ -170,6 +170,56 @@ def set_current_workspace(ctf: str, cat: str, chall: str) -> dict:
     return data
 
 
+CTF_META_FILE = ".ctf.json"
+FLAG_FORMAT_MAX = 64
+
+
+def ctf_dir(ctf: str) -> Path:
+    """Dossier d'un CTF, après vérification qu'il reste sous CTF_DIR."""
+    p = (CTF_DIR / slugify(ctf)).resolve()
+    if CTF_DIR.resolve() not in p.parents:
+        raise ValueError("chemin hors de CTF_DIR")
+    return p
+
+
+def get_ctf_meta(ctf: str) -> dict:
+    """Métadonnées d'un CTF (CTF_DIR/<ctf>/.ctf.json), {} si absentes ou
+    illisibles -- un fichier abîmé ne doit jamais bloquer l'appli."""
+    f = ctf_dir(ctf) / CTF_META_FILE
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def set_ctf_meta(ctf: str, **fields) -> dict:
+    """Fusionne `fields` dans les métadonnées du CTF (None = supprimer la
+    clé) et crée le dossier du CTF au besoin."""
+    d = ctf_dir(ctf)
+    d.mkdir(parents=True, exist_ok=True)
+    meta = get_ctf_meta(ctf)
+    for k, v in fields.items():
+        if v is None:
+            meta.pop(k, None)
+        else:
+            meta[k] = v
+    (d / CTF_META_FILE).write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return meta
+
+
+def normalize_flag_format(fmt: str) -> str:
+    """« RM », « RM{ » , « RM{} », « RM{...} » -> « RM{} ». Chaîne vide =
+    pas de format. Lève ValueError si le préfixe n'est pas plausible."""
+    fmt = (fmt or "").strip()
+    if not fmt:
+        return ""
+    prefix = fmt.split("{", 1)[0].strip()
+    if len(prefix) > FLAG_FORMAT_MAX or not re.fullmatch(r"[A-Za-z0-9_\-.]*", prefix):
+        raise ValueError("format de flag invalide (attendu : PREFIXE{} , ex. RM{})")
+    return prefix + "{}"
+
+
 def challenge_dir(ctf: str, cat: str, chall: str) -> Path:
     """Chemin du challenge, après vérification qu'il reste sous CTF_DIR."""
     ctf, cat, chall = slugify(ctf), slugify(cat), slugify(chall)

@@ -90,6 +90,31 @@ def categories(ctf: str):
     return core.list_categories(ctf)
 
 
+class FlagFormatBody(BaseModel):
+    flag_format: str = ""
+
+
+# Déclarées AVANT /{ctf}/{cat} : sinon « flag-format » serait pris pour une
+# catégorie. Format de flag propre à chaque CTF (ex. RM{}), rangé dans
+# CTF_DIR/<ctf>/.ctf.json, utilisé par le bouton « emballer en flag ».
+@router.get("/{ctf}/flag-format")
+def get_flag_format(ctf: str):
+    try:
+        return {"ctf": ctf, "flag_format": core.get_ctf_meta(ctf).get("flag_format", "")}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/{ctf}/flag-format")
+def set_flag_format(ctf: str, body: FlagFormatBody):
+    try:
+        fmt = core.normalize_flag_format(body.flag_format)
+        core.set_ctf_meta(ctf, flag_format=fmt or None)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ctf": ctf, "flag_format": fmt}
+
+
 @router.get("/{ctf}/{cat}")
 def challenges(ctf: str, cat: str):
     return core.list_challenges(ctf, cat)

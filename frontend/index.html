@@ -109,7 +109,12 @@
       <div class="ob-title">Quel CTF ?</div>
       <div class="tile-grid" id="ob-ctf-tiles"></div>
       <div id="ob-ctf-new-row" style="display:none; margin-top:14px">
-        <input type="text" id="ob-new-ctf" placeholder="nom du nouveau CTF" autocomplete="off">
+        <div class="ob-ctf-fields">
+          <input type="text" id="ob-new-ctf" placeholder="nom du nouveau CTF" autocomplete="off">
+          <input type="text" id="ob-new-ctf-flagfmt" placeholder="format du flag, ex. RM{} ou flag{}" autocomplete="off" spellcheck="false"
+                 title="Préfixe des flags de ce CTF : le bouton « Emballer » ajoutera le préfixe et les accolades">
+        </div>
+        <div class="ob-flagfmt-hint muted">Format du flag facultatif : il sert au bouton <b>Emballer</b>, qui transforme <code>abc</code> en <code>RM{abc}</code>.</div>
         <div class="tile-grid cols-2" style="margin-top:14px">
           <button type="button" id="ob-btn-ctf-next" class="tile primary big">
             <span class="tile-title">Suivant</span>
@@ -221,6 +226,7 @@
       <datalist id="scp-ctf-list"></datalist>
       <label>Catégorie<select id="scp-cat"></select></label>
       <label>Nom du challenge<input id="scp-name" autocomplete="off"></label>
+      <label>Format du flag <span class="muted">(facultatif)</span><input id="scp-flagfmt" autocomplete="off" spellcheck="false" placeholder="ex : RM{}"></label>
       <div class="scp-actions">
         <button type="button" id="scp-cancel">Annuler</button>
         <button type="submit" class="primary">Enregistrer</button>
@@ -263,7 +269,9 @@
       </div>
       <div id="flag-box" style="display:none">
         <label>Flag <input type="text" id="flag-input" placeholder="CTF{...}"></label>
+        <button type="button" id="btn-wrap-flag" title="Ajoute le préfixe et les accolades du CTF si absents">Emballer</button>
         <button id="btn-set-flag">Enregistrer le flag</button>
+        <div class="flagfmt-info muted" id="flagfmt-info"></div>
       </div>
     </div>
     <div class="card">
@@ -2073,6 +2081,7 @@ POST|http://cible/generate.php|text=hello"></textarea>
   </div>
 </div>
 <script src="js/api.js"></script>
+<script src="js/flagfmt.js"></script>
 <script src="js/app.js"></script>
 <script src="js/ui-polish.js"></script>
 <script src="js/themes.js"></script>
