@@ -23,6 +23,25 @@ function escapeHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+// ── Défilement « collé en bas » des terminaux ───────────────────────────
+// Un terminal suit le flux en direct tant que l'utilisateur est en bas ; s'il
+// remonte pour lire, on le laisse, et on recolle dès qu'il revient près du bas.
+function termAutoScroll(el) {
+  if (!el || el._autoScroll) return el;
+  el._autoScroll = true;
+  el._stick = true;
+  el.addEventListener("scroll", () => {
+    el._stick = (el.scrollHeight - el.scrollTop - el.clientHeight) <= 32;
+  }, { passive: true });
+  return el;
+}
+function termFollow(el) {
+  if (!el || el._stick === false) return;
+  el.scrollTop = el.scrollHeight;
+  // deuxième passe après reflow : les gros morceaux changent la hauteur
+  requestAnimationFrame(() => { if (el._stick !== false) el.scrollTop = el.scrollHeight; });
+}
+
 function fileUrl(subdir, relpath) {
   if (!state.ctf || !state.cat || !state.chall) return "#";
   return `/api/ctfs/${enc(state.ctf)}/${enc(state.cat)}/${enc(state.chall)}/file/${subdir}/${relpath}`;
@@ -1784,14 +1803,13 @@ $("#network-stream-list").addEventListener("click", (ev) => {
 // ── Terminal SSH partagé (App - Script & App - Système) ────────────────
 function makeSshTerminal(prefix) {
   const q = s => document.getElementById(`${prefix}-ssh-${s}`);
-  const term = q("term");
+  const term = termAutoScroll(q("term"));
   if (!term) return;
   let ws = null, connected = false;
   const setStatus = (cls, txt) => { const el = q("status"); el.className = "status" + (cls ? " " + cls : ""); el.textContent = txt; };
   function append(text) {
-    const atBottom = term.scrollHeight - term.scrollTop - term.clientHeight < 40;
     term.textContent += text;
-    if (atBottom) term.scrollTop = term.scrollHeight;
+    termFollow(term);
   }
   // terminal simple (pas de xterm.js) : on retire les séquences ANSI pour
   // garder un affichage lisible des invites et sorties.
@@ -2258,8 +2276,8 @@ async function hcPoll() {
     const snap = await API.get(`/api/jobs/${HC.jobId}`, { offset: HC.offset });
     HC.offset = snap.offset;
     if (snap.lines && snap.lines.length) {
-      const log = $("#hc-log");
-      if (log) { log.textContent += snap.lines.join("\n") + "\n"; $("#hc-log-wrap").style.display = ""; }
+      const log = termAutoScroll($("#hc-log"));
+      if (log) { log.textContent += snap.lines.join("\n") + "\n"; $("#hc-log-wrap").style.display = ""; termFollow(log); }
     }
     hcRenderProgress(snap);
     if (snap.status !== "running") hcFinish(snap);
@@ -3499,23 +3517,21 @@ function activeRule() {
   return pwn.rules[pwn.active];
 }
 
-function pwnScrollIfNeeded(term, wasAtBottom) {
-  if (wasAtBottom) term.scrollTop = term.scrollHeight;
+function pwnScrollIfNeeded(term) {
+  termFollow(term);
   while (term.childElementCount > 3000) term.firstElementChild.remove();
 }
 function pwnLog(cls, text) {
-  const term = $("#pwn-terminal");
-  const atBottom = term.scrollHeight - term.scrollTop - term.clientHeight < 40;
+  const term = termAutoScroll($("#pwn-terminal"));
   pwn.curLine = null;
   const line = document.createElement("div");
   line.className = cls;
   line.textContent = text;
   term.appendChild(line);
-  pwnScrollIfNeeded(term, atBottom);
+  pwnScrollIfNeeded(term);
 }
 function pwnAppendRecv(text) {
-  const term = $("#pwn-terminal");
-  const atBottom = term.scrollHeight - term.scrollTop - term.clientHeight < 40;
+  const term = termAutoScroll($("#pwn-terminal"));
   const parts = text.replace(/\r/g, "").split("\n");
   parts.forEach((part, idx) => {
     if (!pwn.curLine) {
@@ -3526,7 +3542,7 @@ function pwnAppendRecv(text) {
     pwn.curLine.textContent += part;
     if (idx < parts.length - 1) pwn.curLine = null;
   });
-  pwnScrollIfNeeded(term, atBottom);
+  pwnScrollIfNeeded(term);
 }
 function setPwnStatus(cls, text) {
   const el = $("#pwn-status");
