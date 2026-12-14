@@ -303,8 +303,112 @@ def extract_creds(data: bytes) -> dict:
         k = (f["type"], f["valeur"])
         if k not in seen:
             seen.add(k); uniq.append(f)
+    hashes = extract_ntlm(data)
+    parts = []
+    if uniq:
+        parts.append(f"{len(uniq)} identifiant(s) en clair")
+    if hashes:
+        crackables = [h for h in hashes if h["complete"]]
+        parts.append(f"{len(hashes)} hash NTLM" + (f" ({len(crackables)} crackable(s))" if crackables else ""))
     return {
-        "verdict": (f"{len(uniq)} identifiant(s)/champ(s) en clair trouvé(s)." if uniq
-                    else "Aucun identifiant en clair (FTP/HTTP Basic/POST/telnet) repéré."),
+        "verdict": (", ".join(parts) + " trouvé(s). " +
+                    ("Un hash NetNTLMv2 se casse avec hashcat -m 5600 (bouton « Cracker »)."
+                     if hashes else "") if parts
+                    else "Aucun identifiant en clair ni hash NTLM repéré."),
         "identifiants": uniq,
+        "hashes": hashes,
     }
+
+
+# ── NTLMSSP : NetNTLMv1 (-m 5500) / NetNTLMv2 (-m 5600) ─────────────────────
+# Les messages NTLMSSP (SMB2 Session Setup, HTTP/LDAP Negotiate…) portent la
+# signature « NTLMSSP\0 » suivie du type (1 négociation, 2 défi, 3 réponse).
+# On reconstitue chaque flux TCP, on repère le défi du serveur (type 2) puis la
+# réponse du client (type 3) et on en tire la ligne crackable par hashcat.
+_NTLM_SIG = b"NTLMSSP\x00"
+
+
+def _sec_buf(msg: bytes, off: int) -> bytes:
+    """Champ « security buffer » (len u16, maxlen u16, offset u32) à `off` ;
+    renvoie les octets pointés, relatifs au début du message NTLMSSP."""
+    if off + 8 > len(msg):
+        return b""
+    ln, _mx, po = struct.unpack_from("<HHI", msg, off)
+    return msg[po:po + ln] if 0 <= po and po + ln <= len(msg) else b""
+
+
+def _ntlm_text(raw: bytes, unicode_: bool) -> str:
+    if not raw:
+        return ""
+    try:
+        return raw.decode("utf-16-le" if unicode_ else "latin1", "replace")
+    except Exception:  # noqa: BLE001
+        return raw.decode("latin1", "replace")
+
+
+def _ntlm_type3(msg: bytes, server_chal: bytes | None) -> dict | None:
+    """Décode un message AUTHENTICATE (type 3) en enregistrement crackable."""
+    try:
+        flags = struct.unpack_from("<I", msg, 60)[0]
+    except struct.error:
+        flags = 0x1  # on suppose Unicode par défaut
+    uni = bool(flags & 0x1)
+    lm = _sec_buf(msg, 12)
+    nt = _sec_buf(msg, 20)
+    domain = _ntlm_text(_sec_buf(msg, 28), uni)
+    user = _ntlm_text(_sec_buf(msg, 36), uni)
+    host = _ntlm_text(_sec_buf(msg, 44), uni)
+    if not user or len(nt) < 24:
+        return None
+    sc = server_chal.hex() if server_chal else ""
+    if len(nt) > 24:  # NTLMv2 : NTProofStr (16 o) + blob
+        line = f"{user}::{domain}:{sc}:{nt[:16].hex()}:{nt[16:].hex()}"
+        kind, mode = "NetNTLMv2", "5600"
+    else:            # NTLMv1 : 24 o
+        line = f"{user}::{domain}:{lm.hex()}:{nt.hex()}:{sc}"
+        kind, mode = "NetNTLMv1", "5500"
+    return {"type": kind, "mode": mode, "user": user, "domain": domain, "host": host,
+            "server_challenge": sc, "hashcat": line, "complete": bool(server_chal)}
+
+
+def extract_ntlm(data: bytes) -> list[dict]:
+    """Lignes NTLM crackables trouvées dans la capture (flux TCP réassemblés)."""
+    try:
+        linktype, pkts = parse_container(data)
+    except ValueError:
+        return []
+    streams: dict[tuple, bytearray] = {}
+    order: list[tuple] = []
+    for _ts, pkt in pkts:
+        dec = _decode(linktype, pkt)
+        if not dec or dec["proto"] != "TCP" or not dec["payload"]:
+            continue
+        key = tuple(sorted([(dec["src"], dec["sport"]), (dec["dst"], dec["dport"])]))
+        if key not in streams:
+            streams[key] = bytearray()
+            order.append(key)
+        streams[key] += dec["payload"]
+    out: list[dict] = []
+    seen: set[str] = set()
+    for key in order:
+        buf = bytes(streams[key])
+        server_chal = None
+        pos = 0
+        while True:
+            i = buf.find(_NTLM_SIG, pos)
+            if i < 0:
+                break
+            pos = i + 8
+            msg = buf[i:]
+            if len(msg) < 12:
+                break
+            mtype = struct.unpack_from("<I", msg, 8)[0]
+            if mtype == 2 and len(msg) >= 32:
+                server_chal = msg[24:32]
+            elif mtype == 3:
+                rec = _ntlm_type3(msg, server_chal)
+                if rec and rec["hashcat"] not in seen:
+                    seen.add(rec["hashcat"])
+                    rec["où"] = f"{key[0][0]}:{key[0][1]} ↔ {key[1][0]}:{key[1][1]}"
+                    out.append(rec)
+    return out

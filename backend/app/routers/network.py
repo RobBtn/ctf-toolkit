@@ -50,3 +50,26 @@ def creds(ctf: str, cat: str, chall: str, relpath: str):
         return pcap_tools.extract_creds(_read(ctf, cat, chall, relpath))
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+@router.post("/{ctf}/{cat}/{chall}/hashes")
+def hashes(ctf: str, cat: str, chall: str, relpath: str):
+    """Hashs d'authentification NTLM (NetNTLMv1/v2) extraits de la capture,
+    prêts à être cassés par hashcat (-m 5500 / -m 5600)."""
+    try:
+        rows = pcap_tools.extract_ntlm(_read(ctf, cat, chall, relpath))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    ok = [h for h in rows if h["complete"]]
+    if not rows:
+        verdict = ("Aucun message NTLMSSP dans cette capture. "
+                   "Pour un challenge d'authentification NTLM/SMB, vérifie que "
+                   "la capture contient bien un Session Setup (port 445).")
+    elif ok:
+        verdict = (f"{len(ok)} hash NTLM crackable(s). Clique « Cracker » : le hash "
+                   "part dans l'onglet Cracking (hashcat). Le flag se reconstruit "
+                   "ensuite en RM{utilisateur:motdepasse}.")
+    else:
+        verdict = (f"{len(rows)} réponse(s) NTLM trouvée(s) mais sans le défi serveur "
+                   "(message CHALLENGE absent de la capture) : non crackable tel quel.")
+    return {"verdict": verdict, "hashes": rows}

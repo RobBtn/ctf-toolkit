@@ -1701,11 +1701,78 @@ $$("[data-network]").forEach(btn => btn.addEventListener("click", async () => {
       out.textContent = `${flux.length} flux TCP. Clique un flux pour le réassembler.`;
       return;
     }
+    if (btn.dataset.network === "hashes") {
+      out.textContent = "…";
+      const r = await API.post(`${base}/hashes`, null, { relpath });
+      renderNetworkHashes(r);
+      out.textContent = r.verdict || "";
+      return;
+    }
     out.textContent = "…";
     const action = btn.dataset.network; // summary | creds
     out.textContent = formatResult(await API.post(`${base}/${action}`, null, { relpath }));
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 }));
+
+// Rendu des hashes NTLM extraits d'une capture, avec bouton « Cracker ».
+function renderNetworkHashes(r) {
+  const box = $("#network-hashes");
+  const list = $("#network-hashes-list");
+  const verdict = $("#network-hashes-verdict");
+  if (!box || !list) return;
+  verdict.textContent = r.verdict || "";
+  const rows = (r && r.hashes) || [];
+  if (!rows.length) {
+    list.innerHTML = '<p class="muted">Rien à afficher.</p>';
+    box.hidden = false; return;
+  }
+  list.innerHTML = rows.map((h, i) => {
+    const who = `${escapeHtml(h.user || "?")}${h.domain ? "@" + escapeHtml(h.domain) : ""}`;
+    const badge = h.complete
+      ? `<span class="hash-badge ok">${escapeHtml(h.type)} · -m ${h.mode}</span>`
+      : `<span class="hash-badge warn">${escapeHtml(h.type)} · défi serveur manquant</span>`;
+    return `<div class="hash-card">
+      <div class="hash-head">${badge}<span class="hash-who">${who}</span>
+        <span class="muted hash-where">${escapeHtml(h["où"] || "")}</span></div>
+      <pre class="hash-line" data-line="${i}">${escapeHtml(h.hashcat)}</pre>
+      <div class="hash-actions">
+        <button type="button" class="btn-sm" data-copy="${i}">${ic("copy")}Copier</button>
+        ${h.complete ? `<button type="button" class="btn-sm primary" data-crack="${i}">${ic("key-round")}Cracker avec hashcat</button>` : ""}
+        <span class="hash-hint muted">flag : <code>RM{${escapeHtml(h.user || "user")}:MOTDEPASSE}</code></span>
+      </div>
+    </div>`;
+  }).join("");
+  list.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", () => {
+    const h = rows[+b.dataset.copy];
+    navigator.clipboard?.writeText(h.hashcat).then(
+      () => showToast("Ligne hashcat copiée.", 1800, "ok"),
+      () => showToast("Copie impossible — sélectionne le texte à la main.", 3000, "fail"));
+  }));
+  list.querySelectorAll("[data-crack]").forEach(b => b.addEventListener("click", () => {
+    const h = rows[+b.dataset.crack];
+    sendHashToCracking(h.hashcat, h.mode);
+  }));
+  box.hidden = false;
+}
+
+// Envoie une ligne de hash vers l'onglet Cracking (hashcat) et sélectionne le
+// bon mode. hcInit est asynchrone : on attend que la liste des modes soit prête.
+function sendHashToCracking(line, mode) {
+  if (typeof switchTab === "function") switchTab("cracking");
+  let tries = 0;
+  (function apply() {
+    const ta = $("#crack-hash"); const sel = $("#hc-mode");
+    const ready = ta && sel && sel.options.length > 1;
+    if (!ready) { if (tries++ < 40) return void setTimeout(apply, 60);
+      if (ta) ta.value = line; showToast("Hash copié dans l'onglet Cracking.", 3000, "ok"); return; }
+    ta.value = line;
+    if ([...sel.options].some(o => o.value === String(mode))) sel.value = String(mode);
+    if (typeof hcMaybeManual === "function") hcMaybeManual();
+    ta.scrollIntoView({ behavior: "smooth", block: "center" });
+    ta.classList.add("flash"); setTimeout(() => ta.classList.remove("flash"), 1200);
+    showToast(`Hash prêt dans Cracking (mode -m ${mode}). Choisis une wordlist puis lance.`, 4500, "ok");
+  })();
+}
 
 // clic sur un flux listé -> réassemblage (index réel porté par le bouton)
 $("#network-stream-list").addEventListener("click", (ev) => {

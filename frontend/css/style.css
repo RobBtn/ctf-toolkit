@@ -892,3 +892,36 @@ button.tile.primary:hover { box-shadow: 7px 7px 0 0 var(--accent-2), 0 0 32px -4
 .import-zone .ic { width: 18px; height: 18px; flex: 0 0 auto; }
 .import-zone .iz-text b { color: var(--accent-3-text); }
 .import-zone:hover .iz-text b { color: var(--accent-3-text); }
+
+/* ── Réseau : hashes NTLM extraits + crack ────────────────────────────── */
+.hash-list { display: flex; flex-direction: column; gap: 10px; }
+.hash-card {
+  border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
+  background: var(--surface-2, var(--surface)); }
+.hash-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.hash-badge { font-size: .76rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.hash-badge.ok { background: color-mix(in srgb, var(--ok, #2e7d32) 22%, transparent); color: var(--ok-text, var(--text)); }
+.hash-badge.warn { background: color-mix(in srgb, var(--warn, #b26a00) 24%, transparent); color: var(--warn-text, var(--text)); }
+.hash-who { font-weight: 700; }
+.hash-where { font-size: .78rem; margin-left: auto; }
+.hash-line {
+  font-family: var(--mono, ui-monospace, monospace); font-size: .8rem;
+  white-space: pre-wrap; word-break: break-all; margin: 0 0 10px;
+  padding: 8px 10px; border-radius: 8px; background: var(--bg);
+  border: 1px solid var(--border); max-height: 7.5em; overflow: auto; }
+.hash-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hash-hint { font-size: .82rem; }
+.hash-hint code { font-family: var(--mono, ui-monospace, monospace); }
+.btn-sm {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  font: inherit; font-size: .85rem; padding: 6px 12px; border-radius: 9px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.btn-sm:hover { border-color: var(--accent); }
+.btn-sm .ic { width: 16px; height: 16px; }
+.btn-sm.primary { background: var(--accent); color: var(--on-accent, var(--on-ink, #fff)); border-color: var(--accent); }
+.btn-sm.primary:hover { filter: brightness(1.08); }
+textarea.flash, .flash {
+  animation: flashField 1.2s ease; }
+@keyframes flashField {
+  0%, 100% { box-shadow: none; }
+  30% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); } }
