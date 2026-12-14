@@ -12,30 +12,56 @@
   const darken = (c, t) => mix(c, "#000000", t);
   // luminance relative, pour choisir un texte lisible posé sur une couleur
   const lum = c => { const v = hex(c).map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  // ratio de contraste WCAG entre deux couleurs
+  const contrast = (a, b) => { const L1 = lum(a), L2 = lum(b); return (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05); };
+  // la plus lisible (noir ou blanc) posée sur une couleur
+  const bestOn = c => (contrast("#ffffff", c) >= contrast("#17150f", c) ? "#ffffff" : "#17150f");
+  // garantit qu'un texte `fg` atteigne `ratio` de contraste sur `bg` : on le
+  // pousse vers le blanc (fond sombre) ou le noir (fond clair) juste ce qu'il
+  // faut, sans virer sa teinte plus que nécessaire. Corrige les thèmes où le
+  // texte est trop proche du fond (ex: tout dans la même teinte, illisible).
+  function ensureReadable(fg, bg, ratio) {
+    if (contrast(fg, bg) >= ratio) return fg;
+    const target = lum(bg) < 0.4 ? "#ffffff" : "#0a0a0a";
+    let out = fg;
+    for (let t = 0.08; t <= 1.001; t += 0.08) {
+      out = mix(fg, target, t);
+      if (contrast(out, bg) >= ratio) return out;
+    }
+    return target;
+  }
 
   // spec compacte -> jeu complet de tokens
   function build(s) {
     const ok = s.ok || "#4fd18b", warn = s.warn || "#f2c14e", danger = s.danger || "#ff6b6b";
+    // Contraste garanti : le texte principal doit ressortir fort du fond des
+    // cartes ET du fond général ; les textes secondaires restent lisibles.
+    const bgRef = s.surface, bg2 = s.bg;
+    const text = ensureReadable(ensureReadable(s.text, bgRef, 8), bg2, 7);
+    const sub = ensureReadable(s.sub, bgRef, 4.5);
+    const muted = ensureReadable(s.muted, bgRef, 3.1);
+    // le bleu/accent « info » sert de couleur de titre et de lien : lisible
+    const a3text = ensureReadable(lighten(s.accent3, 0.22), bgRef, 4.5);
     return {
       "--bg": s.bg,
       "--ink": darken(s.bg, 0.5),
       "--bg-card": s.surface,
-      "--bg-elev": mix(s.surface, s.text, 0.05),
-      "--bg-input": mix(s.surface, s.text, 0.08),
-      "--bg-input-hover": mix(s.surface, s.text, 0.13),
+      "--bg-elev": mix(s.surface, text, 0.05),
+      "--bg-input": mix(s.surface, text, 0.08),
+      "--bg-input-hover": mix(s.surface, text, 0.13),
       "--bg-code": darken(s.bg, 0.35),
       "--border": s.border,
-      "--border-strong": mix(s.border, s.text, 0.28),
-      "--text": s.text,
-      "--text-2": s.sub,
-      "--muted": s.muted,
+      "--border-strong": mix(s.border, text, 0.28),
+      "--text": text,
+      "--text-2": sub,
+      "--muted": muted,
       "--accent": s.accent,
       "--accent-hover": lighten(s.accent, 0.18),
       "--accent-2": s.accent,
       "--accent-3": s.accent3,
-      "--accent-3-text": lighten(s.accent3, 0.22),
+      "--accent-3-text": a3text,
       "--accent-shadow": darken(s.accent, 0.5),
-      "--on-ink": lum(s.accent) > 0.7 ? "#17150f" : "#ffffff",
+      "--on-ink": bestOn(s.accent),
       "--ok": ok, "--warn": warn, "--danger": danger,
       "--checker-a": mix(s.surface, s.bg, 0.5),
       "--checker-b": s.bg,
@@ -46,6 +72,11 @@
   // Les palettes. Toutes sombres : les encres de catégorie (néon) et le texte
   // posé sur une encre (--on-ink sombre) restent lisibles partout.
   const SPECS = {
+    // — thèmes marquants, un peu hors norme (en tête) —
+    oled:      { name: "Full Black (OLED)", bg: "#000000", surface: "#070707", border: "#1e1e1e", text: "#ffffff", sub: "#c4c4c4", muted: "#7c7c7c", accent: "#00e5ff", accent3: "#b388ff" },
+    oledlime:  { name: "Full Black · Lime", bg: "#000000", surface: "#070707", border: "#1d1d1d", text: "#ffffff", sub: "#c4c4c4", muted: "#7c7c7c", accent: "#b6ff00", accent3: "#00f5a0", ok: "#b6ff00", warn: "#ffd400", danger: "#ff4d4d" },
+    neon:      { name: "Néon",         bg: "#06000c", surface: "#0e0318", border: "#2c0f44", text: "#faf0ff", sub: "#dcc0f0", muted: "#9a72bb", accent: "#f500ff", accent3: "#00f0ff", ok: "#39ff14", warn: "#ffe500", danger: "#ff2a6d" },
+    inferno:   { name: "Inferno",      bg: "#0a0300", surface: "#170800", border: "#3c1600", text: "#ffe9d8", sub: "#eab48c", muted: "#a56b44", accent: "#ff4d00", accent3: "#ffb000", ok: "#c8e05a", warn: "#ffb000", danger: "#ff2a2a" },
     graphite:  { name: "Graphite",     bg: "#1c1c1e", surface: "#2c2c2e", border: "#3a3a3c", text: "#f5f5f7", sub: "#aeaeb2", muted: "#8e8e93", accent: "#0a84ff", accent3: "#64d2ff" },
     slate:     { name: "Ardoise",      bg: "#161a20", surface: "#1e242c", border: "#2c343f", text: "#e8edf4", sub: "#aab6c6", muted: "#78869a", accent: "#3b82f6", accent3: "#22d3ee" },
     carbon:    { name: "Carbone",      bg: "#0d0d0f", surface: "#161618", border: "#282a2d", text: "#ececee", sub: "#a8a8ad", muted: "#79797f", accent: "#0a84ff", accent3: "#5e9eff" },
