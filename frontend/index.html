@@ -17,25 +17,21 @@
 #boot{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;
   background:var(--bg,#111214);transition:opacity .5s ease,visibility .5s;overflow:hidden}
 #boot.hide{opacity:0;visibility:hidden}
-#boot::before{content:"";position:absolute;width:140vmax;height:140vmax;border-radius:50%;
-  background:radial-gradient(circle,color-mix(in srgb,var(--accent,#0a84ff) 26%,transparent),transparent 60%);
-  filter:blur(40px);animation:boot-breathe 2.6s ease-in-out infinite}
-.boot-inner{position:relative;display:flex;flex-direction:column;align-items:center;gap:22px}
-.boot-brand{font:800 clamp(30px,6vw,46px)/1 "Unbounded","Space Grotesk",system-ui,sans-serif;letter-spacing:-.03em;
-  background:linear-gradient(100deg,var(--accent,#0a84ff),var(--accent-3,#64d2ff),var(--accent,#0a84ff));
-  background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
-  animation:boot-sweep 2s linear infinite}
-.boot-bar{width:190px;height:4px;border-radius:999px;background:color-mix(in srgb,var(--text,#fff) 12%,transparent);overflow:hidden}
-.boot-bar i{display:block;height:100%;width:42%;border-radius:999px;
-  background:linear-gradient(90deg,var(--accent,#0a84ff),var(--accent-3,#64d2ff));animation:boot-slide 1.15s cubic-bezier(.4,0,.2,1) infinite}
-@keyframes boot-sweep{to{background-position:220% 0}}
-@keyframes boot-slide{0%{transform:translateX(-120%)}100%{transform:translateX(330%)}}
-@keyframes boot-breathe{0%,100%{transform:scale(.9);opacity:.6}50%{transform:scale(1.05);opacity:1}}
-@media (prefers-reduced-motion:reduce){#boot::before,.boot-brand,.boot-bar i{animation:none}}
+.boot-inner{position:relative;display:flex;flex-direction:column;align-items:center;gap:26px;
+  animation:boot-rise .6s cubic-bezier(.22,1,.36,1) both}
+.boot-brand{font:600 clamp(28px,5vw,42px)/1 "Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;color:var(--text,#f5f5f7)}
+.boot-brand b{font-weight:700;color:var(--accent,#0a84ff)}
+.boot-dots{display:flex;gap:9px}
+.boot-dots i{width:8px;height:8px;border-radius:50%;background:var(--accent,#0a84ff);opacity:.3;animation:boot-dot 1.1s ease-in-out infinite}
+.boot-dots i:nth-child(2){animation-delay:.18s}
+.boot-dots i:nth-child(3){animation-delay:.36s}
+@keyframes boot-dot{0%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-5px)}}
+@keyframes boot-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.boot-inner,.boot-dots i{animation:none}}
 </style>
 </head>
 <body class="onboarding-active">
-<div id="boot" aria-hidden="true"><div class="boot-inner"><div class="boot-brand">CTF Toolkit</div><div class="boot-bar"><i></i></div></div></div>
+<div id="boot" aria-hidden="true"><div class="boot-inner"><div class="boot-brand"><b>CTF</b> Toolkit</div><div class="boot-dots"><i></i><i></i><i></i></div></div></div>
 <!-- Icônes : Lucide (https://lucide.dev), licence ISC -->
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
 <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol><symbol id="i-corner-down-left" viewBox="0 0 24 24"><path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
