@@ -925,3 +925,21 @@ textarea.flash, .flash {
 @keyframes flashField {
   0%, 100% { box-shadow: none; }
   30% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); } }
+
+/* ── Réseau : analyse multi-protocoles ────────────────────────────────── */
+#network-protocols-body { display: flex; flex-direction: column; gap: 10px; }
+.proto-sec { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2, var(--surface)); overflow: hidden; }
+.proto-sec > summary { cursor: pointer; padding: 10px 14px; font-weight: 700; list-style: none; }
+.proto-sec > summary::-webkit-details-marker { display: none; }
+.proto-sec > summary::before { content: "▸"; margin-right: 8px; color: var(--muted); }
+.proto-sec[open] > summary::before { content: "▾"; }
+.proto-in { padding: 4px 14px 14px; overflow-x: auto; }
+.proto-sub { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 10px 0 4px; }
+.proto-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+.proto-table th, .proto-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.proto-table th { color: var(--muted); font-weight: 600; }
+.proto-table code { font-family: var(--mono, ui-monospace, monospace); word-break: break-all; }
+.proto-item { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.proto-item:last-child { border-bottom: none; }
+.proto-pre { font-family: var(--mono, ui-monospace, monospace); font-size: .8rem; white-space: pre-wrap; word-break: break-word; margin: 4px 0 0; max-height: 16em; overflow: auto; }
+.proto-list { margin: 4px 0 0; padding-left: 18px; font-size: .85rem; }

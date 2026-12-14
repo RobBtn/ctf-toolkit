@@ -1727,6 +1727,13 @@ $$("[data-network]").forEach(btn => btn.addEventListener("click", async () => {
       out.textContent = r.verdict || "";
       return;
     }
+    if (btn.dataset.network === "protocols") {
+      out.textContent = "…";
+      const r = await API.post(`${base}/protocols`, null, { relpath });
+      renderNetworkProtocols(r);
+      out.textContent = "";
+      return;
+    }
     out.textContent = "…";
     const action = btn.dataset.network; // summary | creds
     out.textContent = formatResult(await API.post(`${base}/${action}`, null, { relpath }));
@@ -1772,6 +1779,82 @@ function renderNetworkHashes(r) {
     sendHashToCracking(h.hashcat, h.mode);
   }));
   box.hidden = false;
+}
+
+// Rendu de l'analyse multi-protocoles (DNS/HTTP/mail/IRC/SNMP/TLS/Kerberos).
+function renderNetworkProtocols(r) {
+  const box = $("#network-protocols");
+  const body = $("#network-protocols-body");
+  const verdict = $("#network-protocols-verdict");
+  if (!box || !body) return;
+  box.hidden = false;
+  verdict.innerHTML = (r.flags && r.flags.length
+    ? `${ic("flag", "ic-flag")}<b>Flag : <code>${escapeHtml(r.flags[0])}</code></b> · ` : "")
+    + escapeHtml(r.verdict || "");
+
+  const esc = escapeHtml;
+  const sections = [];
+  const sec = (title, inner) => sections.push(
+    `<details class="proto-sec" open><summary>${esc(title)}</summary><div class="proto-in">${inner}</div></details>`);
+  const table = (head, rows) =>
+    `<table class="proto-table"><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead>`
+    + `<tbody>${rows.map(tr => `<tr>${tr.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const code = s => `<code>${esc(s)}</code>`;
+
+  const d = r.dns || {};
+  if ((d.questions && d.questions.length) || (d.answers && d.answers.length)) {
+    let inner = "";
+    if (d.questions.length) inner += `<div class="proto-sub">Requêtes</div>`
+      + table(["Nom", "Type"], d.questions.map(q => [code(q.name), esc(q.type)]));
+    if (d.answers.length) inner += `<div class="proto-sub">Réponses</div>`
+      + table(["Nom", "Type", "Donnée"], d.answers.map(a => [code(a.name), esc(a.type), code(a.data)]));
+    sec(`DNS — ${d.questions.length} requête(s), ${d.answers.length} réponse(s)`, inner);
+  }
+
+  const h = r.http || {};
+  if ((h.requests && h.requests.length) || (h.responses && h.responses.length)) {
+    let inner = "";
+    if (h.requests.length) inner += `<div class="proto-sub">Requêtes</div>`
+      + table(["Méthode", "Hôte", "Chemin", "Auth / Cookie"],
+        h.requests.map(q => [esc(q.method), esc(q.host), code(q.path),
+          esc([q.auth, q.cookie].filter(Boolean).join(" · "))]));
+    if (h.responses.length) inner += `<div class="proto-sub">Réponses</div>`
+      + table(["Statut", "Serveur", "Type", "Set-Cookie"],
+        h.responses.map(s => [esc(s.status), esc(s.server), esc(s.ctype), code(s.setcookie)]));
+    sec(`HTTP — ${h.requests.length} requête(s)`, inner);
+  }
+
+  if (r.mail && r.mail.length) {
+    sec(`E-mail — ${r.mail.length} session(s)`, r.mail.map(m =>
+      `<div class="proto-item"><b>${esc(m.proto)}</b> <span class="muted">${esc(m["où"])}</span>`
+      + (m.creds.length ? `<div>${m.creds.map(c => code(c)).join(" ")}</div>` : "")
+      + (m.meta.length ? `<div class="muted">${m.meta.map(esc).join("<br>")}</div>` : "")
+      + `</div>`).join(""));
+  }
+
+  if (r.irc && r.irc.length) {
+    sec(`IRC — ${r.irc.reduce((n, x) => n + x.messages.length, 0)} ligne(s)`,
+      r.irc.map(s => `<div class="proto-item"><span class="muted">${esc(s["où"])}</span>`
+        + `<pre class="proto-pre">${s.messages.map(esc).join("\n")}</pre></div>`).join(""));
+  }
+
+  if (r.snmp && r.snmp.length) {
+    sec(`SNMP — ${r.snmp.length} community`,
+      table(["Version", "Community", "Où"],
+        r.snmp.map(s => [esc(s.version), code(s.community), esc(s["où"])])));
+  }
+
+  if (r.tls && r.tls.length) {
+    sec(`TLS — ${r.tls.length} nom(s) de serveur (SNI)`,
+      table(["SNI", "Où"], r.tls.map(t => [code(t.sni), esc(t["où"])])));
+  }
+
+  if (r.kerberos && r.kerberos.detected) {
+    sec("Kerberos", `<ul class="proto-list">${r.kerberos.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>`);
+  }
+
+  body.innerHTML = sections.length ? sections.join("")
+    : `<p class="muted">Aucun de ces protocoles n'a été décodé. Utilise « Flux TCP » pour lire les échanges bruts.</p>`;
 }
 
 // Envoie une ligne de hash vers l'onglet Cracking (hashcat) et sélectionne le

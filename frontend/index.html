@@ -1022,7 +1022,17 @@
           <span class="tile-title">Hashes NTLM (SMB/HTTP)</span>
           <span class="tile-sub">extrait les authentifications NTLMv1/v2 et prépare le crack hashcat — flag RM{user:password}</span>
         </button>
+        <button data-network="protocols" class="tile">
+          <span class="tile-title">Analyse protocoles</span>
+          <span class="tile-sub">DNS, HTTP, e-mail, IRC, SNMP, TLS (SNI), Kerberos : décode tout ce qui parle dans la capture</span>
+        </button>
       </div>
+    </div>
+
+    <div id="network-protocols" class="step-block" hidden>
+      <h3 class="sec-head">Protocoles décodés</h3>
+      <p id="network-protocols-verdict" class="muted"></p>
+      <div id="network-protocols-body"></div>
     </div>
 
     <div id="network-hashes" class="step-block" hidden>

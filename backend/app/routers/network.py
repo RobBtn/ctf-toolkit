@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 
 from .. import challenges_core as core
 from .. import pcap_tools
+from .. import proto_tools
 
 router = APIRouter(prefix="/api/network", tags=["network"])
 
@@ -73,3 +74,13 @@ def hashes(ctf: str, cat: str, chall: str, relpath: str):
         verdict = (f"{len(rows)} réponse(s) NTLM trouvée(s) mais sans le défi serveur "
                    "(message CHALLENGE absent de la capture) : non crackable tel quel.")
     return {"verdict": verdict, "hashes": rows}
+
+
+@router.post("/{ctf}/{cat}/{chall}/protocols")
+def protocols(ctf: str, cat: str, chall: str, relpath: str):
+    """Décodage des protocoles CTF classiques (DNS, HTTP, mail, IRC, SNMP,
+    TLS/SNI, Kerberos) présents dans la capture."""
+    try:
+        return proto_tools.analyze_protocols(_read(ctf, cat, chall, relpath))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
