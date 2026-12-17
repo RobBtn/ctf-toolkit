@@ -9,7 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from .. import crypto_prng, crypto_tools
+from .. import classic_ciphers, crypto_prng, crypto_tools, hash_len_ext
 
 router = APIRouter(prefix="/api/crypto", tags=["crypto"])
 
@@ -43,3 +43,59 @@ def xor_crib(body: TextBody):
         else:
             cipher_hexes.append(line)
     return crypto_tools.xor_crib_drag(cipher_hexes, cribs)
+
+
+# ── Chiffre affine ─────────────────────────────────────────────────────────
+@router.post("/affine-break")
+def affine_break(body: TextBody):
+    """Casse un chiffre affine sans la clé : teste les 312 couples (a, b)
+    valides et classe par lisibilité / flag. Colle juste le texte chiffré."""
+    return classic_ciphers.affine_break(body.text)
+
+
+class AffineBody(BaseModel):
+    text: str
+    a: int
+    b: int
+    decode: bool = True
+
+
+@router.post("/affine")
+def affine(body: AffineBody):
+    """Chiffre/déchiffre affine avec a et b connus (E(x)=a·x+b mod 26)."""
+    res = classic_ciphers.affine(body.text, body.a, body.b, body.decode)
+    return {"result": res, "flags": classic_ciphers._flags(res)}
+
+
+# ── Attaque par extension de longueur sur un hash Merkle-Damgård ────────────
+class LengthExtBody(BaseModel):
+    algo: str = "sha256"
+    known_hash: str
+    original_data: str
+    append_data: str
+    secret_len: int
+    # Comment interpréter original_data / append_data : "utf8" (par défaut),
+    # "hex" ou "latin1" (octet à octet).
+    encoding: str = "utf8"
+
+
+def _as_bytes(s: str, enc: str) -> bytes:
+    enc = (enc or "utf8").lower()
+    if enc == "hex":
+        return bytes.fromhex(s.strip())
+    if enc == "latin1":
+        return s.encode("latin1", "ignore")
+    return s.encode("utf-8")
+
+
+@router.post("/length-extension")
+def length_extension(body: LengthExtBody):
+    """Forge H(secret || message || padding || ajout) sans connaître le secret
+    (MAC maison H(secret||message) sur MD5/SHA-1/SHA-256)."""
+    try:
+        orig = _as_bytes(body.original_data, body.encoding)
+        app_ = _as_bytes(body.append_data, body.encoding)
+    except ValueError as exc:
+        return {"ok": False, "erreur": f"Encodage invalide ({body.encoding}) : {exc}"}
+    return hash_len_ext.length_extension(
+        body.algo, body.known_hash, orig, app_, body.secret_len)

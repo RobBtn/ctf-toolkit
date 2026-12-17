@@ -344,3 +344,64 @@ def classic_sweep(text: str) -> dict:
         verdict = (f"Piste la plus lisible : {best[0]} -> {best[1]['preview'][:150]} "
                    "(vérifie à l'œil, ces chiffres n'ont pas de validation stricte)")
     return {"verdict": verdict, "attempts": dict(ranked)}
+
+
+# ── Chiffre affine : E(x) = (a·x + b) mod 26 ──────────────────────────────
+def _egcd(a: int, b: int) -> tuple[int, int, int]:
+    if a == 0:
+        return b, 0, 1
+    g, x, y = _egcd(b % a, a)
+    return g, y - (b // a) * x, x
+
+
+def _mod_inv(a: int, m: int) -> int | None:
+    a %= m
+    g, x, _ = _egcd(a, m)
+    return x % m if g == 1 else None
+
+
+# a doit être premier avec 26 pour que le chiffrement soit réversible.
+_AFFINE_A_VALID = [a for a in range(1, 26) if _egcd(a, 26)[0] == 1]  # 12 valeurs
+
+
+def affine(text: str, a: int, b: int, decode: bool = True) -> str:
+    """Chiffre/déchiffre affine sur les lettres (a·x+b mod 26). a doit être
+    premier avec 26 ; sinon on renvoie le texte tel quel."""
+    inv = _mod_inv(a, 26)
+    if inv is None:
+        return text
+    out = []
+    for ch in text:
+        if ch.isalpha():
+            base = ord('A') if ch.isupper() else ord('a')
+            x = ord(ch) - base
+            y = (inv * (x - b)) % 26 if decode else (a * x + b) % 26
+            out.append(chr(base + y))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def affine_break(text: str) -> dict:
+    """Casse un chiffre affine sans la clé : essaie les 12×26 = 312 couples
+    (a, b) valides et classe par lisibilité / présence de flag. Idéal quand
+    on ne connaît ni a ni b."""
+    results = []
+    for a in _AFFINE_A_VALID:
+        for b in range(26):
+            dec = affine(text, a, b, decode=True)
+            results.append({
+                "a": a, "b": b, "preview": dec[:120],
+                "score": round(_text_score(dec), 2), "flags": _flags(dec),
+            })
+    results.sort(key=lambda r: (bool(r["flags"]), r["score"]), reverse=True)
+    flag_hit = next((r for r in results if r["flags"]), None)
+    if flag_hit:
+        verdict = (f"Flag trouvé avec a={flag_hit['a']}, b={flag_hit['b']} : "
+                   f"{flag_hit['flags'][0]}")
+    else:
+        best = results[0]
+        verdict = (f"Couple le plus lisible : a={best['a']}, b={best['b']} -> "
+                   f"{best['preview'][:90]} (vérifie à l'œil)")
+    return {"verdict": verdict, "a_possibles": _AFFINE_A_VALID,
+            "resultats": results[:12]}

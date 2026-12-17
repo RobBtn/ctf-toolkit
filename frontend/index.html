@@ -1040,6 +1040,10 @@
           <span class="tile-title">Casser Vigenère (auto)</span>
           <span class="tile-sub">sans la clé : indice de coïncidence + kasiski, fréquences FR et EN</span>
         </button>
+        <button class="tile" data-api="/api/crypto/affine-break">
+          <span class="tile-title">Casser le chiffre affine (auto)</span>
+          <span class="tile-sub">E(x)=a·x+b mod 26 : teste les 312 clés possibles et classe par lisibilité. Sans connaître a ni b</span>
+        </button>
       </div>
     </div>
 
@@ -1068,6 +1072,44 @@
         <input type="text" id="vig-key" placeholder="clé (ex: LEMON)">
         <button id="btn-vig-decode" class="btn-primary">Déchiffrer</button>
         <button id="btn-vig-encode">Chiffrer</button>
+      </div>
+    </div>
+
+    <div class="step-block">
+      <h3 class="sec-head">Affine (avec la clé)</h3>
+      <p class="muted" style="margin:0 0 10px">E(x) = (a·x + b) mod 26. <code>a</code> doit être premier avec 26. Agit sur le texte de la zone ci-dessus.</p>
+      <div class="button-row">
+        <input type="number" id="aff-a" placeholder="a (ex: 5)" style="width:90px">
+        <input type="number" id="aff-b" placeholder="b (ex: 8)" style="width:90px">
+        <button id="btn-aff-decode" class="btn-primary">Déchiffrer</button>
+        <button id="btn-aff-encode">Chiffrer</button>
+      </div>
+    </div>
+
+    <div class="step-block">
+      <h3 class="sec-head">Extension de longueur de hash</h3>
+      <p class="muted" style="margin:0 0 10px">Le serveur vérifie un MAC « maison » <code>H(secret || message)</code> (MD5/SHA-1/SHA-256) ? Avec le MAC connu, le message et la longueur du secret, forge un message étendu et son MAC <strong>sans connaître le secret</strong>.</p>
+      <div class="button-row">
+        <select id="lenext-algo">
+          <option value="sha256">SHA-256</option>
+          <option value="sha1">SHA-1</option>
+          <option value="md5">MD5</option>
+        </select>
+        <input type="text" id="lenext-hash" placeholder="MAC connu (hex)" style="flex:1;min-width:220px">
+        <input type="number" id="lenext-slen" placeholder="longueur du secret (octets)" style="width:220px">
+      </div>
+      <div class="button-row">
+        <input type="text" id="lenext-orig" placeholder="message original connu (ex: user=guest)" style="flex:1;min-width:220px">
+        <input type="text" id="lenext-append" placeholder="ce que tu veux ajouter (ex: &amp;admin=1)" style="flex:1;min-width:220px">
+      </div>
+      <div class="button-row">
+        <select id="lenext-enc">
+          <option value="utf8">texte (utf-8)</option>
+          <option value="hex">hex</option>
+          <option value="latin1">octets (latin1)</option>
+        </select>
+        <button id="btn-lenext" class="btn-primary">Forger</button>
+        <span class="muted">Secret de longueur inconnue ? essaie plusieurs valeurs.</span>
       </div>
     </div>
 
