@@ -6,12 +6,15 @@ travail parallèle. Même préfixe `/api/web`, enregistré à côté dans main.p
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from .. import web_recon, web_tokens
-from ..config import find_rockyou
+from .. import git_dumper, web_recon, web_ssrf_xxe, web_tokens
+from ..config import DOWNLOADS_DIR, find_rockyou
 
 router = APIRouter(prefix="/api/web", tags=["web"])
 
@@ -124,3 +127,66 @@ class JsReconBody(BaseModel):
 async def js_recon(body: JsReconBody):
     """Récupère la page et ses scripts, en extrait endpoints et secrets."""
     return await web_recon.recon(body.url, body.via_caido)
+
+
+# ── SSRF ───────────────────────────────────────────────────────────────────
+class SsrfBody(BaseModel):
+    target_url: str
+    expected_host: str = ""
+
+
+@router.post("/ssrf/bypasses")
+def ssrf_bypasses(body: SsrfBody):
+    """Variantes d'URL pour contourner un filtre SSRF visant localhost
+    (encodages d'IP, astuces @/#, notes DNS rebinding / cloud metadata)."""
+    return web_ssrf_xxe.ssrf_bypasses(body.target_url, body.expected_host)
+
+
+class SsrfGopherBody(BaseModel):
+    raw_request: str
+    host: str = "127.0.0.1"
+    port: int = 6379
+    scheme_target: str = "http"
+
+
+@router.post("/ssrf/gopher")
+def ssrf_gopher(body: SsrfGopherBody):
+    """Fabrique une URL gopher:// depuis une requête brute, pour parler à un
+    service interne (Redis, HTTP interne…) en TCP."""
+    return web_ssrf_xxe.ssrf_gopher(body.raw_request, body.host, body.port,
+                                    body.scheme_target)
+
+
+# ── XXE ──────────────────────────────────────────────────────────────────
+class XxeBody(BaseModel):
+    target_file: str = "/etc/passwd"
+    collab_url: str = ""
+    root_tag: str = "data"
+
+
+@router.post("/xxe/payloads")
+def xxe_payloads(body: XxeBody):
+    """Génère les payloads XXE classiques (lecture de fichier, wrapper PHP,
+    SSRF, exfiltration OOB via DTD externe, erreur-based)."""
+    return web_ssrf_xxe.xxe_payloads(body.target_file, body.collab_url, body.root_tag)
+
+
+# ── Dumper de .git exposé ──────────────────────────────────────────────────
+class GitDumpBody(BaseModel):
+    url: str
+    out_dir: str | None = None   # défaut : sous le dossier de téléchargements
+    via_caido: bool = False
+
+
+@router.post("/git-dump")
+async def git_dump(body: GitDumpBody):
+    """Télécharge un .git exposé et reconstruit les fichiers source."""
+    out = body.out_dir
+    if not out:
+        host = urlparse(body.url if "://" in body.url else "http://" + body.url).hostname or "cible"
+        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", host)
+        out = str(Path(DOWNLOADS_DIR) / f"gitdump-{safe}")
+    try:
+        return await git_dumper.dump(body.url, out, body.via_caido)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"dump impossible : {e}")

@@ -1219,6 +1219,9 @@
       <button type="button" class="web-tool-btn" data-tool="payloads">
         <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-list-plus"></use></svg></span><span class="wt-label"><b>Bibliothèque de payloads</b><span class="wt-desc">XSS, SQLi, SSTI, LFI, cmd, SSRF, bypass... prêts à copier ou à envoyer sur la cible active.</span></span>
       </button>
+      <button type="button" class="web-tool-btn" data-tool="ssrfxxe">
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-globe"></use></svg></span><span class="wt-label"><b>SSRF · XXE · dump .git</b><span class="wt-desc">Contournements SSRF (IP, gopher), payloads XXE, et récupération d'un .git exposé.</span></span>
+      </button>
       <button type="button" class="web-tool-btn primary" data-tool="auto">
         <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-zap"></use></svg></span><span class="wt-label"><b>Attaque automatique</b><span class="wt-desc">Essaie les attaques courantes tout seul et s'arrête au flag.</span></span>
       </button>
@@ -1621,6 +1624,42 @@ POST|http://cible/generate.php|text=hello"></textarea>
       <div id="payload-target-note" class="muted" style="margin:0 0 10px"></div>
       <div id="payload-library"></div>
       <pre id="payload-send-output" class="output"></pre>
+    </div>
+
+    <div class="web-tool-panel" id="web-panel-ssrfxxe" data-panel="ssrfxxe" style="display:none">
+      <h3 class="sec-head">SSRF : contourner un filtre localhost</h3>
+      <p class="muted" style="margin:0 0 10px">Génère des variantes d'URL (encodages d'IP, astuces @/#) pour atteindre une cible interne malgré un filtre. Rien n'est envoyé : copie la variante dans la requête.</p>
+      <div class="button-row">
+        <input type="text" id="ssrf-target" placeholder="cible interne, ex: http://127.0.0.1:80/admin" style="flex:2;min-width:240px">
+        <input type="text" id="ssrf-expected" placeholder="hôte autorisé par le filtre (optionnel)" style="flex:1;min-width:180px">
+        <button id="btn-ssrf-bypass" class="btn-primary">Générer les variantes</button>
+      </div>
+      <p class="muted" style="margin:14px 0 6px"><b>gopher://</b> : parler à un service interne en TCP brut (Redis, HTTP interne…).</p>
+      <div class="button-row">
+        <input type="text" id="gopher-host" placeholder="hôte (127.0.0.1)" value="127.0.0.1" style="width:160px">
+        <input type="number" id="gopher-port" placeholder="port" value="6379" style="width:110px">
+        <button id="btn-ssrf-gopher">Fabriquer l'URL gopher</button>
+      </div>
+      <textarea id="gopher-raw" rows="3" placeholder="requête brute, une ligne par ligne (ex pour Redis : SET x 1)" style="width:100%;margin-top:8px"></textarea>
+
+      <h3 class="sec-head" style="margin-top:20px">XXE : entités XML externes</h3>
+      <p class="muted" style="margin:0 0 10px">Payloads prêts : lecture de fichier, wrapper PHP base64, SSRF, exfiltration hors-bande (DTD externe) et erreur-based. Ajoute une URL de collecte pour débloquer les variantes OOB.</p>
+      <div class="button-row">
+        <input type="text" id="xxe-file" placeholder="fichier à lire (/etc/passwd)" value="/etc/passwd" style="flex:1;min-width:180px">
+        <input type="text" id="xxe-collab" placeholder="URL de collecte (Collaborator / serveur à toi, optionnel)" style="flex:2;min-width:220px">
+        <button id="btn-xxe" class="btn-primary">Générer les payloads</button>
+      </div>
+
+      <h3 class="sec-head" style="margin-top:20px">Dump d'un .git exposé</h3>
+      <p class="muted" style="margin:0 0 10px">Télécharge un <code>.git/</code> accessible et reconstruit le code source (y compris les secrets de l'historique). Fonctionne avec des objets loose ou packés.</p>
+      <div class="button-row">
+        <input type="text" id="gitdump-url" placeholder="URL du site (ex: http://cible/ ou http://cible/.git/)" style="flex:2;min-width:240px">
+        <input type="text" id="gitdump-out" placeholder="dossier de sortie (optionnel)" style="flex:1;min-width:160px">
+        <label style="display:inline-flex;align-items:center;gap:4px;margin:0"><input type="checkbox" id="gitdump-caido"> via Caido</label>
+        <button id="btn-gitdump" class="btn-primary">Récupérer le dépôt</button>
+      </div>
+
+      <pre id="ssrfxxe-output" class="output"></pre>
     </div>
 
     </div>
