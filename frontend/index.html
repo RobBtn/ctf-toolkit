@@ -1087,6 +1087,52 @@
     </div>
 
     <div class="step-block">
+      <h3 class="sec-head">Attaques AES-CBC (sans la clé)</h3>
+      <p class="muted" style="margin:0 0 10px"><b>Bit-flipping</b> : transforme un octet connu du clair en un octet choisi (ex: <code>admin=0</code> → <code>admin=1</code>). Le bloc de chiffré juste avant la zone visée devient du bruit.</p>
+      <div class="button-row">
+        <input type="text" id="cbc-bf-ct" placeholder="chiffré (hex ou base64, IV inclus)" style="flex:2;min-width:240px">
+        <input type="number" id="cbc-bf-offset" placeholder="offset dans le clair" style="width:150px">
+      </div>
+      <div class="button-row">
+        <input type="text" id="cbc-bf-known" placeholder="clair actuel (ex: 0)" style="width:160px">
+        <input type="text" id="cbc-bf-desired" placeholder="clair voulu (ex: 1)" style="width:160px">
+        <label style="display:inline-flex;align-items:center;gap:4px;margin:0"><input type="checkbox" id="cbc-bf-iv" checked> IV inclus</label>
+        <button id="btn-cbc-bitflip" class="btn-primary">Flipper</button>
+      </div>
+
+      <p class="muted" style="margin:16px 0 8px"><b>Padding oracle</b> : si le serveur dit si le padding est bon ou non, on déchiffre tout (ou on forge un chiffré). Décris l'oracle HTTP ci-dessous : <code>{CIPHER}</code> marque où va le chiffré.</p>
+      <div class="button-row">
+        <select id="cbc-po-method" style="width:90px"><option>GET</option><option>POST</option></select>
+        <input type="text" id="cbc-po-url" placeholder="http://cible/decrypt?c={CIPHER}" style="flex:2;min-width:240px">
+        <select id="cbc-po-enc" style="width:120px"><option value="hex">hex</option><option value="base64">base64</option><option value="base64url">base64url</option></select>
+      </div>
+      <div class="button-row">
+        <input type="text" id="cbc-po-data" placeholder="corps POST (optionnel), peut contenir {CIPHER}" style="flex:1;min-width:200px">
+        <input type="text" id="cbc-po-cookie" placeholder="cookie (optionnel), ex: session={CIPHER}" style="flex:1;min-width:200px">
+      </div>
+      <div class="button-row">
+        <select id="cbc-po-rule" style="width:230px">
+          <option value="invalid_body">Texte présent SI padding invalide</option>
+          <option value="valid_body">Texte présent SI padding valide</option>
+          <option value="valid_status">Code(s) HTTP SI padding valide</option>
+        </select>
+        <input type="text" id="cbc-po-rule-val" placeholder="ex: padding error  (ou: 200,302)" style="flex:1;min-width:200px">
+        <label style="display:inline-flex;align-items:center;gap:4px;margin:0"><input type="checkbox" id="cbc-po-caido"> via Caido</label>
+      </div>
+      <div class="button-row" style="margin-top:8px">
+        <span class="muted" style="align-self:center">Déchiffrer :</span>
+        <input type="text" id="cbc-po-ct" placeholder="chiffré IV||C… (hex/base64)" style="flex:2;min-width:220px">
+        <input type="text" id="cbc-po-iv" placeholder="IV à part (optionnel)" style="width:160px">
+        <button id="btn-cbc-po-decrypt" class="btn-primary">Déchiffrer</button>
+      </div>
+      <div class="button-row">
+        <span class="muted" style="align-self:center">Forger :</span>
+        <input type="text" id="cbc-po-pt" placeholder="clair voulu (ex: admin=true)" style="flex:2;min-width:220px">
+        <button id="btn-cbc-po-encrypt">Forger un chiffré</button>
+      </div>
+    </div>
+
+    <div class="step-block">
       <h3 class="sec-head">Extension de longueur de hash</h3>
       <p class="muted" style="margin:0 0 10px">Le serveur vérifie un MAC « maison » <code>H(secret || message)</code> (MD5/SHA-1/SHA-256) ? Avec le MAC connu, le message et la longueur du secret, forge un message étendu et son MAC <strong>sans connaître le secret</strong>.</p>
       <div class="button-row">
