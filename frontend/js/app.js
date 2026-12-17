@@ -2145,6 +2145,38 @@ function showWebTool(name) {
 }
 $$(".web-tool-btn").forEach(b => b.addEventListener("click", () => showWebTool(b.dataset.tool)));
 
+// ── SSRF / XXE / dump .git ───────────────────────────────────────────────
+function setSsrfXxeOut(v) { $("#ssrfxxe-output").textContent = formatResult(v); }
+$("#btn-ssrf-bypass")?.addEventListener("click", async () => {
+  const t = $("#ssrf-target").value.trim();
+  if (!t) { setSsrfXxeOut("Donne l'URL interne à atteindre."); return; }
+  setSsrfXxeOut("…");
+  try { setSsrfXxeOut(await API.post("/api/web/ssrf/bypasses", { target_url: t, expected_host: $("#ssrf-expected").value.trim() })); }
+  catch (e) { setSsrfXxeOut("Erreur: " + e.message); }
+});
+$("#btn-ssrf-gopher")?.addEventListener("click", async () => {
+  const raw = $("#gopher-raw").value;
+  if (!raw.trim()) { setSsrfXxeOut("Colle la requête brute à envoyer au service interne."); return; }
+  setSsrfXxeOut("…");
+  try { setSsrfXxeOut(await API.post("/api/web/ssrf/gopher", { raw_request: raw, host: $("#gopher-host").value.trim() || "127.0.0.1", port: parseInt($("#gopher-port").value, 10) || 6379 })); }
+  catch (e) { setSsrfXxeOut("Erreur: " + e.message); }
+});
+$("#btn-xxe")?.addEventListener("click", async () => {
+  setSsrfXxeOut("…");
+  try { setSsrfXxeOut(await API.post("/api/web/xxe/payloads", { target_file: $("#xxe-file").value.trim() || "/etc/passwd", collab_url: $("#xxe-collab").value.trim() })); }
+  catch (e) { setSsrfXxeOut("Erreur: " + e.message); }
+});
+$("#btn-gitdump")?.addEventListener("click", async () => {
+  const url = $("#gitdump-url").value.trim();
+  if (!url) { setSsrfXxeOut("Donne l'URL du site qui expose son .git."); return; }
+  setSsrfXxeOut("Téléchargement du .git… (ça peut prendre un moment)");
+  try {
+    setSsrfXxeOut(await API.post("/api/web/git-dump", {
+      url, out_dir: $("#gitdump-out").value.trim() || null, via_caido: $("#gitdump-caido").checked,
+    }));
+  } catch (e) { setSsrfXxeOut("Erreur: " + e.message); }
+});
+
 // ── Où attaquer : raccourci qui ouvre directement le bon outil à gauche,
 // plutôt qu'un vrai pipeline de données entre "lieu" et "outil" -- le but
 // est juste de ne plus avoir à deviner où chercher. ─────────────────────
