@@ -2021,6 +2021,29 @@ $("#btn-vig-encode").addEventListener("click", async () => {
   try { setCryptoOut(await API.post("/api/crypto/vigenere", { text: cryptoText(), key: $("#vig-key").value, decode: false })); }
   catch (e) { setCryptoOut("Erreur: " + e.message); }
 });
+async function affineRun(decode) {
+  const a = parseInt($("#aff-a").value, 10), b = parseInt($("#aff-b").value, 10);
+  if (!Number.isInteger(a) || !Number.isInteger(b)) { setCryptoOut("Renseigne a et b (entiers)."); return; }
+  try { setCryptoOut(await API.post("/api/crypto/affine", { text: cryptoText(), a, b, decode })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+}
+$("#btn-aff-decode").addEventListener("click", () => affineRun(true));
+$("#btn-aff-encode").addEventListener("click", () => affineRun(false));
+$("#btn-lenext").addEventListener("click", async () => {
+  const slen = parseInt($("#lenext-slen").value, 10);
+  if (!Number.isInteger(slen) || slen < 0) { setCryptoOut("Renseigne la longueur du secret (octets)."); return; }
+  setCryptoOut("…");
+  try {
+    setCryptoOut(await API.post("/api/crypto/length-extension", {
+      algo: $("#lenext-algo").value,
+      known_hash: $("#lenext-hash").value.trim(),
+      original_data: $("#lenext-orig").value,
+      append_data: $("#lenext-append").value,
+      secret_len: slen,
+      encoding: $("#lenext-enc").value,
+    }));
+  } catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
 $("#btn-rsa").addEventListener("click", async () => {
   const n = $("#rsa-n").value, e_ = $("#rsa-e").value || "65537", c = $("#rsa-c").value || undefined;
   try { $("#rsa-output").textContent = formatResult(await API.post("/api/crypto/rsactftool", null, { n, e: e_, c })); }
