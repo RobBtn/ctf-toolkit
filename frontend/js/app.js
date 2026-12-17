@@ -2700,6 +2700,19 @@ $("#btn-jwt-forge-hs").addEventListener("click", async () => {
   try { out.textContent = formatResult(await API.post("/api/web/jwt/forge-hs256", { payload: jwtJson("#jwt-forge-payload"), secret: $("#jwt-forge-secret").value, kid: $("#jwt-forge-kid").value || undefined })); }
   catch (e) { out.textContent = "Erreur: " + e.message; }
 });
+$("#btn-jwt-kid-inject").addEventListener("click", async () => {
+  const out = $("#jwt-output"); out.textContent = "…";
+  try { out.textContent = formatResult(await API.post("/api/web/jwt/kid-inject", { payload: jwtJson("#jwt-kid-payload") })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-jwt-jku-inject").addEventListener("click", async () => {
+  const out = $("#jwt-output");
+  const url = $("#jwt-jku-url").value.trim();
+  if (!url) { out.textContent = "Donne l'URL où tu hébergeras ton JWKS."; return; }
+  out.textContent = "Génération de la clé RSA…";
+  try { out.textContent = formatResult(await API.post("/api/web/jwt/jku-inject", { payload: jwtJson("#jwt-jku-payload"), attacker_jwks_url: url, header_field: $("#jwt-jku-field").value })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
 
 // ── Session Flask ────────────────────────────────────────────────────
 $("#btn-flask-decode").addEventListener("click", async () => {

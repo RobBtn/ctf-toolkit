@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from .. import git_dumper, web_recon, web_ssrf_xxe, web_tokens
+from .. import git_dumper, web_jwt, web_recon, web_ssrf_xxe, web_tokens
 from ..config import DOWNLOADS_DIR, find_rockyou
 
 router = APIRouter(prefix="/api/web", tags=["web"])
@@ -190,3 +190,45 @@ async def git_dump(body: GitDumpBody):
         return await git_dumper.dump(body.url, out, body.via_caido)
     except Exception as e:  # noqa: BLE001
         raise HTTPException(400, f"dump impossible : {e}")
+
+
+# ── JWT avancé (alg:none, kid, jku/x5u) ────────────────────────────────────
+class JwtDecodeBody(BaseModel):
+    token: str
+
+
+@router.post("/jwt/decode")
+def jwt_decode(body: JwtDecodeBody):
+    """Décode l'en-tête et le payload d'un JWT (sans vérifier la signature)."""
+    return web_jwt.decode(body.token)
+
+
+class JwtPayloadBody(BaseModel):
+    payload: dict
+
+
+@router.post("/jwt/alg-none")
+def jwt_alg_none(body: JwtPayloadBody):
+    """Forge des tokens « alg: none » (plusieurs casses) pour le payload donné."""
+    return web_jwt.alg_none(body.payload)
+
+
+@router.post("/jwt/kid-inject")
+def jwt_kid_inject(body: JwtPayloadBody):
+    """Génère les tokens pour les abus du champ kid (path traversal, SQLi)."""
+    return web_jwt.kid_inject(body.payload)
+
+
+class JwtJkuBody(BaseModel):
+    payload: dict
+    attacker_jwks_url: str
+    header_field: str = "jku"   # jku ou x5u
+
+
+@router.post("/jwt/jku-inject")
+def jwt_jku_inject(body: JwtJkuBody):
+    """Génère une clé RSA, le JWKS à héberger et un token RS256 dont l'en-tête
+    jku/x5u pointe vers ton JWKS."""
+    if body.header_field not in ("jku", "x5u"):
+        raise HTTPException(400, "header_field doit être « jku » ou « x5u ».")
+    return web_jwt.jku_inject(body.payload, body.attacker_jwks_url, body.header_field)

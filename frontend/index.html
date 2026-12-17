@@ -1615,6 +1615,24 @@ POST|http://cible/generate.php|text=hello"></textarea>
           <button id="btn-jwt-forge-hs">Forger</button>
         </div>
       </div>
+      <div class="step-block" style="margin-top:12px">
+        <h3 class="sec-head">Injection kid (cas automatiques)</h3>
+        <p class="muted" style="margin:0 0 6px">Génère d'un coup les abus du champ <code>kid</code> : <code>/dev/null</code> (clé vide), fichier au contenu connu, et SQLi (clé choisie). Chaque cas est déjà signé avec la bonne clé.</p>
+        <div class="button-row">
+          <input type="text" id="jwt-kid-payload" placeholder='payload JSON (ex: {"user":"admin"})' style="flex:1">
+          <button id="btn-jwt-kid-inject">Générer les cas kid</button>
+        </div>
+      </div>
+      <div class="step-block" style="margin-top:12px">
+        <h3 class="sec-head">Injection jku / x5u (JWKS hébergé)</h3>
+        <p class="muted" style="margin:0 0 6px">Le serveur va chercher la clé à l'URL du token ? On crée une clé RSA, le JWKS à héberger, et un token RS256 dont l'en-tête pointe vers ton JWKS. Le serveur valide alors avec TA clé.</p>
+        <div class="button-row">
+          <input type="text" id="jwt-jku-payload" placeholder='payload JSON (ex: {"user":"admin"})' style="flex:1;min-width:200px">
+          <input type="text" id="jwt-jku-url" placeholder="URL de ton JWKS (ex: http://toi/jwks.json)" style="flex:1;min-width:200px">
+          <select id="jwt-jku-field" style="width:90px"><option value="jku">jku</option><option value="x5u">x5u</option></select>
+          <button id="btn-jwt-jku-inject">Générer</button>
+        </div>
+      </div>
       <pre id="jwt-output" class="output"></pre>
     </div>
 
