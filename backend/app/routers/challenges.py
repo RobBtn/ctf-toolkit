@@ -12,7 +12,7 @@ import subprocess
 from .. import challenges_core as core
 from .. import ide
 from .. import config as core_config
-from ..config import detect_terminal, kitty_remote_socket
+from ..config import detect_terminal, kitty_remote_socket, wsl_terminal_argv
 from ..process_utils import launch_detached
 
 router = APIRouter(prefix="/api/ctfs", tags=["challenges"])
@@ -72,12 +72,48 @@ def import_from_downloads(ctf: str, cat: str, chall: str, body: ImportDownloadsB
             continue
         if not src.is_file():
             continue
-        dest = files_dir / src.name
+        dest = _unique_dest(files_dir, src.name, src)
         shutil.copy2(src, dest)
         saved.append(dest)
     info = core.create_challenge(ctf, cat, chall, saved)
     core.set_current_workspace(ctf, cat, chall)
+    info["added"] = [p.name for p in saved]  # noms finaux (après dédoublonnage)
     return info
+
+
+@router.get("/_index")
+def all_challenges(limit: int = 200):
+    """Tous les challenges, tous CTF confondus, les plus récents d'abord --
+    pour le sélecteur rapide du bandeau (changer de challenge en un clic,
+    sans repasser par les 3 écrans CTF -> catégorie -> challenge)."""
+    out = []
+    for ctf in core.list_ctfs():
+        for cat in core.list_categories(ctf):
+            for ch in core.list_challenges_summary(ctf, cat):
+                out.append({"ctf": ctf, "cat": cat, "chall": ch["name"], "mtime": ch["mtime"],
+                            "solved": ch["solved"], "flag": ch["flag"]})
+    out.sort(key=lambda e: e["mtime"], reverse=True)
+    return out[:limit]
+
+
+def _unique_dest(directory: Path, name: str, src: Path | None = None) -> Path:
+    """Chemin libre dans `directory` : « image.png » existe déjà (et ce n'est
+    pas le même fichier) -> « image-2.png ». Avant, importer une 2e image du
+    même nom écrasait la première sans prévenir."""
+    dest = directory / Path(name).name
+    if not dest.exists():
+        return dest
+    if src is not None:
+        try:
+            if src.stat().st_size == dest.stat().st_size and src.read_bytes() == dest.read_bytes():
+                return dest  # même contenu : on réécrit, pas de doublon
+        except OSError:
+            pass
+    stem, suffix = dest.stem, dest.suffix
+    i = 2
+    while (directory / f"{stem}-{i}{suffix}").exists():
+        i += 1
+    return directory / f"{stem}-{i}{suffix}"
 
 
 @router.get("")
@@ -112,12 +148,15 @@ async def create_challenge(ctf: str, cat: str, chall: str, files: list[UploadFil
     for uf in files or []:
         if not uf.filename:
             continue
-        dest = files_dir / Path(uf.filename).name
-        with dest.open("wb") as out:
+        tmp = files_dir / f".upload-{Path(uf.filename).name}.part"
+        with tmp.open("wb") as out:
             shutil.copyfileobj(uf.file, out)
+        dest = _unique_dest(files_dir, uf.filename, tmp)
+        tmp.replace(dest)
         saved.append(dest)
     info = core.create_challenge(ctf, cat, chall, saved)
     core.set_current_workspace(ctf, cat, chall)
+    info["added"] = [p.name for p in saved]  # noms finaux (après dédoublonnage)
     return info
 
 
@@ -198,6 +237,9 @@ def open_terminal(ctf: str, cat: str, chall: str):
                 return {"ok": True, "terminal": term, "dir": str(d), "via": "remote-control"}
     # options -d/--working-directory varient selon le terminal ; on lance
     # simplement avec cwd=d, ce qui marche pour tous les terminaux usuels.
+    if term == "wt.exe":
+        ok = launch_detached(wsl_terminal_argv(str(d)), cwd=str(d))
+        return {"ok": ok, "terminal": "Windows Terminal", "dir": str(d), "via": "wsl"}
     ok = launch_detached([term], cwd=str(d))
     return {"ok": ok, "terminal": term, "dir": str(d), "via": "process-détaché"}
 

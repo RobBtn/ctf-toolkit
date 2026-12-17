@@ -147,7 +147,7 @@ function renderActiveBadge() {
   $("#btn-change-chall").textContent = has ? "Changer" : "Ouvrir un challenge";
   updateSaveChallBtn();
 }
-$("#btn-change-chall").addEventListener("click", startOnboarding);
+// « Changer » ouvre le sélecteur rapide : voir js/quickbar.js
 
 // ── Enregistrer le challenge depuis l'onglet ouvert ───────────────────
 // Sans challenge, tous les onglets restent utilisables. Le bouton propose
@@ -789,15 +789,16 @@ async function loadToolsStatus() {
   const groups = {};
   for (const t of s.tools) (groups[t.group] ||= []).push(t);
   el.innerHTML = Object.entries(groups).map(([g, ts]) => {
-    const ok = ts.filter(t => t.ok).length;
+    const req = ts.filter(t => !t.optional);
+    const ok = req.filter(t => t.ok).length;
     return `<div class="tools-group">
-      <div class="tools-group-title">${escapeHtml(g)} <span class="muted">${ok}/${ts.length}</span></div>
+      <div class="tools-group-title">${escapeHtml(g)} <span class="muted">${ok}/${req.length}</span></div>
       <div class="tools-grid">${ts.map(t =>
-        `<div class="tool-chip ${t.ok ? "ok" : "missing"}" title="${t.ok ? "installé" : "manquant -- " + escapeHtml(t.install)}">${escapeHtml(t.name)}</div>`
+        `<div class="tool-chip ${t.ok ? "ok" : "missing"}${!t.ok && t.optional ? " optional" : ""}" title="${t.ok ? "installé" : (t.optional ? "optionnel (setup.sh --full) -- " : "manquant -- ") + escapeHtml(t.install)}">${escapeHtml(t.name)}</div>`
       ).join("")}</div></div>`;
   }).join("");
-  const total = s.tools.length, missing = s.missing_count;
-  const distroName = { arch: "Arch / CachyOS", debian: "Debian / Ubuntu", other: "distribution non reconnue" }[s.distro] || s.distro;
+  const total = s.tools.filter(t => !t.optional).length, missing = s.missing_count;
+  const distroName = { arch: "Arch / CachyOS", debian: "Debian / Ubuntu / Kali", windows: "Windows -- lance le toolkit dans WSL", macos: "macOS -- non pris en charge, utilise une VM Linux", other: "distribution non reconnue" }[s.distro] || s.distro;
   $("#tools-summary").textContent = `${total - missing}/${total} installés · ${distroName}`;
   $("#btn-tools-install").style.display = missing ? "" : "none";
   $("#tools-refreshed").textContent = "vérifié à " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -805,7 +806,7 @@ async function loadToolsStatus() {
   if (missing) {
     const lines = [];
     if (s.bulk_install) lines.push("# paquets des dépôts, en une commande :", s.bulk_install, "");
-    const extras = s.tools.filter(t => !t.ok && t.install && !s.bulk_install.includes(t.install.split(" ").pop()));
+    const extras = s.tools.filter(t => !t.ok && !t.optional && t.install && !s.bulk_install.includes(t.install.split(" ").pop()));
     if (extras.length) { lines.push("# le reste :"); for (const t of extras) lines.push(`${t.name.padEnd(13)} ${t.install}`); }
     lines.push("", `# ou tout d'un coup : bash ${s.setup_script}`);
     cmdBox.textContent = lines.join("\n");
@@ -2061,6 +2062,18 @@ document.querySelectorAll("[data-rsa2]").forEach(btn => btn.addEventListener("cl
           e: parseInt($("#rsa2-hastad-e").value, 10) || 3,
         });
         break;
+      case "factor-with-d":
+        r = await API.post("/api/crypto/rsa/factor-with-d", {
+          n: $("#rsa2-fd-n").value, e: $("#rsa2-fd-e").value || "65537",
+          d: $("#rsa2-fd-d").value, c: $("#rsa2-fd-c").value || undefined,
+        });
+        break;
+      case "known-factor":
+        r = await API.post("/api/crypto/rsa/known-factor", {
+          n: $("#rsa2-kf-n").value, e: $("#rsa2-kf-e").value || "65537",
+          p: $("#rsa2-kf-p").value, c: $("#rsa2-kf-c").value || undefined,
+        });
+        break;
       case "small-e":
         r = await API.post("/api/crypto/rsa/small-e", {
           n: $("#rsa2-se-n").value, e: parseInt($("#rsa2-se-e").value, 10) || 3, c: $("#rsa2-se-c").value,
@@ -2086,6 +2099,12 @@ async function loadWordlists() {
 }
 
 function viaCaido() { return $("#via-caido").checked; }
+
+$("#btn-js-recon").addEventListener("click", async () => {
+  const out = $("#js-recon-output"); out.style.display = ""; out.textContent = "Téléchargement et analyse des scripts…";
+  try { out.textContent = formatResult(await API.post("/api/web/js-recon", { url: $("#web-url").value.trim(), via_caido: viaCaido() })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
 
 async function refreshCaidoStatus() {
   const el = $("#caido-status");
@@ -2611,6 +2630,36 @@ $("#btn-jwt-forge-none").addEventListener("click", async () => {
 $("#btn-jwt-crack").addEventListener("click", async () => {
   const out = $("#jwt-output"); out.textContent = "Cassage en cours…";
   try { out.textContent = formatResult(await API.post("/api/web/jwt/crack", { token: $("#jwt-token").value })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+// ── JWT : confusion RS->HS et forge HS256/kid ───────────────────────
+function jwtJson(sel) { const v = $(sel).value.trim(); if (!v) return {}; try { return JSON.parse(v); } catch (e) { throw new Error("payload JSON invalide : " + e.message); } }
+$("#btn-jwt-confusion").addEventListener("click", async () => {
+  const out = $("#jwt-output"); out.textContent = "…";
+  try { out.textContent = formatResult(await API.post("/api/web/jwt/confusion-rs-hs", { payload: jwtJson("#jwt-conf-payload"), public_key: $("#jwt-pubkey").value })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-jwt-forge-hs").addEventListener("click", async () => {
+  const out = $("#jwt-output"); out.textContent = "…";
+  try { out.textContent = formatResult(await API.post("/api/web/jwt/forge-hs256", { payload: jwtJson("#jwt-forge-payload"), secret: $("#jwt-forge-secret").value, kid: $("#jwt-forge-kid").value || undefined })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+
+// ── Session Flask ────────────────────────────────────────────────────
+$("#btn-flask-decode").addEventListener("click", async () => {
+  const out = $("#flask-output"); out.textContent = "…";
+  try { out.textContent = formatResult(await API.post("/api/web/flask/decode", { cookie: $("#flask-cookie").value })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-flask-crack").addEventListener("click", async () => {
+  const out = $("#flask-output"); out.textContent = "Cassage en cours (clés courantes puis rockyou)…";
+  try { out.textContent = formatResult(await API.post("/api/web/flask/crack", { cookie: $("#flask-cookie").value })); }
+  catch (e) { out.textContent = "Erreur: " + e.message; }
+});
+$("#btn-flask-forge").addEventListener("click", async () => {
+  const out = $("#flask-output"); out.textContent = "…";
+  try { out.textContent = formatResult(await API.post("/api/web/flask/forge", { payload: $("#flask-forge-payload").value, secret: $("#flask-forge-secret").value })); }
   catch (e) { out.textContent = "Erreur: " + e.message; }
 });
 

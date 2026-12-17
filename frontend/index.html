@@ -187,8 +187,10 @@
       <span class="ac-name" id="ac-name">aucun</span>
     </div>
     <span class="ac-path" id="ac-path"></span>
+    <button type="button" id="btn-reload-chall" class="ac-icon" title="Recharger le challenge depuis le disque (fichiers ajoutés depuis le terminal, scans...)">↻</button>
+    <button type="button" id="btn-import-file" class="ac-import" title="Ajouter un fichier au challenge actif -- ou glisse-le n'importe où sur la page">+ Fichier</button>
     <button type="button" id="btn-save-chall" class="ac-change primary" style="display:none">Enregistrer le challenge</button>
-    <button type="button" id="btn-change-chall" class="ac-change">Changer</button>
+    <button type="button" id="btn-change-chall" class="ac-change" title="Changer de challenge (Alt+C)">Changer ▾</button>
     <!-- Enregistrer : crée le challenge dans la catégorie de l'onglet ouvert
          et y range ce qui a déjà été fait sans challenge (Prog, Page web). -->
     <form id="save-chall-pop" class="save-chall-pop" hidden>
@@ -204,6 +206,32 @@
     </form>
   </div>
 </header>
+
+<!-- Sélecteur rapide : changer de challenge sans repasser par les écrans
+     plein écran (CTF -> catégorie -> challenge). -->
+<div id="quick-switch" class="qs-pop" hidden>
+  <input type="text" id="qs-search" placeholder="Chercher un challenge, un CTF, une catégorie…" autocomplete="off">
+  <ul id="qs-list" class="qs-list"></ul>
+  <div class="qs-actions">
+    <button type="button" id="qs-new" class="primary">+ Nouveau challenge</button>
+    <button type="button" id="qs-start" class="btn-link">Écran de démarrage</button>
+    <span class="muted qs-kbd">Alt+C · ↑↓ · Entrée</span>
+  </div>
+</div>
+
+<!-- Ajouter un fichier (image, capture, binaire...) au challenge actif. -->
+<div id="import-pop" class="qs-pop" hidden>
+  <div class="qs-title">Ajouter au challenge <b id="ip-chall"></b></div>
+  <div class="qs-actions" style="margin-top:0">
+    <button type="button" id="ip-pick" class="primary">Choisir sur l'ordinateur…</button>
+    <span class="muted">ou glisse le fichier n'importe où sur la page</span>
+  </div>
+  <input type="file" id="ip-file-input" multiple hidden>
+  <div class="qs-sub"><span id="ip-downloads-label">Téléchargements récents</span> <button type="button" id="ip-refresh" class="btn-link">Actualiser</button></div>
+  <ul id="ip-downloads" class="qs-list"></ul>
+</div>
+
+<div id="drop-overlay" hidden><div class="drop-box">Dépose pour ajouter à <b id="drop-chall"></b></div></div>
 
 <nav class="tabs">
   <button class="tab active" data-tab="dashboard">Dashboard</button>
@@ -1016,6 +1044,25 @@
     </div>
 
     <div class="step-block">
+      <h3 class="sec-head">Générateurs « aléatoires » prévisibles</h3>
+      <p class="muted" style="margin:0 0 10px">Un jeton ou un OTP tiré d'un PRNG non cryptographique est prévisible si on en voit assez de sorties. Colle les sorties (une par ligne, décimal ou 0x) dans la zone de texte ci-dessus, puis :</p>
+      <div class="tile-grid cols-2">
+        <button class="tile" data-api="/api/crypto/mt19937-predict">
+          <span class="tile-title">Prédire Mersenne Twister (MT19937)</span>
+          <span class="tile-sub">le random de Python/PHP/… : avec 624 sorties 32 bits consécutives, reconstruit l'état et prédit la suite exacte</span>
+        </button>
+        <button class="tile" data-api="/api/crypto/lcg-solve">
+          <span class="tile-title">Casser un LCG (congruentiel linéaire)</span>
+          <span class="tile-sub">s→(a·s+c) mod m : retrouve m, a, c même inconnus à partir de quelques sorties, puis prédit</span>
+        </button>
+        <button class="tile" data-api="/api/crypto/xor-crib">
+          <span class="tile-title">XOR : clé réutilisée (crib-drag)</span>
+          <span class="tile-sub">deux chiffrés (hex, un par ligne) avec la même clé : révèle des morceaux de clair. Ajoute « crib: MOT » pour un mot probable</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="step-block">
       <h3 class="sec-head">Vigenère (avec la clé)</h3>
       <div class="button-row">
         <input type="text" id="vig-key" placeholder="clé (ex: LEMON)">
@@ -1086,6 +1133,26 @@
       <button data-rsa2="hastad">Tenter Håstad</button>
     </div>
 
+    <h3>Factoriser n connaissant d (exposant privé)</h3>
+    <p class="muted" style="margin:0 0 6px">Tu as récupéré d (fuite, réutilisation…) : on retrouve p et q, et on déchiffre c si tu le donnes.</p>
+    <div class="button-row">
+      <input type="text" id="rsa2-fd-n" placeholder="n">
+      <input type="text" id="rsa2-fd-e" placeholder="e (défaut 65537)">
+      <input type="text" id="rsa2-fd-d" placeholder="d">
+      <input type="text" id="rsa2-fd-c" placeholder="c (chiffré, optionnel)">
+      <button data-rsa2="factor-with-d">Factoriser avec d</button>
+    </div>
+
+    <h3>Déchiffrer avec un facteur connu (ex: factordb)</h3>
+    <p class="muted" style="margin:0 0 6px">factordb ou une autre source t'a donné un facteur p de n : q = n/p suit, et on déchiffre c.</p>
+    <div class="button-row">
+      <input type="text" id="rsa2-kf-n" placeholder="n">
+      <input type="text" id="rsa2-kf-e" placeholder="e (défaut 65537)">
+      <input type="text" id="rsa2-kf-p" placeholder="p (un facteur de n)">
+      <input type="text" id="rsa2-kf-c" placeholder="c (chiffré, optionnel)">
+      <button data-rsa2="known-factor">Déchiffrer avec ce facteur</button>
+    </div>
+
     <h3>e petit sans padding (racine entière directe)</h3>
     <div class="button-row">
       <input type="text" id="rsa2-se-n" placeholder="n">
@@ -1137,6 +1204,9 @@
       <button type="button" class="web-tool-btn" data-tool="jwt">
         <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-id-card"></use></svg></span><span class="wt-label"><b>JWT</b><span class="wt-desc">Décode et refabrique un jeton JWT (alg none, clé faible).</span></span>
       </button>
+      <button type="button" class="web-tool-btn" data-tool="flask">
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-id-card"></use></svg></span><span class="wt-label"><b>Session Flask</b><span class="wt-desc">Décode, casse la clé secrète et forge un cookie de session Flask (passer admin…).</span></span>
+      </button>
       <button type="button" class="web-tool-btn" data-tool="catcher">
         <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-bot"></use></svg></span><span class="wt-label"><b>Bot admin / catcher</b><span class="wt-desc">Reçoit la requête d'un bot admin sur un lien à toi (XSS, SSRF).</span></span>
       </button>
@@ -1163,7 +1233,12 @@
           <span class="tile-title">Analyser la page</span>
           <span class="tile-sub">repère tout seul les paramètres et formulaires à tester</span>
         </button>
+        <button id="btn-js-recon" class="tile big">
+          <span class="tile-title">Recon JavaScript</span>
+          <span class="tile-sub">télécharge les scripts de la page et en sort les endpoints cachés et les secrets en dur (clés, jetons, flag)</span>
+        </button>
       </div>
+      <pre id="js-recon-output" class="output" style="display:none"></pre>
 
       <div id="web-step2" class="step-block" style="display:none">
         <h3 class="sec-head">Choisis un point à tester</h3>
@@ -1476,7 +1551,44 @@ POST|http://cible/generate.php|text=hello"></textarea>
         <button id="btn-jwt-forge-none">Forger alg=none (même payload)</button>
         <button id="btn-jwt-crack">Cracker le secret HS256 (rockyou)</button>
       </div>
+      <div class="step-block" style="margin-top:12px">
+        <h3 class="sec-head">Confusion RS256 → HS256</h3>
+        <p class="muted" style="margin:0 0 6px">La cible vérifie en RS256 avec sa clé publique : signe un token HS256 avec cette même clé publique. Colle la clé publique RSA (PEM) et le payload voulu.</p>
+        <textarea id="jwt-pubkey" rows="4" placeholder="-----BEGIN PUBLIC KEY-----&#10;...&#10;-----END PUBLIC KEY-----"></textarea>
+        <div class="button-row">
+          <input type="text" id="jwt-conf-payload" placeholder='payload JSON (ex: {"user":"admin"})' style="flex:1">
+          <button id="btn-jwt-confusion">Forger HS256 avec la clé publique</button>
+        </div>
+      </div>
+      <div class="step-block" style="margin-top:12px">
+        <h3 class="sec-head">Forger HS256 + injection kid</h3>
+        <p class="muted" style="margin:0 0 6px">kid qui pointe vers un fichier au contenu connu (ou /dev/null = clé vide) : signe avec la valeur que le serveur va lire.</p>
+        <div class="button-row">
+          <input type="text" id="jwt-forge-payload" placeholder='payload JSON (ex: {"admin":true})' style="flex:1">
+          <input type="text" id="jwt-forge-secret" placeholder="clé attendue (vide pour /dev/null)">
+          <input type="text" id="jwt-forge-kid" placeholder="kid (ex: ../../../../dev/null)">
+          <button id="btn-jwt-forge-hs">Forger</button>
+        </div>
+      </div>
       <pre id="jwt-output" class="output"></pre>
+    </div>
+
+    <div class="web-tool-panel" id="web-panel-flask" data-panel="flask" style="display:none">
+      <p class="muted" style="margin:0 0 10px">Le cookie de session Flask (`session=...`) est signé, pas chiffré : son contenu est lisible, et si la clé secrète est faible tu peux te forger n'importe quelle session (devenir admin, changer d'utilisateur…).</p>
+      <textarea id="flask-cookie" rows="3" placeholder="colle la valeur du cookie session=... ici"></textarea>
+      <div class="button-row">
+        <button id="btn-flask-decode">Décoder le contenu</button>
+        <button id="btn-flask-crack" class="btn-primary">Casser la clé secrète (clés courantes + rockyou)</button>
+      </div>
+      <div class="step-block" style="margin-top:12px">
+        <h3 class="sec-head">Forger un cookie (une fois la clé connue)</h3>
+        <div class="button-row">
+          <input type="text" id="flask-forge-secret" placeholder="clé secrète">
+          <input type="text" id="flask-forge-payload" placeholder='{"user":"admin","admin":true}' style="flex:1">
+          <button id="btn-flask-forge">Forger</button>
+        </div>
+      </div>
+      <pre id="flask-output" class="output"></pre>
     </div>
 
     <div class="web-tool-panel" id="web-panel-catcher" data-panel="catcher" style="display:none">
@@ -1937,5 +2049,6 @@ POST|http://cible/generate.php|text=hello"></textarea>
 <script src="js/themes.js"></script>
 <script src="js/ob-bg.js"></script>
 <script src="js/topbar-bg.js"></script>
+<script src="js/quickbar.js"></script>
 </body>
 </html>

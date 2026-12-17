@@ -65,9 +65,17 @@ def checksec(ctf: str, cat: str, chall: str, relpath: str):
         parsed = _parse_checksec_json(r.stdout)
         if parsed:
             return parsed
+        # checksec 2.x (script bash, celui d'apt sur Debian/Ubuntu) : autre
+        # syntaxe (--file=) et autre JSON
+        r = run_cmd(["checksec", "--output=json", f"--file={src}"], timeout=15)
+        parsed = _parse_checksec_json(r.stdout)
+        if parsed:
+            return parsed
         # format JSON non reconnu (autre version de checksec) -- on retombe
         # sur la table brute plutôt que de ne rien renvoyer
         r = run_cmd(["checksec", "--no-banner", "--no-warnings", "file", str(src)], timeout=15)
+        if not r.stdout.strip():
+            r = run_cmd(["checksec", f"--file={src}"], timeout=15)
         return {"tool": "checksec", "stdout": r.stdout}
     r = run_cmd(["file", "-b", str(src)], timeout=10)
     return {"tool": "file", "stdout": r.stdout, "hint": "installe checksec (AUR) pour NX/PIE/canary/RELRO"}
@@ -82,8 +90,26 @@ def _parse_checksec_json(raw: str) -> dict | None:
     import json as _json
     try:
         data = _json.loads(raw)
-        checks = data[0]["checks"]
     except Exception:
+        return None
+    if isinstance(data, list):
+        try:
+            checks = data[0]["checks"]
+        except Exception:
+            return None
+    elif isinstance(data, dict) and data:
+        # checksec 2.x : {"/chemin": {"relro": "full", "canary": "yes", "nx": "yes", "pie": "no", ...}}
+        v = next(iter(data.values()))
+        if not isinstance(v, dict) or "nx" not in v:
+            return None
+        yes = lambda k: str(v.get(k, "")).lower() in ("yes", "enabled", "true")
+        checks = {
+            "relro": {"value": {"full": "Full RELRO", "partial": "Partial RELRO"}.get(str(v.get("relro", "")).lower(), "No RELRO")},
+            "canary": {"value": "Canary found" if yes("canary") else "No canary found"},
+            "nx": {"value": "NX enabled" if yes("nx") else "NX disabled"},
+            "pie": {"value": "PIE enabled" if yes("pie") else "PIE disabled"},
+        }
+    else:
         return None
 
     def get(key):

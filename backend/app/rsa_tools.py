@@ -182,3 +182,67 @@ def small_e_no_padding(n: int, e: int, c: int) -> dict:
     exact = root ** e == c
     return {"found": exact, "m": root if exact else None,
             "m_bytes_utf8": _try_decode(root) if exact else None}
+
+
+def _decrypt_with_pq(n: int, e: int, p: int, q: int, c: int | None) -> dict:
+    """Depuis la factorisation (p, q), reconstruit la clé privée et, si un
+    chiffré c est fourni, déchiffre."""
+    phi = (p - 1) * (q - 1)
+    try:
+        d = pow(e, -1, phi)
+    except ValueError:
+        return {"found": True, "p": p, "q": q,
+                "error": f"e={e} n'est pas inversible mod phi (pgcd(e, phi) != 1) : "
+                         "impossible de reconstruire d avec cet exposant."}
+    out = {"found": True, "p": p, "q": q, "d": d}
+    if c is not None:
+        m = pow(c, d, n)
+        out["m"] = m
+        out["m_bytes_utf8"] = _try_decode(m)
+    return out
+
+
+def factor_with_d(n: int, e: int, d: int, c: int | None = None) -> dict:
+    """Factorise n connaissant l'exposant privé d (algorithme classique :
+    e·d − 1 = 2^s · t est un multiple de l'ordre ; on tire a au hasard et on
+    cherche une racine carrée non triviale de 1 mod n). Déterministe en
+    pratique, quelques essais suffisent."""
+    import random as _random
+    k = e * d - 1
+    if k <= 0:
+        return {"found": False, "error": "e·d − 1 doit être positif : vérifie e et d."}
+    t = k
+    s = 0
+    while t % 2 == 0:
+        t //= 2
+        s += 1
+    for _ in range(64):
+        a = _random.randrange(2, n - 1)
+        g = gcd(a, n)
+        if 1 < g < n:  # coup de chance : a partage un facteur avec n
+            p, q = g, n // g
+            return _decrypt_with_pq(n, e, p, q, c)
+        x = pow(a, t, n)
+        if x in (1, n - 1):
+            continue
+        for _ in range(s):
+            y = pow(x, 2, n)
+            if y == 1:
+                p = gcd(x - 1, n)
+                if 1 < p < n:
+                    return _decrypt_with_pq(n, e, p, n // p, c)
+                break
+            if y == n - 1:
+                break
+            x = y
+    return {"found": False,
+            "error": "Échec de la factorisation après 64 essais : d ou e sont peut-être faux, "
+                     "ou n n'est pas un produit de deux premiers."}
+
+
+def decrypt_with_factor(n: int, e: int, p: int, c: int | None = None) -> dict:
+    """Déchiffre connaissant UN facteur p de n (l'autre, q = n/p, en découle
+    -- typiquement quand factordb a rendu un facteur)."""
+    if p <= 1 or n % p != 0:
+        return {"found": False, "error": f"{p} ne divise pas n : ce n'est pas un facteur de n."}
+    return _decrypt_with_pq(n, e, p, n // p, c)

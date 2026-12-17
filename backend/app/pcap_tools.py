@@ -19,6 +19,10 @@ LINKTYPE_ETHERNET = 1
 LINKTYPE_RAW = 101
 LINKTYPE_RAW_ALT = 12
 LINKTYPE_LINUX_SLL = 113
+LINKTYPE_LINUX_SLL2 = 276   # `tcpdump -i any` récent
+LINKTYPE_LOOP = 108         # comme NULL, mais famille en big-endian
+LINKTYPE_IPV4 = 228         # IP brut (scapy wrpcap sans Ether, etc.)
+LINKTYPE_IPV6 = 229
 
 
 # ── lecture du conteneur (pcap classique / pcapng) ────────────────────────
@@ -96,14 +100,21 @@ def _decode(linktype: int, pkt: bytes):
             return None
         etype = struct.unpack_from(">H", pkt, 14)[0]
         ip = (etype, pkt[16:])
-    elif linktype in (LINKTYPE_RAW, LINKTYPE_RAW_ALT):
+    elif linktype == LINKTYPE_LINUX_SLL2:
+        if len(pkt) < 20:
+            return None
+        etype = struct.unpack_from(">H", pkt, 0)[0]
+        ip = (etype, pkt[20:])
+    elif linktype in (LINKTYPE_RAW, LINKTYPE_RAW_ALT, 14, LINKTYPE_IPV4, LINKTYPE_IPV6):
         ver = (pkt[0] >> 4) if pkt else 0
         ip = (0x0800 if ver == 4 else 0x86DD, pkt)
-    elif linktype == LINKTYPE_NULL:
+    elif linktype in (LINKTYPE_NULL, LINKTYPE_LOOP):
         if len(pkt) < 4:
             return None
-        fam = struct.unpack_from("<I", pkt, 0)[0]
-        ip = (0x0800 if fam in (2,) else 0x86DD, pkt[4:])
+        # famille d'adresse dans l'ordre d'octets de la machine de capture :
+        # on accepte les deux (2 = AF_INET partout)
+        fam_le, fam_be = struct.unpack_from("<I", pkt, 0)[0], struct.unpack_from(">I", pkt, 0)[0]
+        ip = (0x0800 if 2 in (fam_le, fam_be) else 0x86DD, pkt[4:])
     else:
         return None
 
