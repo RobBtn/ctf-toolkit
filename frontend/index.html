@@ -1207,6 +1207,51 @@
   </div>
 
   <div class="card">
+    <h2>Fuites de composants de clé RSA</h2>
+    <p class="muted">Une partie de la clé privée a fuité (un exposant CRT <code>dp</code>, <code>φ(n)</code>, <code>p+q</code>, ou la clé CRT complète) ? Reconstruis la clé ou déchiffre directement. <code>c</code> est optionnel (ajoute-le pour déchiffrer). Nombres en décimal ou en <code>0x…</code>.</p>
+
+    <h3>Fuite de dp (= d mod p−1)</h3>
+    <div class="button-row">
+      <input type="text" id="rsa-dp-n" placeholder="n">
+      <input type="text" id="rsa-dp-e" placeholder="e (ex: 65537)" value="65537">
+      <input type="text" id="rsa-dp-dp" placeholder="dp">
+      <input type="text" id="rsa-dp-c" placeholder="c (optionnel)">
+      <button data-rsaleak="dp">Retrouver p via dp</button>
+    </div>
+
+    <h3>Fuite de φ(n)</h3>
+    <div class="button-row">
+      <input type="text" id="rsa-phi-n" placeholder="n">
+      <input type="text" id="rsa-phi-phi" placeholder="phi(n)">
+      <input type="text" id="rsa-phi-e" placeholder="e (ex: 65537)" value="65537">
+      <input type="text" id="rsa-phi-c" placeholder="c (optionnel)">
+      <button data-rsaleak="phi">Factoriser via phi</button>
+    </div>
+
+    <h3>Fuite de p+q</h3>
+    <div class="button-row">
+      <input type="text" id="rsa-sum-n" placeholder="n">
+      <input type="text" id="rsa-sum-s" placeholder="p+q">
+      <input type="text" id="rsa-sum-e" placeholder="e (ex: 65537)" value="65537">
+      <input type="text" id="rsa-sum-c" placeholder="c (optionnel)">
+      <button data-rsaleak="sum">Factoriser via p+q</button>
+    </div>
+
+    <h3>Clé privée CRT complète (dp, dq, p, q)</h3>
+    <div class="button-row">
+      <input type="text" id="rsa-crt-n" placeholder="n">
+      <input type="text" id="rsa-crt-p" placeholder="p">
+      <input type="text" id="rsa-crt-q" placeholder="q">
+      <input type="text" id="rsa-crt-dp" placeholder="dp">
+      <input type="text" id="rsa-crt-dq" placeholder="dq">
+      <input type="text" id="rsa-crt-c" placeholder="c">
+      <button data-rsaleak="crt">Déchiffrer en CRT</button>
+    </div>
+
+    <pre id="rsa-leak-output" class="output"></pre>
+  </div>
+
+  <div class="card">
     <h2>CyberChef (intégré)</h2>
     <p class="muted">Pour une version 100% hors-ligne, télécharge un build CyberChef et dépose-le dans <code>frontend/vendor/cyberchef/</code> (voir README).</p>
     <iframe id="cyberchef-frame" class="cyberchef" src="vendor/cyberchef/index.html" loading="lazy"></iframe>
