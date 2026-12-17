@@ -2029,6 +2029,51 @@ async function affineRun(decode) {
 }
 $("#btn-aff-decode").addEventListener("click", () => affineRun(true));
 $("#btn-aff-encode").addEventListener("click", () => affineRun(false));
+$("#btn-cbc-bitflip").addEventListener("click", async () => {
+  const ct = $("#cbc-bf-ct").value.trim(), off = parseInt($("#cbc-bf-offset").value, 10);
+  if (!ct || !Number.isInteger(off)) { setCryptoOut("Donne le chiffré et l'offset."); return; }
+  try {
+    setCryptoOut(await API.post("/api/crypto/cbc/bit-flip", {
+      ciphertext: ct, offset: off, known: $("#cbc-bf-known").value,
+      desired: $("#cbc-bf-desired").value, iv_included: $("#cbc-bf-iv").checked,
+    }));
+  } catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
+function cbcOracleSpec() {
+  const rule = $("#cbc-po-rule").value, val = $("#cbc-po-rule-val").value.trim();
+  const spec = {
+    url: $("#cbc-po-url").value.trim(), method: $("#cbc-po-method").value,
+    encoding: $("#cbc-po-enc").value, via_caido: $("#cbc-po-caido").checked,
+  };
+  const data = $("#cbc-po-data").value.trim(); if (data) spec.data = data;
+  const cookie = $("#cbc-po-cookie").value.trim();
+  if (cookie) { const i = cookie.indexOf("="); if (i > 0) spec.cookies = { [cookie.slice(0, i)]: cookie.slice(i + 1) }; }
+  if (rule === "invalid_body") spec.invalid_body_contains = val;
+  else if (rule === "valid_body") spec.valid_body_contains = val;
+  else if (rule === "valid_status") spec.valid_status = val.split(/[\s,]+/).map(Number).filter(Boolean);
+  return spec;
+}
+$("#btn-cbc-po-decrypt").addEventListener("click", async () => {
+  const ct = $("#cbc-po-ct").value.trim();
+  if (!ct || !$("#cbc-po-url").value.trim()) { setCryptoOut("Donne le chiffré et l'URL de l'oracle."); return; }
+  setCryptoOut("Attaque en cours… (beaucoup de requêtes, patiente)");
+  try {
+    const iv = $("#cbc-po-iv").value.trim();
+    setCryptoOut(await API.post("/api/crypto/cbc/padding-oracle-decrypt", {
+      ciphertext: ct, iv: iv || null, oracle: cbcOracleSpec(),
+    }));
+  } catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
+$("#btn-cbc-po-encrypt").addEventListener("click", async () => {
+  const pt = $("#cbc-po-pt").value;
+  if (!pt || !$("#cbc-po-url").value.trim()) { setCryptoOut("Donne le clair voulu et l'URL de l'oracle."); return; }
+  setCryptoOut("Forge en cours… (beaucoup de requêtes, patiente)");
+  try {
+    setCryptoOut(await API.post("/api/crypto/cbc/padding-oracle-encrypt", {
+      plaintext: pt, oracle: cbcOracleSpec(),
+    }));
+  } catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
 $("#btn-lenext").addEventListener("click", async () => {
   const slen = parseInt($("#lenext-slen").value, 10);
   if (!Number.isInteger(slen) || slen < 0) { setCryptoOut("Renseigne la longueur du secret (octets)."); return; }
