@@ -6,7 +6,7 @@ plusieurs personnes travaillent la catégorie en même temps. Même préfixe
 """
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from .. import classic_ciphers, crypto_prng, crypto_tools, hash_len_ext
@@ -99,3 +99,100 @@ def length_extension(body: LengthExtBody):
         return {"ok": False, "erreur": f"Encodage invalide ({body.encoding}) : {exc}"}
     return hash_len_ext.length_extension(
         body.algo, body.known_hash, orig, app_, body.secret_len)
+
+
+# ── Fuites de composants de clé RSA ────────────────────────────────────────
+from .. import rsa_leaks  # noqa: E402
+
+
+def _bigint(s: str | None):
+    if s is None or str(s).strip() == "":
+        return None
+    t = str(s).strip().replace("_", "").replace(" ", "")
+    return int(t, 16) if t.lower().startswith("0x") else int(t)
+
+
+def _json_safe_ints(obj):
+    """Convertit les grands entiers en chaînes pour que le front (JavaScript,
+    limité à 2^53) ne les affiche pas en notation scientifique tronquée."""
+    if isinstance(obj, bool):
+        return obj
+    if isinstance(obj, int) and abs(obj) > 2 ** 53:
+        return str(obj)
+    if isinstance(obj, dict):
+        return {k: _json_safe_ints(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_json_safe_ints(v) for v in obj]
+    return obj
+
+
+class RsaDpLeakBody(BaseModel):
+    n: str
+    e: str = "65537"
+    dp: str
+    c: str | None = None
+
+
+@router.post("/rsa/dp-leak")
+def rsa_dp_leak(body: RsaDpLeakBody):
+    """Fuite de l'exposant CRT dp (= d mod p-1) : retrouve p et déchiffre."""
+    try:
+        return _json_safe_ints(rsa_leaks.factor_with_dp(_bigint(body.n), _bigint(body.e),
+                                        _bigint(body.dp), _bigint(body.c)))
+    except ValueError as e:
+        raise HTTPException(400, f"entrée numérique invalide : {e}")
+
+
+class RsaPhiLeakBody(BaseModel):
+    n: str
+    phi: str
+    e: str = "65537"
+    c: str | None = None
+
+
+@router.post("/rsa/phi-leak")
+def rsa_phi_leak(body: RsaPhiLeakBody):
+    """Fuite de φ(n) : résout p et q par l'équation du second degré."""
+    try:
+        return _json_safe_ints(rsa_leaks.factor_with_phi(_bigint(body.n), _bigint(body.phi),
+                                         _bigint(body.e), _bigint(body.c)))
+    except ValueError as e:
+        raise HTTPException(400, f"entrée numérique invalide : {e}")
+
+
+class RsaSumLeakBody(BaseModel):
+    n: str
+    p_plus_q: str
+    e: str = "65537"
+    c: str | None = None
+
+
+@router.post("/rsa/sum-leak")
+def rsa_sum_leak(body: RsaSumLeakBody):
+    """Fuite de p+q : même résolution quadratique que pour φ."""
+    try:
+        return _json_safe_ints(rsa_leaks.factor_with_sum(_bigint(body.n), _bigint(body.p_plus_q),
+                                         _bigint(body.e), _bigint(body.c)))
+    except ValueError as e:
+        raise HTTPException(400, f"entrée numérique invalide : {e}")
+
+
+class RsaCrtBody(BaseModel):
+    n: str
+    p: str
+    q: str
+    dp: str
+    dq: str
+    c: str
+    qinv: str | None = None
+
+
+@router.post("/rsa/crt-decrypt")
+def rsa_crt_decrypt(body: RsaCrtBody):
+    """Déchiffre avec une clé privée CRT complète (dp, dq, p, q), sans d."""
+    try:
+        return _json_safe_ints(rsa_leaks.decrypt_with_crt(
+            _bigint(body.n), _bigint(body.dp), _bigint(body.dq),
+            _bigint(body.p), _bigint(body.q), _bigint(body.c), _bigint(body.qinv)))
+    except ValueError as e:
+        raise HTTPException(400, f"entrée numérique invalide : {e}")

@@ -2107,6 +2107,20 @@ document.querySelectorAll("[data-rsa2]").forEach(btn => btn.addEventListener("cl
   } catch (e) { out.textContent = "Erreur: " + e.message; }
 }));
 
+document.querySelectorAll("[data-rsaleak]").forEach(btn => btn.addEventListener("click", async () => {
+  const kind = btn.dataset.rsaleak;
+  const out = $("#rsa-leak-output"); out.textContent = "…";
+  const v = id => { const el = $(id); const s = el ? el.value.trim() : ""; return s || undefined; };
+  try {
+    let r;
+    if (kind === "dp") r = await API.post("/api/crypto/rsa/dp-leak", { n: v("#rsa-dp-n"), e: v("#rsa-dp-e") || "65537", dp: v("#rsa-dp-dp"), c: v("#rsa-dp-c") });
+    else if (kind === "phi") r = await API.post("/api/crypto/rsa/phi-leak", { n: v("#rsa-phi-n"), phi: v("#rsa-phi-phi"), e: v("#rsa-phi-e") || "65537", c: v("#rsa-phi-c") });
+    else if (kind === "sum") r = await API.post("/api/crypto/rsa/sum-leak", { n: v("#rsa-sum-n"), p_plus_q: v("#rsa-sum-s"), e: v("#rsa-sum-e") || "65537", c: v("#rsa-sum-c") });
+    else if (kind === "crt") r = await API.post("/api/crypto/rsa/crt-decrypt", { n: v("#rsa-crt-n"), p: v("#rsa-crt-p"), q: v("#rsa-crt-q"), dp: v("#rsa-crt-dp"), dq: v("#rsa-crt-dq"), c: v("#rsa-crt-c") });
+    out.textContent = formatResult(r);
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+}));
+
 // ── WEB ──────────────────────────────────────────────────────────────
 function setWebOut(v) { $("#web-output").textContent = formatResult(v); }
 
