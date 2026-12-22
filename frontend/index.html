@@ -1264,6 +1264,9 @@
       <button type="button" class="web-tool-btn" data-tool="ssrfxxe">
         <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-globe"></use></svg></span><span class="wt-label"><b>SSRF · XXE · dump .git</b><span class="wt-desc">Contournements SSRF (IP, gopher), payloads XXE, et récupération d'un .git exposé.</span></span>
       </button>
+      <button type="button" class="web-tool-btn" data-tool="upload">
+        <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-list-plus"></use></svg></span><span class="wt-label"><b>Contournement d'upload</b><span class="wt-desc">Passer un filtre d'upload : doubles extensions, polyglotte image, .htaccess, SVG piégé.</span></span>
+      </button>
       <button type="button" class="web-tool-btn primary" data-tool="auto">
         <span class="wt-icon"><svg class="ic" aria-hidden="true"><use href="#i-zap"></use></svg></span><span class="wt-label"><b>Attaque automatique</b><span class="wt-desc">Essaie les attaques courantes tout seul et s'arrête au flag.</span></span>
       </button>
@@ -1720,6 +1723,25 @@ POST|http://cible/generate.php|text=hello"></textarea>
       </div>
 
       <pre id="ssrfxxe-output" class="output"></pre>
+    </div>
+
+    <div class="web-tool-panel" id="web-panel-upload" data-panel="upload" style="display:none">
+      <h3 class="sec-head">Contournement d'un filtre d'upload</h3>
+      <p class="muted" style="margin:0 0 10px">Génère les variantes classiques pour faire passer un webshell : doubles extensions, extensions alternatives (.phtml…), octet nul, polyglotte image+code, <code>.htaccess</code>, SVG piégé. Rien n'est envoyé — récupère la variante utile et envoie-la via le formulaire de la cible.</p>
+      <div class="button-row">
+        <select id="upload-lang" style="width:130px">
+          <option value="php">PHP</option>
+          <option value="php-short">PHP court</option>
+          <option value="jsp">JSP</option>
+          <option value="asp">ASP</option>
+          <option value="aspx">ASPX</option>
+        </select>
+        <input type="text" id="upload-base" placeholder="nom de base" value="shell" style="width:140px">
+        <input type="text" id="upload-ext" placeholder="extension image autorisée (jpg)" value="jpg" style="width:200px">
+        <button id="btn-upload-bypass" class="btn-primary">Générer les variantes</button>
+      </div>
+      <input type="text" id="upload-payload" placeholder="contenu du shell (optionnel — sinon shell minimal du langage)" style="width:100%;margin-top:8px">
+      <pre id="upload-output" class="output"></pre>
     </div>
 
     </div>

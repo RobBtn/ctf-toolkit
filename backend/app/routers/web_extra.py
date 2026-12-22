@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from .. import git_dumper, web_jwt, web_recon, web_ssrf_xxe, web_tokens
+from .. import git_dumper, web_jwt, web_recon, web_ssrf_xxe, web_tokens, web_upload
 from ..config import DOWNLOADS_DIR, find_rockyou
 
 router = APIRouter(prefix="/api/web", tags=["web"])
@@ -232,3 +232,21 @@ def jwt_jku_inject(body: JwtJkuBody):
     if body.header_field not in ("jku", "x5u"):
         raise HTTPException(400, "header_field doit être « jku » ou « x5u ».")
     return web_jwt.jku_inject(body.payload, body.attacker_jwks_url, body.header_field)
+
+
+# ── Contournement d'upload ─────────────────────────────────────────────────
+class UploadBypassBody(BaseModel):
+    lang: str = "php"            # php, php-short, jsp, asp, aspx
+    base_name: str = "shell"
+    real_ext: str = "jpg"        # extension image autorisée (gif/png/jpg...)
+    payload: str | None = None   # contenu du shell (sinon shell par défaut)
+    cmd_param: str | None = None
+
+
+@router.post("/upload-bypass")
+def upload_bypass(body: UploadBypassBody):
+    """Génère les variantes classiques pour passer un filtre d'upload
+    (doubles extensions, extensions alternatives, octet nul, polyglotte image,
+    .htaccess, SVG piégé)."""
+    return web_upload.upload_bypasses(body.lang, body.base_name, body.real_ext,
+                                      body.payload, body.cmd_param)

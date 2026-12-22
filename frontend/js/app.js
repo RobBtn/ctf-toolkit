@@ -2199,6 +2199,16 @@ $("#btn-gitdump")?.addEventListener("click", async () => {
     }));
   } catch (e) { setSsrfXxeOut("Erreur: " + e.message); }
 });
+$("#btn-upload-bypass")?.addEventListener("click", async () => {
+  const out = $("#upload-output"); out.textContent = "…";
+  try {
+    out.textContent = formatResult(await API.post("/api/web/upload-bypass", {
+      lang: $("#upload-lang").value, base_name: $("#upload-base").value.trim() || "shell",
+      real_ext: $("#upload-ext").value.trim() || "jpg",
+      payload: $("#upload-payload").value.trim() || null,
+    }));
+  } catch (e) { out.textContent = "Erreur: " + e.message; }
+});
 
 // ── Où attaquer : raccourci qui ouvre directement le bon outil à gauche,
 // plutôt qu'un vrai pipeline de données entre "lieu" et "outil" -- le but
