@@ -1087,6 +1087,23 @@
     </div>
 
     <div class="step-block">
+      <h3 class="sec-head">Chiffre de Hill</h3>
+      <p class="muted" style="margin:0 0 10px">Chiffrement par blocs avec une matrice clé n×n mod 26. Clé en nombres (<code>3 3 2 5</code>) ou en lettres (<code>GYBNQKURP</code>). Chiffre/déchiffre le texte de la zone ci-dessus.</p>
+      <div class="button-row">
+        <input type="text" id="hill-key" placeholder="clé (ex: 3 3 2 5 ou GYBNQKURP)" style="flex:1;min-width:200px">
+        <button id="btn-hill-decode" class="btn-primary">Déchiffrer</button>
+        <button id="btn-hill-encode">Chiffrer</button>
+      </div>
+      <p class="muted" style="margin:12px 0 6px">Sans la clé, mais avec un couple clair/chiffré connu (attaque à clair connu) :</p>
+      <div class="button-row">
+        <input type="text" id="hill-kp-plain" placeholder="clair connu" style="flex:1;min-width:160px">
+        <input type="text" id="hill-kp-cipher" placeholder="chiffré correspondant" style="flex:1;min-width:160px">
+        <select id="hill-kp-n" style="width:120px"><option value="2">clé 2×2</option><option value="3">clé 3×3</option></select>
+        <button id="btn-hill-kp">Retrouver la clé</button>
+      </div>
+    </div>
+
+    <div class="step-block">
       <h3 class="sec-head">Extension de longueur de hash</h3>
       <p class="muted" style="margin:0 0 10px">Le serveur vérifie un MAC « maison » <code>H(secret || message)</code> (MD5/SHA-1/SHA-256) ? Avec le MAC connu, le message et la longueur du secret, forge un message étendu et son MAC <strong>sans connaître le secret</strong>.</p>
       <div class="button-row">

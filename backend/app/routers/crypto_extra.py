@@ -99,3 +99,38 @@ def length_extension(body: LengthExtBody):
         return {"ok": False, "erreur": f"Encodage invalide ({body.encoding}) : {exc}"}
     return hash_len_ext.length_extension(
         body.algo, body.known_hash, orig, app_, body.secret_len)
+
+
+# ── Chiffre de Hill ────────────────────────────────────────────────────────
+from .. import hill_cipher  # noqa: E402
+
+
+class HillBody(BaseModel):
+    text: str
+    key: str   # nombres (« 3 3 2 5 ») ou lettres (« GYBNQKURP »)
+
+
+@router.post("/hill/encrypt")
+def hill_encrypt(body: HillBody):
+    """Chiffre de Hill : chiffre avec la matrice clé (nombres ou lettres)."""
+    return hill_cipher.encrypt(body.text, body.key)
+
+
+@router.post("/hill/decrypt")
+def hill_decrypt(body: HillBody):
+    """Chiffre de Hill : déchiffre (inverse la matrice clé mod 26)."""
+    return hill_cipher.decrypt(body.text, body.key)
+
+
+class HillKpBody(BaseModel):
+    plaintext: str
+    ciphertext: str
+    n: int = 2
+
+
+@router.post("/hill/known-plaintext")
+def hill_known_plaintext(body: HillKpBody):
+    """Retrouve la clé de Hill à partir d'un couple clair/chiffré connu."""
+    if body.n < 2 or body.n > 5:
+        return {"ok": False, "erreur": "n doit être entre 2 et 5."}
+    return hill_cipher.known_plaintext(body.plaintext, body.ciphertext, body.n)

@@ -2029,6 +2029,20 @@ async function affineRun(decode) {
 }
 $("#btn-aff-decode").addEventListener("click", () => affineRun(true));
 $("#btn-aff-encode").addEventListener("click", () => affineRun(false));
+async function hillRun(path) {
+  const key = $("#hill-key").value.trim();
+  if (!key) { setCryptoOut("Donne la clé de Hill (nombres ou lettres)."); return; }
+  try { setCryptoOut(await API.post(path, { text: cryptoText(), key })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+}
+$("#btn-hill-encode").addEventListener("click", () => hillRun("/api/crypto/hill/encrypt"));
+$("#btn-hill-decode").addEventListener("click", () => hillRun("/api/crypto/hill/decrypt"));
+$("#btn-hill-kp").addEventListener("click", async () => {
+  const pt = $("#hill-kp-plain").value.trim(), ct = $("#hill-kp-cipher").value.trim();
+  if (!pt || !ct) { setCryptoOut("Donne le clair connu ET le chiffré correspondant."); return; }
+  try { setCryptoOut(await API.post("/api/crypto/hill/known-plaintext", { plaintext: pt, ciphertext: ct, n: parseInt($("#hill-kp-n").value, 10) || 2 })); }
+  catch (e) { setCryptoOut("Erreur: " + e.message); }
+});
 $("#btn-lenext").addEventListener("click", async () => {
   const slen = parseInt($("#lenext-slen").value, 10);
   if (!Number.isInteger(slen) || slen < 0) { setCryptoOut("Renseigne la longueur du secret (octets)."); return; }
